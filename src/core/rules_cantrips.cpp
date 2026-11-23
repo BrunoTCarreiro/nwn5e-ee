@@ -84,6 +84,9 @@ int PotentSpellcastingBonus(void* caster, int spell);
 void PotentSpellcastingVitality(void* caster, int spell);
 void HuntersMarkSpellHit(uint32_t caster, uint32_t target, bool critical);  // rules_spells2024.cpp (#39 2a)
 float FamiliarTouchRangeMetres(void* creature, uint32_t spell);  // rules_familiar.cpp (#39 build 4c)
+// rules_perception.cpp (#9, HE-1): its cast from hiding ends the hide after its impact - kept when the use waits for
+// the next round's Bonus Action (its impact comes then).
+void OwnFeatCastFromHiding(void* creature, int spell, int feat);
 
 namespace {
 
@@ -723,6 +726,7 @@ bool BonusActionCastGuard(void* creature, uint32_t spell, uint32_t target) {
   if (!stats) return false;
   if (!engine::HasFeat(stats, feat)) engine::AddFeat(stats, feat);
   float nowhere[3] = {0.0f, 0.0f, 0.0f};
+  OwnFeatCastFromHiding(creature, static_cast<int>(spell), feat);  // HE-1: no cast action of the engine's
   t_bonus_cast = true;
   const int used = g_use_feat(creature, static_cast<uint16_t>(feat), 0, id, ee::kObjectInvalid, nowhere);
   t_bonus_cast = false;

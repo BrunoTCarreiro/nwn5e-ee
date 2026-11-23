@@ -6115,6 +6115,22 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   Grenades (#132) and non-Verbal casts keep the hide as before; so does a spell's later use, which isn't a cast
   (rules::SpellRowIsALaterUse: Spiritual Weapon's Strike - its attack roll still ends it - Flame Blade evoked again,
   Heat Metal's Again, a Dragon's Breath exhale). Not modelled: "a sound louder than a whisper".
+  *Fixed (owner's HE-1, 2026-11-23):* hidden, Spiritual Weapon cast at an orc ended the hide only on its first strike's
+  attack roll ("made a spell attack roll from hiding"), with no "you cast Spiritual Weapon aloud" line; cast at a spot
+  (no attack) it kept the hide. The cause: (c)'s Verbal check is in ActivityManager(1), which only the engine's cast
+  action (AIActionCastSpell) calls, and nwn5e casts some spells without it. A Bonus Action spell's order becomes its
+  feat's use (rules_spells2024.cpp's order guard - Spiritual Weapon, Healing Word, Flame Blade, Dragon's Breath and
+  the rest of rules::BonusActionSpells; rules_cantrips.cpp's - Shillelagh, Produce Flame): its impact ran from the feat
+  with no cast action. The log showed "a Bonus Action (feat 1567 ...): used" and the force's marker made 40 ms later,
+  with no "casts spell ... from hiding" line, which a slot cast from hiding gives (Heat Metal's at 22:53:43).
+  Spiritual Weapon at a spot is carried out by the order guard with no cast at all. Now each of these casts asks
+  rules_perception.cpp's OwnCastFromHiding, decided by rules::OwnCastEndsHide (HideAfterAct's cast decision): a Verbal
+  cast from hiding ends the hide after its impact script (the feat's spells.2da row's, feat.2da SPELLID - its attack
+  roll still made hidden; registered before the feat's use, dropped if the order guard's use is refused, kept for a
+  cantrip's use waiting for the next round's Bonus Action), or at once when no impact runs (the spot cast). Later uses
+  stay non-casts (Strike, Again, Evoke, an exhale: feats used as before, never through these paths), and Subtle
+  Spell's hook (CastWithoutVerbal) still keeps the hide. Tests HideEndsAfterAttackOrVerbalCast (OwnCastEndsHide); 5 of
+  5 mutations caught.
   *Built 0.99.127 (#9, the emergency search; rules/emergency_search.{h,cpp}, tested; emergency_watch.cpp):* a damage listener
   (OnApplyDamage): damage to a creature - not a player's character - from a creature in stealth mode that it doesn't
   see, hostile to it (Heat Metal's Again, a moved Moonbeam or Flaming Sphere, Spiritual Weapon's Strike, a trap's

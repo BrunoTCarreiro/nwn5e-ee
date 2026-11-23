@@ -44,6 +44,19 @@ TEST(HideEndsAfterAttackOrVerbalCast) {
   CHECK_EQ(SpellRowIsALaterUse(kFlameBladeEvoke) && SpellRowIsALaterUse(kDragonsBreathExhaleLast), true);
   CHECK_EQ(SpellRowIsALaterUse(kHeatMetal) || SpellRowIsALaterUse(kSpiritualWeapon), false);
   CHECK_EQ(SpellRowIsALaterUse(kDragonsBreath) || SpellRowIsALaterUse(kDragonsBreathExhaleLast + 1), false);
+  // HE-1 (2026-11-23): nwn5e's own casts - a Verbal one ends the hide after its impact, or at once with none to run.
+  CHECK_EQ(OwnCastEndsHide(Facts(HideAct::kCast, true, false, false), true) == OwnCastHideEnd::kAfterImpact, true);
+  CHECK_EQ(OwnCastEndsHide(Facts(HideAct::kCast, true, false, false), false) == OwnCastHideEnd::kAtOnce, true);
+  CHECK_EQ(OwnCastEndsHide(Facts(HideAct::kCast, false, false, false), true) == OwnCastHideEnd::kNone, true);
+  CHECK_EQ(OwnCastEndsHide(Facts(HideAct::kCast, true, true, false), false) == OwnCastHideEnd::kNone, true);  // Subtle
+  CHECK_EQ(OwnCastEndsHide(Facts(HideAct::kAttackRoll, true, false, true), true) == OwnCastHideEnd::kAfterImpact,
+           true);  // always a cast: no Stealth Attack's turn end
+  HideActFacts own_off = Facts(HideAct::kCast, true, false, false);
+  own_off.on = false;
+  CHECK_EQ(OwnCastEndsHide(own_off, true) == OwnCastHideEnd::kNone, true);
+  HideActFacts own_seen = Facts(HideAct::kCast, true, false, false);
+  own_seen.hiding = false;
+  CHECK_EQ(OwnCastEndsHide(own_seen, false) == OwnCastHideEnd::kNone, true);
   CHECK_EQ(CunningEffectAvailable(CunningEffect::kStealthAttack, 9), true);
   CHECK_EQ(CunningEffectAvailable(CunningEffect::kStealthAttack, 8), false);
   CHECK_EQ(CunningEffectCost(CunningEffect::kStealthAttack), 1);

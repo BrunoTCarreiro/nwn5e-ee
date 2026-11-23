@@ -37,6 +37,13 @@ Cover LessCover(Cover a, Cover b);
 // attack roll it makes still ends the hide.
 bool SpellRowIsALaterUse(int row);
 
+// #9 (owner's HE-1, 2026-11-23): a cast nwn5e carries out itself, with no cast action of the engine's - a Bonus Action
+// spell through its feat's use, Spiritual Weapon at a spot - ends the hide as any cast HideAfterAct ends it: after its
+// impact script when one runs (its attack roll made hidden), at once when none does; kNone when the hide stays (no
+// Verbal component, Subtle Spell, a later use's row, not hiding, the rule off).
+enum class OwnCastHideEnd { kNone, kAfterImpact, kAtOnce };
+OwnCastHideEnd OwnCastEndsHide(const HideActFacts& facts, bool impact_runs);
+
 // Supreme Sneak: Thief 9 (the SRD's one Rogue subclass, as Thief's Reflexes).
 bool HasSupremeSneak(int rogue_level);
 

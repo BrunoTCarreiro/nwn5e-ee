@@ -183,6 +183,11 @@ int UnarmoredDefenseBonus(void* stats);
 // Below (build 2a): Hunter's Mark on a spell attack's hit.
 void HuntersMarkSpellHit(uint32_t caster, uint32_t target, bool critical);
 void HuntersMarkHit(uint32_t caster, uint32_t target, bool critical, float delay);  // #155: its damage delayed
+// #9 (owner's HE-1, 2026-11-23; rules_perception.cpp): a cast nwn5e carries out itself ends the 2024 Hide as any Verbal
+// cast - through a feat's use (after its impact), or with no impact script (at once); cancelled when not used.
+void OwnCastFromHiding(void* creature, int spell, int impact_row);
+void OwnFeatCastFromHiding(void* creature, int spell, int feat);
+void OwnCastCancelled(void* creature);
 void* GameObjectById(uint32_t id);  // light_sources.cpp (build 2c: an area of effect by its id)
 bool InFogCloud(void* creature);    // below (build 2c; #160's fog search)
 void BeginConcentration(void* creature, int spell);  // rules_concentration.cpp (build 3: Ensnaring Strike's)
@@ -1195,10 +1200,14 @@ bool OrderGuard(void* creature, const SpellOrder& order) {
   if (!engine::HasFeat(stats, bonus->feat)) engine::AddFeat(stats, bonus->feat);
   g_bonus_casts[id] = BonusCast{order.spell, order.class_slot, order.domain_level, order.metamagic, GameMs()};
   float nowhere[3] = {0.0f, 0.0f, 0.0f};
+  OwnFeatCastFromHiding(creature, spell, bonus->feat);  // HE-1: no cast action of the engine's to end the hide
   t_bonus_cast = true;
   const int used = g_use_feat(creature, static_cast<uint16_t>(bonus->feat), 0, at, ee::kObjectInvalid, nowhere);
   t_bonus_cast = false;
-  if (!used) g_bonus_casts.erase(id);
+  if (!used) {
+    g_bonus_casts.erase(id);
+    OwnCastCancelled(creature);
+  }
   if (LogSlot()) {
     Log("spells2024: 0x%08X %s at 0x%08X - a Bonus Action (feat %d, class slot %d, domain level %d): %s", id,
         bonus->name, at, bonus->feat, order.class_slot, order.domain_level, used ? "used" : "refused");
@@ -5744,6 +5753,7 @@ bool SpiritualWeaponAtSpot(void* creature, uint32_t id, const SpellOrder& order)
   const bool spent = SpendOrderSlot(creature, order.spell, order.class_slot, order.domain_level, order.metamagic);
   t_bonus_spend = false;
   if (!spent) return Refuse(id, name, PlayerText("spells2024.refuse_no_slot"), ee::kObjectInvalid);
+  OwnCastFromHiding(creature, static_cast<int>(order.spell), -1);  // HE-1: cast with no impact script - out of hiding
   BeginConcentration(creature, rules::kSpiritualWeaponBonus);
   const int chosen = rules::ChosenSlotLevel(spell->level, order.domain_level);
   SpiritWeapon& weapon = NewSpiritWeapon(id);

@@ -13,6 +13,13 @@ HideAfter HideAfterAct(const HideActFacts& facts) {
   return facts.stealth_attack ? HideAfter::kAtTurnEnd : HideAfter::kEndsAfter;
 }
 
+OwnCastHideEnd OwnCastEndsHide(const HideActFacts& facts, bool impact_runs) {
+  HideActFacts cast = facts;
+  cast.act = HideAct::kCast;
+  if (HideAfterAct(cast) != HideAfter::kEndsAfter) return OwnCastHideEnd::kNone;
+  return impact_runs ? OwnCastHideEnd::kAfterImpact : OwnCastHideEnd::kAtOnce;
+}
+
 bool SupremeSneakKeeps(Cover least_cover) {
   return least_cover == Cover::kThreeQuarters || least_cover == Cover::kTotal;
 }

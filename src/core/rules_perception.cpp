@@ -77,6 +77,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include <intrin.h>
 
@@ -198,6 +199,7 @@ struct CastReveal {
   int64_t at = 0;
 };
 std::unordered_map<uint32_t, CastReveal> g_cast_reveal;   // id -> its Verbal cast from hiding
+bool g_script_start_heard = false;                         // ScriptStarted hooked: a cast's impact can end the hide
 std::unordered_map<uint32_t, int64_t> g_stealth_attack;   // id -> when its Sneak Attack took Stealth Attack
 std::unordered_set<uint32_t> g_turn_end_hide;              // ids: a Stealth Attack's hide decided at its round's end
 std::unordered_map<uint64_t, int64_t> g_heard_ms;          // (observer, hider) -> when it last heard it (#9)
@@ -624,6 +626,44 @@ void ScriptStarted(uint32_t self, const char* name, uint32_t length) {
   if (!creature || !Hiding(creature)) return;
   char why[96];
   sprintf_s(why, "cast spell %d (a Verbal component), its impact running", spell);
+  RevealAfter(creature, PlayerText("hide_end.cast_aloud", {{"spell", SpellNameOf(spell)}}), why);
+}
+
+// #9 (owner's HE-1, 2026-11-23): a cast nwn5e carries out itself ends the hide as any Verbal cast. The hide's Verbal
+// check lives in ActivityManager(1), which only the engine's cast action (AIActionCastSpell) calls: a Bonus Action
+// spell cast through its feat's use (rules_spells2024.cpp's order guard, rules_cantrips.cpp's) and Spiritual Weapon
+// at a spot (carried out with no cast at all) never reached it - HE-1's log had no "casts spell ... from hiding" line,
+// and the hide ended only on the first strike's attack roll. `spell` the row cast (its VS, its name); `impact_row`
+// the row whose impact script runs for it (-1: none - out of hiding at once).
+void OwnCastFromHidingNow(void* creature, int spell, int impact_row) {
+  if (!creature || spell < 0 || !g_spell_components_read) return;
+  rules::HideActFacts cast;
+  cast.on = HideRuleOn();
+  cast.hiding = Hiding(creature);
+  cast.act = rules::HideAct::kCast;
+  // A spell's later use (Heat Metal's Again, Spiritual Weapon's Strike ...) isn't a cast: no Verbal component.
+  cast.verbal = !rules::SpellRowIsALaterUse(spell) && g_spells_without_verbal.count(spell) == 0;
+  cast.without_verbal = CastWithoutVerbal(creature);
+  static const std::vector<std::string> impacts = GameTableColumn("spells", "ImpactScript");
+  std::string impact = impact_row >= 0 && static_cast<size_t>(impact_row) < impacts.size() ? impacts[impact_row] : "";
+  if (impact == "****") impact.clear();
+  for (char& c : impact) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  const rules::OwnCastHideEnd end = rules::OwnCastEndsHide(cast, !impact.empty() && g_script_start_heard);
+  if (end == rules::OwnCastHideEnd::kNone) return;
+  const uint32_t id = IdOf(creature);
+  if (end == rules::OwnCastHideEnd::kAfterImpact) {
+    CastReveal& reveal = g_cast_reveal[id];
+    reveal.spell = spell;
+    reveal.impact = impact;
+    reveal.at = NowMs();
+    if (LogSlot()) {
+      Log("stealth: 0x%08X casts spell %d from hiding (nwn5e's own cast, its impact %s) - a Verbal component: out of "
+          "hiding after its impact (the 2024 Hide)", id, spell, impact.c_str());
+    }
+    return;
+  }
+  char why[96];
+  sprintf_s(why, "cast spell %d (a Verbal component; nwn5e's own cast, no impact script)", spell);
   RevealAfter(creature, PlayerText("hide_end.cast_aloud", {{"spell", SpellNameOf(spell)}}), why);
 }
 
@@ -1080,8 +1120,12 @@ void InstallPerceptionRules() {
   HookExport("CNWSCreature::ResolveAttack (an attack from hiding ends the hide after its roll)", kResolveAttack,
              reinterpret_cast<void*>(&ResolveAttack), reinterpret_cast<void**>(&g_resolve_attack));
   // 2026-11-09 (A): a spell without a Verbal component cast from hiding keeps the hide.
-  if (HideRuleOn() && !AddScriptStartListener(&ScriptStarted)) {
-    Log("SKIP stealth: a Verbal cast from hiding - no script hook: its hide ends as the engine's, at the cast");
+  if (HideRuleOn()) {
+    g_script_start_heard = AddScriptStartListener(&ScriptStarted);
+    if (!g_script_start_heard) {
+      Log("SKIP stealth: a Verbal cast from hiding - no script hook: its hide ends as the engine's, at the cast (nwn5e's "
+          "own casts at once)");
+    }
   }
   if (!HookCastAction() || !OnRulesLoaded(&ReadSpellComponents)) {
     Log("SKIP stealth: the cast action or the rules load isn't hooked - every cast ends stealth mode");
@@ -1254,6 +1298,24 @@ void SpellAttackFromHiding(void* caster) {
   attack.hiding = true;
   if (rules::HideAfterAct(attack) != rules::HideAfter::kEndsAfter) return;
   RevealAfter(caster, PlayerText("hide_end.attack"), "made a spell attack roll from hiding");
+}
+
+// #9 (owner's HE-1): a cast nwn5e carries out itself, from rules_spells2024.cpp and rules_cantrips.cpp - with no
+// impact script (-1), or through a feat's use (its impact feat.2da's SPELLID row's script). Called before the feat's
+// use; OwnCastCancelled if it wasn't used.
+void OwnCastFromHiding(void* creature, int spell, int impact_row) { OwnCastFromHidingNow(creature, spell, impact_row); }
+void OwnFeatCastFromHiding(void* creature, int spell, int feat) {
+  static const std::vector<std::string> spell_ids = GameTableColumn("feat", "SPELLID");
+  const int row = feat >= 0 && static_cast<size_t>(feat) < spell_ids.size() && !spell_ids[feat].empty() &&
+                          spell_ids[feat] != "****"
+                      ? atoi(spell_ids[feat].c_str())
+                      : spell;
+  OwnCastFromHidingNow(creature, spell, row);
+}
+void OwnCastCancelled(void* creature) {
+  if (creature && g_cast_reveal.erase(IdOf(creature)) && LogSlot()) {
+    Log("stealth: 0x%08X its cast from hiding wasn't made - still hidden", IdOf(creature));
+  }
 }
 
 // #33 T3: Cunning Strike took Stealth Attack for this Sneak Attack (rules_cunning_strike.cpp).
