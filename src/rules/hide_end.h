@@ -33,8 +33,10 @@ bool SupremeSneakKeeps(Cover least_cover);
 Cover LessCover(Cover a, Cover b);
 
 // A spells.2da row that is a spell's later use, not a cast (its row's VS is the spell's): Spiritual Weapon's Strike,
-// Flame Blade evoked again, Heat Metal's damage again, a Dragon's Breath exhale. Using one isn't casting a spell - an
-// attack roll it makes still ends the hide.
+// Flame Blade evoked again, Heat Metal's damage again, a Dragon's Breath exhale; and (HE-1's follow-up, 2026-11-23)
+// Silent Image's Move, Produce Flame's Hurl, Dancing Lights' Move, Find Familiar's Dismiss and Recall - each the
+// spell's own action while it lasts (a Magic action, a Bonus Action), not casting it. Using one isn't casting a spell
+// - an attack roll it makes still ends the hide (Hurl's ranged spell attack).
 bool SpellRowIsALaterUse(int row);
 
 // #9 (owner's HE-1, 2026-11-23): a cast nwn5e carries out itself, with no cast action of the engine's - a Bonus Action

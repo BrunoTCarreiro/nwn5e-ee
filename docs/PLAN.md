@@ -6131,6 +6131,13 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   stay non-casts (Strike, Again, Evoke, an exhale: feats used as before, never through these paths), and Subtle
   Spell's hook (CastWithoutVerbal) still keeps the hide. Tests HideEndsAfterAttackOrVerbalCast (OwnCastEndsHide); 5 of
   5 mutations caught.
+  The same check found more later uses taken for casts: they go through the engine's cast action with a Verbal row,
+  so they ended the hide. Now rules::SpellRowIsALaterUse also lists Silent Image's Move, Produce Flame's Hurl,
+  Dancing Lights' Move, and Find Familiar's Dismiss and Recall - each the spell's own action while it lasts, not
+  casting it (the rule settled under #9: "a spell's later use isn't a cast"). Using one keeps the hide. Hurl's ranged
+  spell attack still ends it, through its roll (RollSpellAttackD20's SpellAttackFromHiding): "you attack - you are no
+  longer hidden". Tests HideEndsAfterAttackOrVerbalCast (the five rows, and their spells' casts not later uses); 7 of 7
+  mutations caught.
   *Built 0.99.127 (#9, the emergency search; rules/emergency_search.{h,cpp}, tested; emergency_watch.cpp):* a damage listener
   (OnApplyDamage): damage to a creature - not a player's character - from a creature in stealth mode that it doesn't
   see, hostile to it (Heat Metal's Again, a moved Moonbeam or Flaming Sphere, Spiritual Weapon's Strike, a trap's

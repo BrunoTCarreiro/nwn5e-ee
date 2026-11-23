@@ -1,5 +1,6 @@
 #include "rules/hide_end.h"
 
+#include "rules/cantrips.h"
 #include "rules/spells2024.h"
 
 namespace rules {
@@ -28,7 +29,10 @@ Cover LessCover(Cover a, Cover b) { return static_cast<int>(a) <= static_cast<in
 
 bool SpellRowIsALaterUse(int row) {
   return row == kSpiritualWeaponStrike || row == kFlameBladeEvoke || row == kHeatMetalAgain ||
-         (row >= kDragonsBreathExhaleFirst && row <= kDragonsBreathExhaleLast);
+         (row >= kDragonsBreathExhaleFirst && row <= kDragonsBreathExhaleLast) ||
+         // HE-1's follow-up (2026-11-23): the spells' own actions while they last
+         row == kSilentImageMove || row == kProduceFlameHurl || row == kDancingLightsMove || row == kFamiliarDismiss ||
+         row == kFamiliarRecall;
 }
 
 bool HasSupremeSneak(int rogue_level) { return rogue_level >= 9; }

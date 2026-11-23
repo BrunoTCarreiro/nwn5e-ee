@@ -1,4 +1,5 @@
 #include "check.h"
+#include "rules/cantrips.h"
 #include "rules/class_features.h"
 #include "rules/hide_end.h"
 #include "rules/spells2024.h"
@@ -44,6 +45,13 @@ TEST(HideEndsAfterAttackOrVerbalCast) {
   CHECK_EQ(SpellRowIsALaterUse(kFlameBladeEvoke) && SpellRowIsALaterUse(kDragonsBreathExhaleLast), true);
   CHECK_EQ(SpellRowIsALaterUse(kHeatMetal) || SpellRowIsALaterUse(kSpiritualWeapon), false);
   CHECK_EQ(SpellRowIsALaterUse(kDragonsBreath) || SpellRowIsALaterUse(kDragonsBreathExhaleLast + 1), false);
+  // HE-1's follow-up: the spells' own actions while they last - not their casts.
+  CHECK_EQ(SpellRowIsALaterUse(kSilentImageMove) && SpellRowIsALaterUse(kProduceFlameHurl), true);
+  CHECK_EQ(SpellRowIsALaterUse(kDancingLightsMove), true);
+  CHECK_EQ(SpellRowIsALaterUse(kFamiliarDismiss) && SpellRowIsALaterUse(kFamiliarRecall), true);
+  CHECK_EQ(SpellRowIsALaterUse(kSilentImage) || SpellRowIsALaterUse(kProduceFlame), false);
+  CHECK_EQ(SpellRowIsALaterUse(kDancingLights) || SpellRowIsALaterUse(kFindFamiliar), false);
+  CHECK_EQ(SpellRowIsALaterUse(kProduceFlameFlame), false);  // the cast's own row (its Bonus Action's)
   // HE-1 (2026-11-23): nwn5e's own casts - a Verbal one ends the hide after its impact, or at once with none to run.
   CHECK_EQ(OwnCastEndsHide(Facts(HideAct::kCast, true, false, false), true) == OwnCastHideEnd::kAfterImpact, true);
   CHECK_EQ(OwnCastEndsHide(Facts(HideAct::kCast, true, false, false), false) == OwnCastHideEnd::kAtOnce, true);
