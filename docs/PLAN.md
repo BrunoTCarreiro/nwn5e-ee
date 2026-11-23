@@ -7210,6 +7210,40 @@ segment test, the same cost cap). How many: of the 10,731 tiles of 21 common til
 tdm01, tin01, ttr01, ttf01, tsw01, tni01, tno01, tcm02, trm02, trs02, tss13, ttz01, tts01, tts02, twc03, tdr01, tdt01),
 543 have a tall sight-blocking obstacle in their walkmesh and 1,294 only a flat footprint (tic01: 3 and 48 - the
 hall's wall features among them).
+*Tested (owner, 2026-11-23):* "TB-1 and TB-2 pass, TB-5 and TB-6 get hit"; "TB-3 and 4 were just like TB-1 and 2, just
+slightly wider"; at station 3, "it's a column connected to the wall by an arch" - the prediction held both ways.
+*Decided (owner, 2026-11-23):* "Sure, let's go ahead with step 3".
+*Built (step 3, the tile blockers):*
+- **The table, at build time** (tools/data/tile_bounds.js, a cached generator in build_derived.js beside the
+  placeables' bounds; check_derived.js copies it and checks its line and the hall's column): every tileset the game has
+  (33 .set files, 12,184 tile models), each tile's walkmesh (.wok) read for its flat no-walk footprints (non-walkable
+  islands in the floor, under 0.3 m of rise, inside the tile, 0.3-6.5 m across - tools/testmodule/walkmesh.py's
+  footprints(), the same in JS); each footprint measured on the tile model's own drawn triangles by mdlmesh --columns
+  (src/data/tile_columns.h, tested): a triangle counts when its centroid lies over the footprint shrunk 5 cm (so the
+  wall a column stands against, and the floor round it, don't); from the floor up, in order of their lowest points,
+  each joins while it starts within 25 cm of the top so far - the shaft, its capital, the arch springing from it - and
+  the first that starts higher stops it: an arch's span, a beam or a ceiling floating over a footprint never counts. A
+  footprint something stands 0.3 m or more on is a box (rules::FootprintBox), in the tile's own space, into the
+  build's data\tile_bounds.txt (git-ignored): 2,249 boxes in 1,616 tile models, 97 KB; 2,867 footprints, 618 with
+  nothing standing on them (a basin, a pit, a rug). The hall's wall column: tic01_j02_01's footprint 1.94 x 1.0 m, 6 m
+  tall (the column and the arch it carries to the wall). A walkway under an arch is never a box: only a no-walk
+  footprint is.
+- **The area's tiles** (read from nwmain 89.8193.37 - CNWSArea::GetTile(int, int) and CNWTile's setters): the tiles
+  at area +0x1c8, 0x68 bytes each, row by row (`y * width + x`; width +0xc, height +0x10); a tile's centre x / y +0x8 /
+  +0xc, its height in metres +0x10, its turn +0x24 (quarter turns anticlockwise, as the .are's Tile_Orientation),
+  its CNWTileData* +0x30, whose model's resref is at +0x10. Each tile's boxes turned and placed as the tile is
+  (rules::TileBox, tested: square to the axes after a turn), once an area; the first area's line logs a tile's model,
+  spot, height and turn - the confirmation in game.
+- **In nwn5e's sight test:** beside the placeables' boxes (the same segment test, cull and cost cap; ids of their own,
+  never a game object), so everything the placeables feed gets them: the cover degree (attacks, Total Cover's
+  refusal and the repositioning, Dexterity saves, hiding), area cover and NWN's spells' shape skip, the spells' masks
+  (each mask's four boxes picked from the same list, the ones that hide the most from its origin), the cones' cuts
+  (logged "cut ... by the tileset's tic01_j02_01 feature"), and `!los` ("... blocked by the tileset's tic01_j02_01
+  feature - Total Cover (the tileset's tic01_j02_01 feature)"). Under areas_fill_around a lasting area's lines skip them as they skip the
+  placeables. `cover_tiles=1` (with cover_objects; 0: only where a tile's walkmesh blocks), its own key so the tiles
+  can be turned off alone; the launch line gives the boxes, the tile models and the table's summary.
+- **Known:** a footprint with a cage or bars standing on it (a jail cell's) becomes a solid box as tall as the bars -
+  sight through bars is lost there (The Cells' tic01_o06_01 has one, 4.9 x 5 m, 7 m: look at it).
 
 
 The last open Phase 1 item. Phase 1b (B1) already turned NWN's attack terms

@@ -23,8 +23,12 @@ bool CoverObjectsOn();
 // Whether a placeable's box is in the way of the line `a` -> `b` in `area` - `self` a creature there (its placeables
 // are listed through it, every 3 s at most). `blocker`: the placeable's id, `t` (optional): where the line meets it.
 bool ObjectsBlockLine(void* area, uint32_t self, const float a[3], const float b[3], uint32_t* blocker, float* t);
-// A placeable's resref as listed ("" when not known).
+// A placeable's resref as listed ("" when not known); a tile blocker's tile model (#166 step 3).
 std::string ObjectName(uint32_t id);
+// #166 step 3: whether a box's id is a tile blocker's (a tile's own obstacle - no game object), and its words: "the
+// tileset's <tile model> feature".
+bool IsTileBox(uint32_t id);
+std::string TileFeatureWords(uint32_t id);
 
 // #184's spike (mask_proof.cpp): the placeables' boxes in `creature`'s area whose centres are within `metres` of it
 // across the ground, nearest first - the cover's own list. None when cover_objects is off.

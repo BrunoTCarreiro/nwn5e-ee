@@ -10,7 +10,7 @@ cd /d "%~dp0..\..\.."
 if not exist build\obj\floatdisk mkdir build\obj\floatdisk
 if not exist build\floatdisk mkdir build\floatdisk
 cl /nologo /O2 /MT /W3 /EHsc /std:c++17 /Isrc /Fobuild\obj\floatdisk\ ^
-  tools\data\floatdisk\mdlmesh.cpp src\data\vfx_model.cpp ^
+  tools\data\floatdisk\mdlmesh.cpp src\data\vfx_model.cpp src\data\tile_columns.cpp ^
   /Fe:build\floatdisk\mdlmesh.exe >build\obj\floatdisk\compile.log || goto :compile_failed
 echo built build\floatdisk\mdlmesh.exe
 exit /b 0

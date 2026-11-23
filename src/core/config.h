@@ -106,6 +106,11 @@ struct Config {
   // isn't seen by it, attacks get +2 / +5 AC (Total: no attack), Dexterity saves +2 / +5 from the effect's origin
   // (object_cover.cpp). Faithful only. 0: NWN's sight - placeables block nothing, cover only from creatures.
   bool cover_objects = true;
+  // #166 step 3 (owner, 2026-11-23: "Sure, let's go ahead with step 3"): with cover_objects, a tile's obstacles that its
+  // walkmesh draws only as a flat no-walk hole in the floor - the hall's wall columns - block nwn5e's sight and cover
+  // too: a box as tall as the tile model's geometry standing on it (data\tile_bounds.txt, made at build time). 0: only
+  // where the tile's walkmesh blocks (the engine's sight).
+  bool cover_tiles = true;
   // #184 (owner, 2026-11-23: "wire it, lets test it out"): the area spells' particles masked - not drawn past the walls
   // round their point of origin, nor behind a placeable from it - as their area is (the cover rule's origin and boxes):
   // their looks served as masked copies built from the game (dataows' *.if_spellmask.txt), each mask measured as the

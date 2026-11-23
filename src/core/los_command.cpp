@@ -203,6 +203,7 @@ std::vector<std::string> LosCommand(void* creature, const std::string& args) {
     result.name = PlayerText((std::string("test_commands.") + "los_" + rules::kLosBody[i].key).c_str());
     result.clear = line.clear;
     result.blocker = line.clear ? "" : (names[2 * i].empty() ? blocker : ShortName(names[2 * i]));
+    if (!line.clear && line.box && IsTileBox(line.blocker)) result.blocker = TileFeatureWords(line.blocker);  // #166 3
     results.push_back(result);
   }
   const std::string summary = rules::LosSummary(results, PlayerText("test_commands.los_clear"),

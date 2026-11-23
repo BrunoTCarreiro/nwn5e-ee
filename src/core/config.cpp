@@ -78,6 +78,7 @@ void ConfigLoad(const wchar_t* directory) {
   g_config.cone_walls = ReadBool(ini, L"cone_walls", g_config.cone_walls);
   g_config.cone_light = ReadBool(ini, L"cone_light", g_config.cone_light);
   g_config.cover_objects = ReadBool(ini, L"cover_objects", g_config.cover_objects);
+  g_config.cover_tiles = ReadBool(ini, L"cover_tiles", g_config.cover_tiles);
   g_config.spell_mask = ReadBool(ini, L"spell_mask", g_config.spell_mask);
   g_config.attack_ends_hiding = ReadBool(ini, L"attack_ends_hiding", g_config.attack_ends_hiding);
   g_config.emergency_search = ReadBool(ini, L"emergency_search", g_config.emergency_search);

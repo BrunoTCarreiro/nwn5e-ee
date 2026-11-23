@@ -1,0 +1,181 @@
+// The tile blockers' table (#166 step 3; owner, 2026-11-23: "it's a column connected to the wall by an arch" - "Sure,
+// let's go ahead with step 3"). A tile's tall obstacle that its walkmesh draws in 3D (a face that blocks sight -
+// surfacemat.2da LineOfSight 1 - and can't be walked on) needs nothing: the engine's sight already stops at it. One its
+// walkmesh draws only as a flat no-walk hole in the floor - the hall's wall columns, a statue's plinth - the engine
+// sees over: for each such footprint, how tall the tile model's own drawn geometry standing on it rises (mdlmesh
+// --columns: src/data/tile_columns.h - the shaft, what it carries, never an arch or a ceiling floating over it) makes a
+// box in the tile's own space. Every tileset the game has (its .set files), each tile model once. Built at build time
+// from the player's game by build_derived.js into the build's data\tile_bounds.txt (git-ignored: the game's numbers);
+// the DLL places each area's boxes by its tiles (core/object_cover.cpp).
+//   derive({ res, names, reader, twoDa }) -> { text, rows, tiles, tilesets, footprints, low, misses }
+//   (names: the game's resource names of a type, game_data.js's resourceNames bound to the game)
+"use strict";
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { execFileSync } = require("child_process");
+
+const SET = 2013, MDL = 2002, WOK = 2016, TWODA = 2017;
+const INSIDE = 4.7 + 0.31;  // walkmesh.py's footprints(): metres from the tile's centre
+const MAX_SIZE = 6.5;
+const MIN_HEIGHT = 0.3;  // rules::kCoverMinHeight
+
+// "[TILEn] Model=..." of a .set -> the tile models, in order.
+function setModels(text) {
+  const out = [];
+  let inTile = false;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith("[")) inTile = /^\[TILE\d+\]$/i.test(line);
+    else if (inTile && /^model\s*=/i.test(line)) out.push(line.split("=")[1].trim().toLowerCase());
+  }
+  return out;
+}
+
+// surfacemat.2da -> material -> [lineOfSight, walk]
+function surfacemat(text, twoDa) {
+  const table = twoDa(text);
+  const out = new Map();
+  for (const [row, r] of table.rows) out.set(row, [Number(r.LineOfSight) || 0, Number(r.Walk) || 0]);
+  return out;
+}
+
+// An ASCII walkmesh -> [{ m, tri: [[x, y, z] * 3] }] in tile space (the node's position and turn applied).
+function parseWok(text) {
+  const lines = String(text).split(/\r?\n/);
+  let pos = [0, 0, 0], rot = [0, 0, 1, 0], verts = [];
+  const faces = [];
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim().split(/\s+/);
+    if (t[0] === "position" && t.length >= 4) pos = t.slice(1, 4).map(Number);
+    else if (t[0] === "orientation" && t.length >= 5) rot = t.slice(1, 5).map(Number);
+    else if (t[0] === "verts") {
+      const n = Number(t[1]);
+      verts = [];
+      for (let k = 1; k <= n; k++) verts.push(lines[i + k].trim().split(/\s+/).slice(0, 3).map(Number));
+      i += n;
+    } else if (t[0] === "faces") {
+      const n = Number(t[1]);
+      for (let k = 1; k <= n; k++) {
+        const f = lines[i + k].trim().split(/\s+/).map(Number);
+        faces.push({ m: f[7], tri: [verts[f[0]], verts[f[1]], verts[f[2]]] });
+      }
+      i += n;
+    }
+  }
+  let [ax, ay, az, angle] = rot;
+  const len = Math.hypot(ax, ay, az) || 1;
+  ax /= len; ay /= len; az /= len;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const turn = ([x, y, z]) => {
+    const dot = ax * x + ay * y + az * z;
+    const cx = ay * z - az * y, cy = az * x - ax * z, cz = ax * y - ay * x;
+    return [x * c + cx * s + ax * dot * (1 - c) + pos[0], y * c + cy * s + ay * dot * (1 - c) + pos[1],
+      z * c + cz * s + az * dot * (1 - c) + pos[2]];
+  };
+  return faces.filter((f) => f.tri.every(Boolean)).map((f) => ({ m: f.m, tri: f.tri.map(turn) }));
+}
+
+// The flat no-walk islands in the floor (as tools/testmodule/walkmesh.py's footprints()): [x0, x1, y0, y1, z0].
+function footprints(faces, mats) {
+  const solid = faces.filter((f) => (mats.get(f.m) || [1, 1])[1] === 0);
+  const parent = solid.map((_, i) => i);
+  const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const seen = new Map();
+  solid.forEach((f, i) => {
+    for (const p of f.tri) {
+      const key = p.map((v) => v.toFixed(2)).join(",");
+      if (seen.has(key)) parent[find(i)] = find(seen.get(key));
+      else seen.set(key, i);
+    }
+  });
+  const groups = new Map();
+  solid.forEach((f, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(f); });
+  const out = [];
+  for (const g of groups.values()) {
+    const ps = g.flatMap((f) => f.tri);
+    const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]), zs = ps.map((p) => p[2]);
+    const box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), Math.min(...zs), Math.max(...zs)];
+    const size = Math.max(box[1] - box[0], box[3] - box[2]);
+    if (box[5] - box[4] >= 0.3 || size < 0.3 || size > MAX_SIZE) continue;
+    if (Math.max(...box.slice(0, 4).map(Math.abs)) > INSIDE) continue;
+    out.push([box[0], box[1], box[2], box[3], box[4]]);
+  }
+  return out;
+}
+
+function derive({ res, names, reader, twoDa }) {
+  const mat = res("surfacemat", TWODA);
+  if (!mat) throw new Error("tile bounds: the game has no surfacemat.2da");
+  const mats = surfacemat(mat.toString("latin1"), twoDa);
+  const tilesets = names(SET);
+  const models = new Set();
+  for (const ts of tilesets) {
+    const set = res(ts, SET);
+    if (set) for (const m of setModels(set.toString("latin1"))) models.add(m);
+  }
+  const wanted = [];  // { model, prints }
+  let misses = 0, binary = 0;
+  for (const model of [...models].sort()) {
+    const wok = res(model, WOK);
+    if (!wok) continue;  // a tile with no walkmesh of its own
+    if (wok.readUInt32LE(0) === 0) { binary++; continue; }
+    const prints = footprints(parseWok(wok.toString("latin1")), mats);
+    if (prints.length) wanted.push({ model, prints });
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "n5_tiles-"));
+  const tops = new Map();  // model -> [top per footprint]
+  try {
+    const list = [];
+    for (const w of wanted) {
+      const mdl = res(w.model, MDL);
+      if (!mdl) { misses++; continue; }
+      const file = path.join(dir, w.model + ".mdl");
+      fs.writeFileSync(file, mdl);
+      list.push([file, ...w.prints.flatMap((p) => [p[4], p[0], p[1], p[2], p[3]].map((v) => v.toFixed(3)))].join(" "));
+    }
+    const listFile = path.join(dir, "list.txt");
+    fs.writeFileSync(listFile, list.join("\n") + "\n");
+    const said = execFileSync(reader, ["--columns", listFile], { encoding: "latin1", windowsHide: true, maxBuffer: 64 << 20 });
+    for (const line of said.split(/\r?\n/)) {
+      let m = line.match(/^column (.+) (\d+) (-?[\d.]+)$/);
+      if (m) {
+        const model = path.basename(m[1], ".mdl").toLowerCase();
+        if (!tops.has(model)) tops.set(model, []);
+        tops.get(model)[Number(m[2])] = Number(m[3]);
+        continue;
+      }
+      m = line.match(/^# model (.+?) unreadable/);
+      if (m) misses++;
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const out = [
+    "# nwn5e tile blockers (#166 step 3): generated at build time by tools/data/tile_bounds.js from this machine's",
+    "# game - every tileset's tiles' flat no-walk footprints, and how tall the model's geometry standing on each rises",
+    "# (mdlmesh --columns) - never committed (the game's numbers).",
+    "# <tile model> <x0> <x1> <y0> <y1> <z0> <z1>: a box in the tile's own space, metres.",
+  ];
+  const f = (x) => (Math.round(x * 1000) / 1000).toString();
+  let rows = 0, low = 0, footprintsSeen = 0;
+  const tilesWith = new Set();
+  for (const w of wanted) {
+    const t = tops.get(w.model);
+    if (!t) continue;
+    w.prints.forEach((p, i) => {
+      footprintsSeen++;
+      const top = t[i];
+      if (top === undefined || top - p[4] < MIN_HEIGHT) { low++; return; }
+      out.push(`${w.model} ${f(p[0])} ${f(p[1])} ${f(p[2])} ${f(p[3])} ${f(p[4])} ${f(top)}`);
+      rows++;
+      tilesWith.add(w.model);
+    });
+  }
+  out.push(`# rows ${rows} tiles ${tilesWith.size} of ${models.size} in ${tilesets.length} tilesets; footprints ${footprintsSeen}, ` +
+    `${low} under ${MIN_HEIGHT} m; models unread ${misses}, binary walkmeshes skipped ${binary}`);
+  return { text: out.join("\n") + "\n", rows, tiles: tilesWith.size, models: models.size, tilesets: tilesets.length,
+    footprints: footprintsSeen, low, misses, binary };
+}
+
+module.exports = { derive, setModels, parseWok, footprints };

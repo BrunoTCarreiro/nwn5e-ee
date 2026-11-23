@@ -52,8 +52,9 @@ In the game: **New Game → Other Modules → nwn5e Test Grounds**.
   - `!go cover_tile1` and `!go cover_tile2`, in The Cells (`!go cells`, two jail rooms): tic01_o06_01's block (2.3 x
     2.6 m, 3 m tall) and tic01_h11_02's (4.6 x 2.2 m, 4 m tall). Their walkmesh blocks sight (material Obscuring):
     the engine's line stops at them - Total Cover by the tileset.
-  - `!go cover_tile3`, in the hall on its west wall: the wall feature there, drawn in the walkmesh as a flat hole in the
-    floor (1.9 x 1.0 m) - creatures walk round it, but sight and spells pass over it.
+  - `!go cover_tile3`, in the hall on its west wall: a column joined to the wall by an arch, drawn in the walkmesh as a
+    flat hole in the floor (1.9 x 1.0 m) - the engine's sight passes over it; with cover_tiles (#166 step 3) nwn5e's
+    own boxes it, 6 m tall: Total Cover behind it, standing or crouched.
   - breakable (#184): in the lower hall among the pillars, a bookcase that isn't plot (15 HP) - to break under a spell
     or a weapon: cover from it drops at once, and a lasting spell's look (a Fog Cloud) fills in behind it.
 - The Spell & Attack Bench's Play in game stands you on the area's mark first.

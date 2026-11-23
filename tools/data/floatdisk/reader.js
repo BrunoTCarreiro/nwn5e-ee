@@ -23,7 +23,8 @@ function ensureReader({ repo, reader, log = console.log }) {
     return file;
   };
   if (reader && path.resolve(reader) !== path.resolve(own)) return need(path.resolve(reader), "the mesh reader (--reader / NWN5E_MDLMESH)");
-  const sources = [path.join(__dirname, "mdlmesh.cpp"), path.join(repo, "src", "data", "vfx_model.cpp"), path.join(repo, "src", "data", "vfx_model.h")];
+  const sources = [path.join(__dirname, "mdlmesh.cpp"), path.join(repo, "src", "data", "vfx_model.cpp"), path.join(repo, "src", "data", "vfx_model.h"),
+    path.join(repo, "src", "data", "tile_columns.cpp"), path.join(repo, "src", "data", "tile_columns.h")];
   const built = fs.existsSync(own) ? fs.statSync(own).mtimeMs : 0;
   if (built && sources.every((s) => fs.statSync(s).mtimeMs <= built)) return own;
   log(built ? "mdlmesh is older than its sources: rebuilding" : "building mdlmesh (build_mdlmesh.bat)");

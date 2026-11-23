@@ -528,6 +528,7 @@ void LogCut(void* creature, uint32_t id, ConeState& s, int position, int walls, 
     Run(code, id, "cut");
     what = engine::GetLocalString(creature, "nwn5e_cut_by");
     if (what.empty()) what = "an object gone";
+    if (IsTileBox(cut_by)) what = TileFeatureWords(cut_by);  // #166 step 3: a tile's own obstacle
     if (!ObjectName(cut_by).empty()) what += " (its box: cover_objects)";
   }
   const float x = Field<float>(creature, ee::kObjectPositionX), y = Field<float>(creature, ee::kObjectPositionY);

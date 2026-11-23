@@ -23,6 +23,11 @@
 //                                         through its node and each parent's position and turn up to the root:
 //                                         "bounds <file> <x0> <x1> <y0> <y1> <z0> <z1> <meshes>"; "# model <file>
 //                                         nomesh" when nothing is drawn; "# model <file> unreadable <why>"
+//   mdlmesh --columns <list.txt>          (#166 step 3: tools\data\tile_bounds.js) how tall a tile model's drawn geometry
+//                                         stands over each footprint (data/tile_columns.h: what stands on it or rises
+//                                         from it, not what floats over it): the list's lines "<file.mdl> <floor z>
+//                                         <x0> <x1> <y0> <y1> [<floor z> <x0> ...]" - for each footprint "column <file>
+//                                         <its index> <top>"; "# model <file> unreadable <why>"
 //   mdlmesh --emitters <file.mdl>...      (#184: tools\data\spell_mask.js) each compiled model's emitter headers, the
 //                                         animations' copies too (ReadEmitterTextures): "# model <file> compiled", then
 //                                         "texture <node> <update> <texture>" ("-" for none); "# model <file> ascii"
@@ -39,9 +44,11 @@
 #include <iostream>
 #include <sstream>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
+#include "data/tile_columns.h"
 #include "data/vfx_model.h"
 
 namespace {
@@ -136,6 +143,61 @@ bool VisibleBounds(const data::VfxEffect& effect, float lo[3], float hi[3], int*
   return any;
 }
 
+// #166 step 3: a model's drawn triangles in model space (as VisibleBounds walks them).
+std::vector<data::ColumnTri> DrawnTriangles(const data::VfxEffect& effect) {
+  std::map<std::string, Placed> placed;
+  for (const data::VfxNode& n : effect.nodes) {
+    placed[Lower(n.name)] = Placed{Lower(n.parent), {n.position[0], n.position[1], n.position[2]},
+                                   {n.orientation[0], n.orientation[1], n.orientation[2], n.orientation[3]}};
+  }
+  for (const data::VfxPlane& m : effect.planes) {
+    placed[Lower(m.name)] = Placed{Lower(m.parent), {m.position[0], m.position[1], m.position[2]},
+                                   {m.orientation[0], m.orientation[1], m.orientation[2], m.orientation[3]}};
+  }
+  std::vector<data::ColumnTri> out;
+  for (const data::VfxPlane& m : effect.planes) {
+    if (!m.render || m.verts.size() < 9) continue;
+    std::vector<float> world(m.verts);
+    for (size_t i = 0; i + 2 < world.size(); i += 3) {
+      std::string at = Lower(m.name);
+      for (int depth = 0; depth < 64 && !at.empty(); ++depth) {
+        const auto it = placed.find(at);
+        if (it == placed.end()) break;
+        Through(it->second, &world[i]);
+        at = it->second.parent;
+      }
+    }
+    const size_t count = world.size() / 3;
+    for (size_t f = 0; f + 2 < m.faces.size(); f += 3) {
+      const size_t a = static_cast<size_t>(m.faces[f]), b = static_cast<size_t>(m.faces[f + 1]),
+                   c = static_cast<size_t>(m.faces[f + 2]);
+      if (a >= count || b >= count || c >= count) continue;
+      data::ColumnTri t;
+      for (int k = 0; k < 3; ++k) {
+        t.a[k] = world[3 * a + k];
+        t.b[k] = world[3 * b + k];
+        t.c[k] = world[3 * c + k];
+      }
+      out.push_back(t);
+    }
+  }
+  return out;
+}
+
+bool ReadModel(const char* file, data::VfxEffect* effect, std::string* why) {
+  std::string bytes, error;
+  if (!ReadFile(file, &bytes)) {
+    *why = "can't open it";
+    return false;
+  }
+  if (data::ReadVfxBinaryModel(bytes, effect, &error, true)) return true;
+  std::string ascii_error;
+  *effect = data::VfxEffect();
+  if (data::ReadVfxAsciiModel(bytes, effect, &ascii_error)) return true;
+  *why = error + " / " + ascii_error;
+  return false;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -143,10 +205,10 @@ int main(int argc, char** argv) {
   // (LD fix round 1: "--drop-events" short of an argument read "--drop-events" as the model).
   const std::string mode = argc >= 2 ? argv[1] : "";
   const bool usage = argc < 2 || (mode == "--model" && argc != 4) || (mode == "--anims" && argc < 3) ||
-                     (mode == "--drop-events" && argc != 6) || (mode == "--bounds" && argc < 3) ||
+                     (mode == "--drop-events" && argc != 6) || (mode == "--bounds" && argc < 3) || (mode == "--columns" && argc != 3) ||
                      (mode == "--emitters" && argc < 3) || (mode == "--mask" && argc < 5) ||
                      (mode.rfind("--", 0) == 0 && mode != "--model" && mode != "--anims" && mode != "--drop-events" &&
-                      mode != "--bounds" && mode != "--emitters" && mode != "--mask");
+                      mode != "--bounds" && mode != "--emitters" && mode != "--mask" && mode != "--columns");
   if (usage) {
     std::fprintf(stderr,
                  "usage: mdlmesh <file.mdl> | mdlmesh --model <draft.vfx> <name> | mdlmesh --anims <file.mdl>... | "
@@ -192,6 +254,27 @@ int main(int argc, char** argv) {
         for (const data::VfxEmitter& e : effect.emitters) std::printf("emitter %s %s\n", e.name.c_str(), e.update.c_str());
       } else {
         std::printf("# emitters unreadable %s\n", emitter_error.c_str());
+      }
+    }
+    return 0;
+  }
+  if (mode == "--columns") {
+    std::ifstream list(argv[2]);
+    std::string line;
+    while (std::getline(list, line)) {
+      std::istringstream words(line);
+      std::string file;
+      if (!(words >> file)) continue;
+      data::VfxEffect effect;
+      std::string why;
+      if (!ReadModel(file.c_str(), &effect, &why)) {
+        std::printf("# model %s unreadable %s\n", file.c_str(), why.c_str());
+        continue;
+      }
+      const std::vector<data::ColumnTri> tris = DrawnTriangles(effect);
+      float floor_z = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+      for (int i = 0; words >> floor_z >> x0 >> x1 >> y0 >> y1; ++i) {
+        std::printf("column %s %d %.3f\n", file.c_str(), i, data::StandingTop(tris, x0, x1, y0, y1, floor_z));
       }
     }
     return 0;

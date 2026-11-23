@@ -141,6 +141,8 @@ cover.degree.half | srd:Cover | Half Cover
 cover.degree.three_quarters | srd:Cover | Three-Quarters Cover
 cover.degree.total | srd:Cover | Total Cover
 cover.by_wall | generated | a wall
+# #166 step 3: a tile's own obstacle (a column its walkmesh draws only as a hole in the floor).
+cover.tile_feature | generated | the tileset's {model} feature
 cover.by_creature | generated | a creature
 cover.target_has_cover | generated | nwn5e: your target has {cover} (+{bonus} AC) - {by} is in the way.
 cover.you_have_cover | generated | nwn5e: {cover} (+{bonus} AC) - {by} is between you and the attack.

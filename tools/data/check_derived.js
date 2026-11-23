@@ -189,6 +189,7 @@ if (fs.existsSync(path.join(__dirname, "build_derived.js"))) put("tools/data/bui
 // code, the worktree's (spiritweapon\build.js and the debris build it borrows from), and its three drafts, HEAD's.
 for (const rel of ["tools/data/spiritweapon/build.js", "tools/data/spiritweapon/check.js", "tools/data/debris/build.js",
   "tools/data/placeable_bounds.js",  // (and #166 part 2's bounds, which build_derived.js requires)
+  "tools/data/tile_bounds.js",  // (and #166 step 3's tile blockers, likewise)
   "tools/data/particle_mask.js",  // (and #184's particle mask, which build_derived.js requires too)
   "tools/data/spell_mask.js",  // (and #184's spells' masked looks, likewise)
   "tools/data/derived_cache.js", "tools/data/derived_trace.js"]) {  // (and its cache, "Faster checks")
@@ -372,6 +373,11 @@ try {
     for (const name of ONE_BURST) assert.ok(NAMES.includes(name), name + " wasn't built");
     assert.match(r.out, /^build_derived: one burst \(tools\/data\/oneburst\.js\): 16 of the game's placeable models, their looping "dead" without its detonate \(\d+ events\), 14 compiled, 2 ascii$/m);
     assert.ok(!/one burst: skipped/.test(r.out), r.out);
+    // #166 step 3: the tile blockers' table beside data\files, the hall's west-wall column among its boxes (its no-walk
+    // footprint in tic01_j02_01's walkmesh, the column and the arch it carries 6 m up).
+    assert.match(r.out, /^build_derived: tile bounds \(tools\/data\/tile_bounds\.js\): \d+ boxes in \d+ of \d+ tile models \(\d+ tilesets\); /m);
+    const tileTable = fs.readFileSync(path.join(path.dirname(OUT), "tile_bounds.txt"), "latin1");
+    assert.match(tileTable, /^tic01_j02_01 -1\.94\d* 0 -0\.5 0\.5 0 [3-9]/m, "the hall's wall column isn't in tile_bounds.txt");
     assert.match(total(r), new RegExp(`^build_derived: ${NAMES.length} files in build/data/files: ${NAMES.length} written, 0 unchanged$`));
     assert.deepStrictEqual(repoCopy(), before, "the copy's tools\\ or data\\ changed");
   });

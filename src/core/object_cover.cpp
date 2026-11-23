@@ -38,10 +38,12 @@
 
 #include <windows.h>
 
+#include <ctype.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <algorithm>
 #include <fstream>
@@ -65,6 +67,7 @@
 #include "rules/area_origin.h"
 #include "rules/cover_objects.h"
 #include "rules/los_probe.h"
+#include "rules/tile_boxes.h"
 #include "rules/reposition.h"
 #include "rules/spells2024.h"
 #include "server_tick.h"
@@ -94,7 +97,18 @@ constexpr int kBoxTestsPerSecond = 50000;
 struct Box {
   uint32_t id = 0;
   rules::ObjectBox box;
+  bool tile = false;  // #166 step 3: a tile's own obstacle (its id kTileBoxIds | n, never a game object)
 };
+
+// #166 step 3 (owner, 2026-11-23: "Sure, let's go ahead with step 3"): the area's tiles, as the engine keeps them - read
+// from nwmain 89.8193.37: CNWSArea::GetTile(int x, int y) is `tiles + (y * width + x) * 0x68`, width +0xc, height +0x10,
+// tiles +0x1c8; a CNWSTile (CNWTile's fields - SetPosition, SetOrientation, GetLocation): its centre x / y +0x8 / +0xc,
+// its height in metres +0x10 (the tile's height x the tileset's step), its orientation +0x24 (quarter turns), its
+// CNWTileData* +0x30 (GetTileData) whose model's resref is at +0x10 (GetModelResRef: 16 characters).
+constexpr size_t kAreaTileWidth = 0xc, kAreaTileHeight = 0x10, kAreaTiles = 0x1c8, kTileSize = 0x68;
+constexpr size_t kTileCentreX = 0x8, kTileCentreY = 0xc, kTileZ = 0x10, kTileOrientation = 0x24, kTileData = 0x30;
+constexpr size_t kTileDataModel = 0x10;
+constexpr uint32_t kTileBoxIds = 0xF0000000u;
 struct AreaBoxes {
   uint64_t at = 0;
   std::vector<Box> boxes;
@@ -109,6 +123,9 @@ struct Kept {
 };
 
 std::map<int, rules::ModelBounds> g_bounds;  // placeables.2da row -> its model's bounds
+std::unordered_map<std::string, std::vector<rules::ModelBounds>> g_tile_bounds;  // tile model -> its boxes (tile space)
+std::unordered_map<void*, std::vector<Box>> g_tile_boxes;  // area -> its tiles' boxes, placed once
+uint32_t g_next_tile_box = 0;
 bool g_table = false;
 std::unordered_map<void*, AreaBoxes> g_areas;
 std::unordered_map<uint32_t, std::string> g_names;  // placeable id -> resref
@@ -168,7 +185,62 @@ bool LogSlotHere() {
   return true;
 }
 
-// The area's placeables as boxes, listed again when older than kRefreshMs.
+bool CoverTilesOn() { return g_config.cover_tiles && !g_tile_bounds.empty(); }
+
+// #166 step 3: an area's tiles' boxes - each tile's model looked up in data\tile_bounds.txt, its boxes turned and
+// placed as the tile is (rules::TileBox). Tiles don't move: placed once an area.
+const std::vector<Box>& TileBoxesOf(void* area) {
+  const auto known = g_tile_boxes.find(area);
+  if (known != g_tile_boxes.end()) return known->second;
+  std::vector<Box>& boxes = g_tile_boxes[area];
+  const int width = Field<int32_t>(area, kAreaTileWidth), height = Field<int32_t>(area, kAreaTileHeight);
+  const uint8_t* tiles = Field<const uint8_t*>(area, kAreaTiles);
+  if (!tiles || width <= 0 || height <= 0 || width > 64 || height > 64) return boxes;
+  int with = 0;
+  std::string example;
+  for (int i = 0; i < width * height; ++i) {
+    const uint8_t* tile = tiles + static_cast<size_t>(i) * kTileSize;
+    const uint8_t* data = *reinterpret_cast<const uint8_t* const*>(tile + kTileData);
+    if (!data) continue;
+    char resref[17] = {};
+    memcpy(resref, data + kTileDataModel, 16);
+    std::string model = resref;
+    for (char& c : model) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    const auto found = g_tile_bounds.find(model);
+    if (found == g_tile_bounds.end()) continue;
+    ++with;
+    const float cx = *reinterpret_cast<const float*>(tile + kTileCentreX);
+    const float cy = *reinterpret_cast<const float*>(tile + kTileCentreY);
+    const float cz = *reinterpret_cast<const float*>(tile + kTileZ);
+    const int turn = *reinterpret_cast<const int32_t*>(tile + kTileOrientation);
+    for (const rules::ModelBounds& b : found->second) {
+      Box box;
+      box.id = kTileBoxIds | (g_next_tile_box++ & 0x0FFFFFFFu);
+      box.tile = true;
+      box.box = rules::TileBox(b, turn, cx, cy, cz);
+      g_names[box.id] = model;
+      boxes.push_back(box);
+      if (example.empty()) {
+        char e[200];
+        sprintf_s(e, "%s at tile %d,%d (centre %.1f, %.1f, height %.2f, turned %d): x %.1f..%.1f y %.1f..%.1f, %.1f m tall",
+                  model.c_str(), i % width, i / width, cx, cy, cz, turn, box.box.lo[0], box.box.hi[0], box.box.lo[1],
+                  box.box.hi[1], box.box.hi[2] - box.box.lo[2]);
+        example = e;
+      }
+    }
+  }
+  static int logged = 0;
+  if (logged < 12) {
+    ++logged;
+    Log("cover objects: an area's tiles (%dx%d) - %d with a tile blocker, %zu boxes%s%s", width, height, with,
+        boxes.size(), example.empty() ? "" : "; e.g. ", example.c_str());
+  }
+  return boxes;
+}
+
+bool BoxAlive(const Box& box) { return box.tile || PlaceableById(box.id); }
+
+// The area's placeables as boxes, listed again when older than kRefreshMs; and (#166 step 3) its tiles' boxes.
 const std::vector<Box>& BoxesOf(void* area, uint32_t self) {
   AreaBoxes& cache = g_areas[area];
   const uint64_t now = GetTickCount64();
@@ -242,6 +314,10 @@ const std::vector<Box>& BoxesOf(void* area, uint32_t self) {
     Log("cover objects: an area listed - %d placeables, %zu boxes (%d without bounds, %d under %.1f m)%s%s", listed,
         cache.boxes.size(), missing, small, rules::kCoverMinHeight, example.empty() ? "" : "; e.g. ", example.c_str());
   }
+  if (CoverTilesOn()) {
+    const std::vector<Box>& tiles = TileBoxesOf(area);
+    cache.boxes.insert(cache.boxes.end(), tiles.begin(), tiles.end());
+  }
   return cache.boxes;
 }
 
@@ -273,8 +349,9 @@ std::string NameOf(uint32_t self, uint32_t id) {
   return engine::GetLocalString(me, "nwn5e_cover_name");
 }
 
-// The words for what covers: a placeable's name, else "a wall" (the engine's line).
+// The words for what covers: a placeable's name, a tile's feature, else "a wall" (the engine's line).
 std::string ByWords(uint32_t self, uint32_t by_id) {
+  if (IsTileBox(by_id)) return TileFeatureWords(by_id);
   if (by_id == ee::kObjectInvalid) return PlayerText("cover.by_wall");
   const std::string name = NameOf(self, by_id);
   return name.empty() ? PlayerText("cover.by_wall") : name;
@@ -367,6 +444,10 @@ bool CoverObjectsOn() {
   return g_table && g_config.cover_objects && g_config.mode == rules::RuleVariant::kFaithful;
 }
 
+bool IsTileBox(uint32_t id) { return (id & 0xF0000000u) == kTileBoxIds && g_names.count(id) > 0; }
+
+std::string TileFeatureWords(uint32_t id) { return PlayerText("cover.tile_feature", {{"model", ObjectName(id)}}); }
+
 std::string ObjectName(uint32_t id) {
   const auto it = g_names.find(id);
   return it == g_names.end() ? "" : it->second;
@@ -395,7 +476,7 @@ std::vector<NearObjectBox> ObjectBoxesAround(void* area, uint32_t lister, const 
   std::vector<NearObjectBox> out;
   if (!CoverObjectsOn() || !area) return out;
   for (const Box& box : BoxesOf(area, lister)) {
-    if (!PlaceableById(box.id)) continue;
+    if (!BoxAlive(box)) continue;
     const float d = rules::BoxGroundDistance(at, box.box);
     if (d > metres) continue;
     NearObjectBox found;
@@ -434,7 +515,7 @@ bool ObjectsBlockLine(void* area, uint32_t self, const float a[3], const float b
     if (!rules::SegmentNearBox(a, b, box.box)) continue;
     ++tests;
     if (rules::PointInBox(a, box.box)) continue;  // the looker stands in it: its own table's edge
-    if (!PlaceableById(box.id)) continue;          // #184 part 4: destroyed since the list was made
+    if (!BoxAlive(box)) continue;                   // #184 part 4: destroyed since the list was made
     float at = 0.0f;
     if (rules::SegmentHitsBox(a, b, box.box, &at) && at < best) {
       best = at;
@@ -861,6 +942,35 @@ void InstallCoverObjects() {
     }
   }
   g_table = !g_bounds.empty();
+  // #166 step 3: the tile blockers' table (tools/data/tile_bounds.js), cover_tiles.
+  if (g_config.cover_tiles) {
+    std::ifstream tiles(DllDirectory() + L"\\data\\tile_bounds.txt", std::ios::binary);
+    int rows = 0, bad = 0;
+    std::string summary;
+    while (tiles && std::getline(tiles, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      std::string model;
+      rules::ModelBounds bounds;
+      if (rules::ParseTileBoundsLine(line, &model, &bounds)) {
+        g_tile_bounds[model].push_back(bounds);
+        ++rows;
+      } else if (line.rfind("# rows ", 0) == 0) {
+        summary = line.substr(2);
+      } else if (!line.empty() && line[0] != '#') {
+        ++bad;
+      }
+    }
+    if (g_tile_bounds.empty()) {
+      Log("cover objects: cover_tiles=1 but no data\\tile_bounds.txt (build.bat makes it from your game with "
+          "tools\\data\\build_derived.js) - no tile blockers: the engine's walls only");
+    } else {
+      Log("cover objects: cover_tiles=1 - %d tile blockers for %zu tile models from data\\tile_bounds.txt (%s)%s: a "
+          "column a tile's walkmesh draws only as a no-walk hole in the floor gets a box as tall as what stands on it",
+          rows, g_tile_bounds.size(), summary.c_str(), bad ? " - some lines unread" : "");
+    }
+  } else {
+    Log("cover objects: cover_tiles=0 - no tile blockers: a tile's columns block only where its walkmesh does");
+  }
   // #184's house rule, once at launch: which areas fill in round the placeables.
   Log("cover objects: areas_fill_around=%d (a house rule) - %s", g_config.areas_fill_around ? 1 : 0,
       g_config.areas_fill_around

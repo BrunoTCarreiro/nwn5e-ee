@@ -298,6 +298,21 @@ function main() {
   say(`build_derived: placeable bounds (tools/data/placeable_bounds.js): ${bounds.rows} placeables.2da rows from ${bounds.models} ` +
     `models, ${bounds.misses} with a model it can't read or nothing drawn, ${bounds.absent} naming a model the game ` +
     `doesn't have (placeholders) - ${CHECK ? "would write" : "written"} ${boundsFile}`);
+  // #166 step 3 (owner, 2026-11-23: "Sure, let's go ahead with step 3"): the tile blockers (tools/data/tile_bounds.js) -
+  // every tileset's tiles' flat no-walk footprints, each as tall as the tile model's geometry standing on it - into the
+  // build's data\tile_bounds.txt beside placeable_bounds.txt. The game's numbers: written into the build, never the repo.
+  const tileBounds = cache.unit({ id: "tile bounds", key: {}, modules: [require.resolve("./tile_bounds.js"), GAME_DATA],
+    inputs: [...keys, pre.reader], run: () => require("./tile_bounds.js").derive({ res, reader: pre.reader,
+      names: (type) => require(GAME_DATA).resourceNames(pre.game, type), twoDa: require(GAME_DATA).twoDa }) });
+  const tileFile = path.join(path.dirname(OUT), "tile_bounds.txt");
+  if (!CHECK) {
+    fs.mkdirSync(path.dirname(tileFile), { recursive: true });
+    fs.writeFileSync(tileFile, tileBounds.text);
+  }
+  say(`build_derived: tile bounds (tools/data/tile_bounds.js): ${tileBounds.rows} boxes in ${tileBounds.tiles} of ` +
+    `${tileBounds.models} tile models (${tileBounds.tilesets} tilesets); ${tileBounds.footprints} flat no-walk footprints, ` +
+    `${tileBounds.low} with nothing standing ${0.3} m on them; ${tileBounds.misses} models unread - ` +
+    `${CHECK ? "would write" : "written"} ${tileFile}`);
   const ONE_BURST = new Set(O.MODELS.map((m) => m.toLowerCase() + ".mdl"));
   built.push({ gen: { label: "one burst", oneBurst: true }, files: burst.files.map((x) => ({ name: x.name, bytes: x.bytes })) });
   // #184's spike: the particle mask's shader (tools/data/particle_mask.js) - the game's fsparticle.shd with nwn5e's mask
