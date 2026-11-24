@@ -121,6 +121,16 @@ quoted here, as in PLAN.md.
   draft (`<anim>_alpha_start`, `_alpha_end`) and WriteVfxModel (alphaStartkey / alphaEndkey) already carry them.
   *Decided (owner, 2026-11-24):* "yes, make opacity keyable" - an emitter's Opacity at birth and at the end keyed as
   its colour and size are.
+  *Built (nwn5e-tools 2244216, 7eda9e4, 3911cac):* Key (K) records an emitter's Opacity at birth and at the end, their
+  fields red at a key, automatic keys, Delete keys' "its opacity keys"; a part's last opacity holds into the next as the
+  game holds an alphaStartkey (a circle faded to 0 in the start stays gone through the loop and the end). A game effect's
+  own fades are now ordinary keys (click, edit, delete; typing Opacity keys at the playhead, scaling all only with Move
+  all keys); "Use this card's timing" drops only the game's birthrate keys and keeps the opacity keys; an emitter keyed in
+  its opacity alone no longer gets that button. A Life -1 particle is drawn at Opacity at birth (the game's rule; a note
+  under Look says so). No DLL change: vfx_model.cpp already wrote alphaStartkey / alphaEndkey (test.bat 769 ok).
+  check.js 587 drafts byte for byte, check_effect (n5_zot's circle fading in the start, gone through the loop and the
+  end, back on a restart), check_beats / parts / area / textures / shipped, browser_check 156 ok, composer_check pass;
+  11 of 11 breaks caught. n5_zot's start runs to 1 s (its dome's and circle's keys), not its 0.5 s length. Tests KO-1..3.
 - **A chunk model's own emitters** (#172, DE-1's smoke; the owner, 2026-11-22: "Adding a new node that explodes rock
   chunks works but the node also sends up smoke in-game when it should only use the meshes"). Found: a chunk emitter
   draws no sprite (RenderNothing; its texture - fxpa_cloud02 too, which the game doesn't have - does nothing), but each
@@ -174,6 +184,16 @@ quoted here, as in PLAN.md.
   the spectral look. A dyed part may be White, not Greyscale (its bake has no copy key). The card, the stage, Play in
   game and Save and build honour it; built from the player's game, never committed. The sword now Greyscale, tint
   0.6 0.8 1, Additive.
+  *Shapes and a baked colour (the owner, 2026-11-24: "there needs to be a fix for the tinting of textures. right now I
+  can apply a texture to a 3d mesh and tin it blue (as it happens to the zotbord mesh) but it's not very blue, there are
+  still traces of the original red flame color of the texture, and if the user somehow is able to highlight the mesh
+  in-game the tint is replaced, so it's possible that it can bee see is fire when I don't want it to have that
+  appearance at all. is it possible to desaturate the texture, to remove any color information, and then add the
+  tint?"):* a tint multiplies the texture's own colours (red flames x blue keep their red), and it lives in the
+  material, which the game's highlight replaces; Texture (Own, Greyscale, White) was a mesh part's only, not a shape's
+  (zotbord's cylinder). Offered A (shapes get Texture) and B (A, and a colour baked into the greyscale or white copy, so
+  it holds in any light and highlighted; Tint keys then multiply over the baked colour).
+  *Decided (owner, 2026-11-24):* "your recommendations" - B.
 - **Faster checks** (the owner, 2026-11-23: "is there anyway to make the checks faster?", then "yes, do 1 to 3 after
   the install"): test.bat and build.bat compile only what changed, build_derived.js caches each generator's output,
   scripts\check_all.py runs the checks side by side - the section "Faster checks (2026-11-23)" at the end.

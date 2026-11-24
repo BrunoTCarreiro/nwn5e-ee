@@ -4074,6 +4074,7 @@ owner asks for it sooner.
   Destroy Water isn't a Wizard's spell: the douse's row has an NPC cast it, `!castat 1191`.)
 - **Asked:** a plot object (it takes no damage) - A, it burns for a minute and goes out (built); B, it doesn't catch
   fire at all, only a light among them lit; C, it burns until doused or left behind.
+  *Decided (owner, 2026-11-24):* "your recommendations" - A, as built.
 - **For 1b, read in the engine:** NWN spends a cast's slot as its cast starts, not as it lands.
   - CNWSCreature::AIActionCastSpell (0x1403ADA70) calls DecrementSpellReadyCount at 0x1403AF31B, 0x1403AF60D and
     0x1403B0011. Each is guarded by the creature's +0x81C "use spent" flag (ee_layout.h kCreatureCastUseSpent), and
