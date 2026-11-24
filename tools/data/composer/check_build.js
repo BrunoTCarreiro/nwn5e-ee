@@ -1248,6 +1248,73 @@ try {
     assert.match(no.err, /n5m_uvprobe\.vfx is there and wasn't made by this generator/);
     assert.deepStrictEqual(tree(), kept);
   });
+  // BK (#39; the owner, 2026-11-24, of zotbord's flame cylinder tinted blue: "there are still traces of the original red
+  // flame color of the texture ... is it possible to desaturate the texture, to remove any color information, and then add
+  // the tint?" - "your recommendations", B): zotbord's own cylinder (its committed project: fxpa_flame02, Colour 0.376
+  // 0.388 0.808, Glow 0.45, a scroll round) with Texture as Greyscale and its Colour baked into the copy. Its plane names
+  // its moving material, whose texture0 is fxpa_flame02's grey copy times the blue - a TGA, its TXI fxpa_flame02's minus
+  // decal, with clamp 2 - and its material is white, Glow's split kept. The pixel check: in every pixel of the copy R <= B
+  // and G <= B, and every pixel bright enough to have a hue (its largest channel 16 or more) within a few degrees of the
+  // Colour's hue - where the source's own pixels times the Colour (the material tint as before) are far off it.
+  const hueOf = (r, g, b) => {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (d === 0) return null;
+    const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  check("BK: zotbord's cylinder Greyscale, its Colour baked in - its moving material's texture0 the grey copy times the blue (a TGA, its TXI fxpa_flame02's minus decal, clamp 2): R <= B and G <= B in every pixel, one hue; its plane's material white, Glow's split kept; again unchanged", () => {
+    clearCopies();
+    const zot = JSON.parse(fs.readFileSync(path.join(__dirname, "zotbord.json"), "utf8"));
+    const own = zot.variants[0].parts[0], shape = Object.assign({}, own.shape, { look: "greyscale", colour_in: "texture" });
+    const file = project("chkzotbk", { kind: "spellmesh", guide: zot.guide, variants: [{ name: "1", parts: [Object.assign({}, own, { shape })] }] });
+    assert.ok(fs.readFileSync(file, "utf8").includes('"blend": "additive", "look": "greyscale", "colour_in": "texture" }'), "the shape's file: look and colour_in after its blend");
+    const j = ok(build(file, ["--json", "--saved", SAVED]));
+    const flame = rd.image("fxpa_flame02", []), bytes = flame.dds || flame.tga, key = F.copyKey(flame.txi, bytes);
+    const G = F.copyName("fxpa_flame02", F.CLAMP_V, key, { look: "greyscale", colour: shape.colour });
+    assert.deepStrictEqual(j.copies, [{ copy: G, texture: "fxpa_flame02", clamp: F.CLAMP_V, look: "greyscale", colour: shape.colour }]);
+    const planes = draftPlanes(path.join(SAVED, j.variants[0].model + ".vfx"));
+    const material = planes[0].bitmap, mtr = fs.readFileSync(path.join(SAVED, material + ".mtr"), "latin1");
+    assert.ok(F.MOTION_TEXTURE.test(material) && planes.every((p) => p.bitmap === material), JSON.stringify(planes.map((p) => p.bitmap)));
+    assert.ok(new RegExp(`^texture0 ${G}\\s*$`, "m").test(mtr), mtr);
+    const glow = shape.glow, f = Math.fround;
+    assert.deepStrictEqual(planes.map((p) => [p.selfillum, p.ambient, p.diffuse]), planes.map(() => [[glow, glow, glow].map(f), [1 - glow, 1 - glow, 1 - glow].map(f), [1 - glow, 1 - glow, 1 - glow].map(f)]));
+    assert.strictEqual(fs.readFileSync(path.join(SAVED, G + ".txi"), "latin1"), F.copiedTxi(flame.txi, F.CLAMP_V));
+    // The pixels.
+    const tga = fs.readFileSync(path.join(SAVED, G + ".tga")), back = core.decodeTga(tga), source = flame.dds ? core.decodeDds(flame.dds) : core.decodeTga(flame.tga);
+    assert.ok(tga.equals(F.lookTga("greyscale", source, shape.colour)), G + ".tga isn't fxpa_flame02 in grey times its Colour");
+    const want = hueOf(...shape.colour);
+    let bluest = true, gap = 0, hued = 0, oldGap = 0, red = 0;
+    for (let i = 0; i < back.data.length; i += 4) {
+      const [r, g, b] = [back.data[i], back.data[i + 1], back.data[i + 2]];
+      if (r > b || g > b) bluest = false;
+      if (Math.max(r, g, b) >= 16) { const h = hueOf(r, g, b); if (h !== null) { hued++; gap = Math.max(gap, hueGap(h, want)); } }
+      // (before: the material tint - its own pixel times the Colour)
+      const s = [0, 1, 2].map((c) => Math.round(source.data[i + c] * shape.colour[c]));
+      if (Math.max(...s) >= 16) { const h = hueOf(...s); if (h !== null) oldGap = Math.max(oldGap, hueGap(h, want)); }
+      if (s[0] > s[2]) red++;
+    }
+    console.log(`     zotbord's copy ${G}: ${back.width} x ${back.height}; R <= B and G <= B everywhere ${bluest}; ${hued} pixels with a hue, the most off the Colour's ` +
+      `(${want.toFixed(1)} deg) ${gap.toFixed(2)} deg - the Colour as a tint over fxpa_flame02 (before): ${oldGap.toFixed(1)} deg, ${red} pixels redder than blue`);
+    assert.ok(bluest && hued > 0 && gap <= 6, `R <= B ${bluest}, ${hued} hued, the most ${gap} deg off`);
+    assert.ok(oldGap > gap && red > 0, "the tint before had no red to take out: the check proves nothing");
+    // Again: unchanged.
+    assert.ok(ok(build(file, ["--json", "--saved", SAVED])).files.every((x) => x.state === "unchanged"));
+  });
+  check("BK: a model part Greyscale with its Tint baked in - its planes the grey copy times the tint, their material the model's own (untinted); Additive lit at white", () => {
+    clearCopies();
+    const file = project("chkswbk", { kind: "spellmesh", guide: { shape: "circle", diameter: 0.5, height: 0 }, variants: [
+      { name: "1", parts: [{ model: SWORD, at: [0, 0, 0], scale: 1.2, tilt: [90, 0], tint: TINT, texture: "greyscale", colour_in: "texture", blend: "additive" }] }] });
+    assert.ok(fs.readFileSync(file, "utf8").includes('"texture": "greyscale", "colour_in": "texture", "blend": "additive" }'), "the project's file: colour_in after its texture");
+    const j = ok(build(file, ["--json", "--saved", SAVED]));
+    const metal = rd.image(METAL, []), G = F.copyName(METAL, 0, F.copyKey(metal.txi, metal.dds || metal.tga), { additive: true, look: "greyscale", colour: TINT });
+    assert.deepStrictEqual(j.copies, [{ copy: G, texture: METAL, clamp: 0, additive: true, look: "greyscale", colour: TINT }]);
+    const planes = draftPlanes(path.join(SAVED, j.variants[0].model + ".vfx"));
+    assert.deepStrictEqual(planes.map((p) => [p.bitmap, p.selfillum, p.ambient, p.diffuse]), planes.map(() => [G, [1, 1, 1], [0, 0, 0], [0, 0, 0]]));
+    const pixels = core.decodeTga(metal.tga);
+    assert.ok(fs.readFileSync(path.join(SAVED, G + ".tga")).equals(F.lookTga("greyscale", pixels, TINT)));
+    assert.strictEqual(fs.readFileSync(path.join(SAVED, G + ".txi"), "latin1"), F.additiveTxi(metal.txi));
+  });
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }

@@ -537,7 +537,7 @@ const pageFloatDisk = () => {
 check("a shape: read with its defaults, written without them", () => {
   const s = F.readShape({ type: "dome", radius: 4.57 }, "s");
   assert.deepStrictEqual(s, { type: "dome", radius: 4.57, height: 4.57, segments: 32, sides: "both", mapping: "wrap", repeat_around: 1, repeat_up: 1,
-    colour: [0.6, 0.8, 1], alpha: 0.35, glow: 1, texture: "soft", blend: "normal" });
+    colour: [0.6, 0.8, 1], alpha: 0.35, glow: 1, texture: "soft", blend: "normal", look: "own", colour_in: "material" });
   assert.deepStrictEqual(F.shapeDefaults("dome", 4.57), s);
   assert.deepStrictEqual(F.cleanShape(s), { type: "dome", radius: 4.57 });
   const c = F.cleanShape(Object.assign({}, s, { colour: [1, 0.85, 0.4], height: 3 }));
@@ -799,7 +799,7 @@ check("a soft texture's name fixes its bytes: the colour is painted as it's name
 // texture glows at the rim as a dome's at its ground ring (the coordinator's ruling on S5); From above as the dome's.
 const shapeOf = (type, o) => F.shapeModel(F.readShape(Object.assign({ type, radius: 1 }, o), "s"));
 const LOOK = { segments: 32, sides: "both", mapping: "wrap", repeat_around: 1, repeat_up: 1, colour: [0.6, 0.8, 1], alpha: 0.35, glow: 1, texture: "soft",
-  blend: "normal" };
+  blend: "normal", look: "own", colour_in: "material" };
 // Both sides of `type`'s mesh, the inside first: `count` vertices and `tris` triangles a side, the inside's facing in (each
 // triangle's sign by `face`), each side its own vertices (the inside's the outside's, in the same order, UVs too), the
 // inside in smoothing group 2; rounded, no -0. Outside only: one side, every triangle facing out. -> the mesh.
@@ -841,7 +841,7 @@ check("the other shapes: six types, their labels and fields; a sphere's, a cylin
   assert.deepStrictEqual(F.SHAPE_LABELS, { dome: "Dome (half sphere)", sphere: "Sphere", cylinder: "Cylinder (open)", cone: "Cone (point up)",
     disc: "Disc (flat, on the ground)", ring: "Ring (flat band)" });
   assert.deepStrictEqual(F.SHAPE_KEYS, ["type", "radius", "height", "inner", "top", "segments", "sides", "mapping", "repeat_around", "repeat_up", "colour", "alpha", "glow",
-    "texture", "blend"]);
+    "texture", "blend", "look", "colour_in"]);
   const solid = ["radius", "height", "segments", "sides"];
   assert.deepStrictEqual(F.SHAPE_FIELDS, { dome: solid, sphere: solid, cylinder: ["radius", "top", "height", "segments", "sides"], cone: solid,
     disc: ["radius", "segments", "sides"], ring: ["radius", "inner", "segments", "sides"] });
@@ -868,7 +868,7 @@ check("the other shapes: six types, their labels and fields; a sphere's, a cylin
   // A height given is kept when it isn't the default; a flat shape has none, and only a ring has an inner.
   assert.deepStrictEqual(F.cleanShape(F.readShape({ type: "cylinder", radius: 1, height: 3 }, "s")), { type: "cylinder", radius: 1, height: 3 });
   assert.deepStrictEqual(F.cleanShape(F.readShape({ type: "cone", radius: 1, height: 2 }, "s")), { type: "cone", radius: 1 });
-  const keys = "type, radius, segments, sides, mapping, repeat_around, repeat_up, colour, alpha, glow, texture or blend";
+  const keys = "type, radius, segments, sides, mapping, repeat_around, repeat_up, colour, alpha, glow, texture, blend, look or colour_in";
   assert.throws(() => F.readShape({ type: "disc", radius: 1, height: 1 }, "s"), (e) => e.message === `s.height: not a disc's - ${keys}`);
   assert.throws(() => F.readShape({ type: "ring", radius: 1, height: 1 }, "s"), /^Error: s\.height: not a ring's - type, radius, inner, segments, /);
   for (const type of ["dome", "sphere", "cylinder", "cone", "disc"]) assert.throws(() => F.readShape({ type, radius: 1, inner: 0.5 }, "s"), new RegExp(`^Error: s\\.inner: not a ${type}'s - `));
@@ -1066,7 +1066,7 @@ check("TR: the Cylinder's Top radius - its field after Radius on its card, its k
   for (const top of [0.01, 100]) assert.strictEqual(F.readShape({ type: "cylinder", radius: 1, top }, "s").top, top);
   // A cylinder's own keys, as an error lists them; no other type takes a top.
   assert.throws(() => F.readShape({ type: "cylinder", radius: 1, inner: 0.5 }, "s"),
-    (e) => e.message === "s.inner: not a cylinder's - type, radius, height, top, segments, sides, mapping, repeat_around, repeat_up, colour, alpha, glow, texture or blend");
+    (e) => e.message === "s.inner: not a cylinder's - type, radius, height, top, segments, sides, mapping, repeat_around, repeat_up, colour, alpha, glow, texture, blend, look or colour_in");
   for (const type of ["dome", "sphere", "cone", "disc", "ring"]) {
     assert.throws(() => F.readShape({ type, radius: 1, top: 1 }, "s"), new RegExp(`^Error: s\\.top: not a ${type}'s - `), type);
     assert.ok(!("top" in F.shapeDefaults(type, 1)), type);
@@ -1374,7 +1374,7 @@ check("blend: additive or normal, normal by default, written only when additive;
   assert.deepStrictEqual({ label, choices }, { label: "Blend", choices: [["additive", "Additive: glows, adds light, faint and see-through as the game's globes"],
     ["normal", "Normal: blended over what's behind"]] });
   assert.ok(/Soft only: a library texture follows its own TXI/.test(title), title);
-  assert.ok(F.LOOK_FIELDS.includes("blend") && F.SHAPE_KEYS[F.SHAPE_KEYS.length - 1] === "blend" && F.SHAPE_KEYS.indexOf("blend") === F.SHAPE_KEYS.indexOf("texture") + 1,
+  assert.ok(F.LOOK_FIELDS.includes("blend") && F.SHAPE_KEYS.indexOf("blend") === F.SHAPE_KEYS.indexOf("texture") + 1 && F.SHAPE_KEYS.slice(-2).join() === "look,colour_in",  // (BK: look and colour_in after it)
     JSON.stringify(F.SHAPE_KEYS));
   for (const type of F.SHAPE_TYPES) {
     assert.strictEqual(F.shapeDefaults(type, 1).blend, "normal", type);
@@ -2823,6 +2823,186 @@ check("TX in a page: the same texture reading, pictures, names and rule", () => 
   for (const texture of ["greyscale", "white"]) {
     assert.deepStrictEqual(P.partTextures({ model: "m", texture }, tinted().meshes, info), F.partTextures({ model: "m", texture }, tinted().meshes, info));
   }
+});
+
+// --- BK: shapes' Texture choice and a colour baked in (#39; the owner, 2026-11-24, of zotbord's flame cylinder tinted blue:
+// "is it possible to desaturate the texture, to remove any color information, and then add the tint?" - B) ----------------
+check("BK colour_in: a part's material (the default) or texture, anything else refused; a shape's on its shape; compositionText writes it only as texture, after the texture", () => {
+  const part = (extra) => F.readPart(Object.assign({ model: "plc_a03", at: [0, 0, 0] }, extra), "stages.small[0]", BASE);
+  assert.deepStrictEqual([part(), part({ colour_in: null }), part({ colour_in: "material" }), part({ colour_in: "texture" })].map((p) => p.colour_in),
+    ["material", "material", "material", "texture"]);
+  assert.throws(() => part({ colour_in: "pixels" }), (e) => e.message === "stages.small[0].colour_in: material or texture");
+  assert.throws(() => F.readPart({ shape: { type: "dome", radius: 1 }, at: [0, 0, 0], colour_in: "texture" }, "p", BASE),
+    (e) => e.message === "p.colour_in: a shape's is on its shape (shape.colour_in)");
+  const text = F.compositionText({ disk: {}, stages: { small: [{ model: "plc_a03", at: [0, 0, 0], tint: [0, 0, 1], texture: "greyscale", colour_in: "texture", blend: "additive" },
+    { model: "plc_a03", at: [0, 0, 0], colour_in: "material" }] } });
+  assert.ok(text.includes('"tint": [0, 0, 1], "texture": "greyscale", "colour_in": "texture", "blend": "additive"') && !text.includes('"colour_in": "material"'), text);
+  assert.deepStrictEqual([F.COLOUR_IN, F.COLOUR_IN_INFO.choices.map((c) => c[0])], [["material", "texture"], ["material", "texture"]]);
+});
+check("BK a shape's look and colour_in: its card's fields (after Texture), Own and the material by default and never written; a library texture's only (shapeLook); bakedColour - a part's Tint, a shape's Colour, to 0.001 - only when baked into a Greyscale or White look, never white", () => {
+  assert.deepStrictEqual(F.LOOK_FIELDS.slice(F.LOOK_FIELDS.indexOf("texture"), F.LOOK_FIELDS.indexOf("texture") + 3), ["texture", "look", "colour_in"]);
+  assert.deepStrictEqual(F.SHAPE_INFO.look.choices.map((c) => c[0]), ["own", "greyscale", "white"]);
+  assert.deepStrictEqual(F.SHAPE_INFO.colour_in.choices, F.COLOUR_IN_INFO.choices);
+  const sh = (o) => F.readShape(Object.assign({ type: "cylinder", radius: 4.5, texture: "fxpa_flame02" }, o), "s");
+  assert.deepStrictEqual([sh().look, sh().colour_in], ["own", "material"]);
+  assert.deepStrictEqual(F.cleanShape(sh({ look: "greyscale", colour_in: "texture" })), { type: "cylinder", radius: 4.5, texture: "fxpa_flame02", look: "greyscale", colour_in: "texture" });
+  assert.deepStrictEqual(F.cleanShape(sh({ look: "own", colour_in: "material" })), { type: "cylinder", radius: 4.5, texture: "fxpa_flame02" });
+  assert.throws(() => sh({ look: "sepia" }), /^Error: s\.look: own, greyscale or white$/);
+  assert.throws(() => sh({ colour_in: "both" }), /^Error: s\.colour_in: material or texture$/);
+  assert.deepStrictEqual(["fxpa_flame02", "soft", "none"].map((texture) => F.shapeLook(sh({ texture, look: "greyscale" }))), ["greyscale", "own", "own"]);
+  const blue = [0.376, 0.388, 0.808];
+  assert.deepStrictEqual(F.shapeBakedColour(sh({ look: "greyscale", colour_in: "texture", colour: blue })), blue);
+  assert.deepStrictEqual([F.shapeBakedColour(sh({ look: "greyscale", colour: blue })), F.shapeBakedColour(sh({ colour_in: "texture", colour: blue })),
+    F.shapeBakedColour(sh({ look: "white", colour_in: "texture", colour: [1, 1, 1] })), F.shapeBakedColour(sh({ texture: "soft", look: "white", colour_in: "texture", colour: blue }))], [null, null, null, null]);
+  const part = (extra) => F.readPart(Object.assign({ model: "plc_a03", at: [0, 0, 0] }, extra), "p", BASE);
+  assert.deepStrictEqual(F.bakedColour(part({ texture: "greyscale", colour_in: "texture", tint: [0.12345, 0.5, 1] })), [0.123, 0.5, 1]);
+  assert.deepStrictEqual([F.bakedColour(part({ texture: "greyscale", tint: [0, 0, 1] })), F.bakedColour(part({ colour_in: "texture", tint: [0, 0, 1] })),
+    F.bakedColour(part({ texture: "white", colour_in: "texture" })), F.bakedColour(null)], [null, null, null, null]);
+  assert.deepStrictEqual(F.bakedColour({ model: "m", texture: "white", colour_in: "texture", tint: [1, 0, 0] }), [1, 0, 0], "as its file has it too");
+  assert.deepStrictEqual(F.bakedColour(F.readPart({ shape: { type: "cylinder", radius: 1, texture: "fxpa_flame02", look: "white", colour_in: "texture", colour: blue }, at: [0, 0, 0] }, "p", BASE)), blue);
+});
+check("BK the pictures: bakedPicture the grey (or white) times the colour, each channel rounded, alpha kept - a blue colour's never redder than blue; tintedPicture; lookTga with a colour; whiteTexture a colour; colourMark", () => {
+  const blue = [0.376, 0.388, 0.808];
+  const grey = F.greyPicture(TX_PIC()), baked = F.bakedPicture("greyscale", TX_PIC(), blue);
+  for (let i = 0; i < grey.data.length; i += 4) {
+    for (let c = 0; c < 3; c++) assert.strictEqual(baked.data[i + c], Math.round(grey.data[i + c] * blue[c]));
+    assert.strictEqual(baked.data[i + 3], TX_PIC().data[i + 3]);
+    assert.ok(baked.data[i] <= baked.data[i + 2] && baked.data[i + 1] <= baked.data[i + 2]);
+  }
+  assert.deepStrictEqual(Array.from(F.bakedPicture("greyscale", TX_PIC()).data), Array.from(grey.data), "no colour: the grey as before");
+  assert.deepStrictEqual(Array.from(F.bakedPicture("white", TX_PIC(), [1, 0.5, 0]).data.slice(0, 8)), [255, 128, 0, 255, 255, 128, 0, 255]);
+  assert.ok(F.lookTga("greyscale", TX_PIC(), blue).equals(F.tgaBytes(baked, { alpha: true })));
+  assert.ok(F.lookTga("greyscale", TX_PIC()).equals(F.tgaBytes(grey, { alpha: true })));
+  assert.deepStrictEqual(Array.from(F.whiteTexture([0, 0, 1]).data.slice(0, 4)), [0, 0, 255, 255]);
+  assert.deepStrictEqual(Array.from(F.whiteTexture().data.slice(0, 4)), [255, 255, 255, 255]);
+  assert.deepStrictEqual([F.colourMark(blue), F.colourMark([1, 1, 1]), F.colourMark(null), F.colourMark([0.12345, 0, 1])], [":colour:0.376,0.388,0.808", "", "", ":colour:0.123,0,1"]);
+});
+check("BK the names: a baked colour hashed after the look - its own name a colour; none or white as before (every name before BK kept); the plain white a colour its own", () => {
+  const blue = [0.376, 0.388, 0.808];
+  const plain = F.copyName("fxpa_flame02", 2, "k", { look: "greyscale" });
+  assert.strictEqual(F.copyName("fxpa_flame02", 2, "k", { look: "greyscale", colour: [1, 1, 1] }), plain);
+  assert.strictEqual(F.copyName("fxpa_flame02", 2, "k", { look: "greyscale", colour: null }), plain);
+  const names = [F.copyName("fxpa_flame02", 2, "k", { look: "greyscale", colour: blue }), F.copyName("fxpa_flame02", 2, "k", { look: "greyscale", colour: [0.376, 0.388, 0.809] }),
+    F.copyName("fxpa_flame02", 2, "k", { look: "white", colour: blue }), F.copyName("fxpa_flame02", 0, "k", { look: "greyscale", colour: blue }), plain];
+  assert.strictEqual(new Set(names).size, names.length, JSON.stringify(names));
+  assert.strictEqual(F.copyName("fxpa_flame02", 2, "k", { look: "greyscale", colour: [0.3761, 0.388, 0.808] }), names[0], "to 0.001");
+  assert.strictEqual(F.copyName("fxpa_flame02", 2, "k", { colour: blue }), F.copyName("fxpa_flame02", 2, "k"), "no look: no colour hashed (DC's copy)");
+  assert.notStrictEqual(F.whiteName({ colour: blue }), F.whiteName());
+  assert.strictEqual(F.whiteName({ colour: [1, 1, 1] }), F.whiteName());
+  assert.notStrictEqual(F.whiteName({ colour: blue, additive: true }), F.whiteName({ colour: blue }));
+});
+check("BK partTextures: a baked colour in each copy's name and entry and the plain white's; a dyed part's White baked the plain colour, Greyscale still refused; not baked, as before", () => {
+  const blue = [0.376, 0.388, 0.808];
+  const INFO = { plc_x: { key: "k1", alpha: false }, plc_y: { key: "k2", alpha: true } };
+  const info = (t) => INFO[t] || null;
+  const mesh = (name, bitmap) => ({ name, bitmap, verts: [0, 0, 0], tverts: [0, 0], faces: [0, 0, 0] });
+  const meshes = [mesh("a", "plc_x"), mesh("b", "plc_y"), mesh("c", "")];
+  const g = F.partTextures({ model: "m", texture: "greyscale", colour_in: "texture", tint: blue }, meshes, info);
+  const gx = F.copyName("plc_x", 0, "k1", { look: "greyscale", colour: blue }), gy = F.copyName("plc_y", 0, "k2", { look: "greyscale", colour: blue });
+  assert.deepStrictEqual([g.meshes.map((m) => m.bitmap), g.copies], [[gx, gy, ""], [{ name: gx, texture: "plc_x", clamp: 0, key: "k1", look: "greyscale", colour: blue },
+    { name: gy, texture: "plc_y", clamp: 0, key: "k2", look: "greyscale", colour: blue }]]);
+  const w = F.partTextures({ model: "m", texture: "white", colour_in: "texture", tint: blue, blend: "additive" }, meshes, info), WB = F.whiteName({ additive: true, colour: blue });
+  assert.deepStrictEqual([w.meshes[0].bitmap, w.whites], [WB, [{ name: WB, additive: true, colour: blue }]]);
+  const bake = F.bakedName("helm_001", {});
+  assert.deepStrictEqual(F.partTextures({ model: "helm_001", texture: "white", colour_in: "texture", tint: blue }, [mesh("h", bake)], () => null).meshes[0].bitmap, F.whiteName({ colour: blue }));
+  assert.throws(() => F.partTextures({ model: "helm_001", texture: "greyscale", colour_in: "texture", tint: blue }, [mesh("h", bake)], info), /can't be Greyscale/);
+  const before = F.partTextures({ model: "m", texture: "greyscale", tint: blue }, meshes, info);
+  assert.deepStrictEqual(before.copies.map((c) => c.name), [F.copyName("plc_x", 0, "k1", { look: "greyscale" }), F.copyName("plc_y", 0, "k2", { look: "greyscale" })]);
+  assert.ok(before.copies.every((c) => c.colour === undefined));
+});
+check("BK placePart and shapeModel: a baked part's textured meshes keep their own material (an Additive one lit at white), an untextured one its tint; a baked shape's material white, Glow's split kept; not baked, as before", () => {
+  const blue = [0.4, 0.5, 0.8];
+  const tri = (name, bitmap) => ({ name, bitmap, verts: [0, 0, 0, 1, 0, 0, 0, 1, 0], tverts: [0, 0, 1, 0, 0, 1], faces: [0, 1, 2], diffuse: [0.8, 0.8, 0.8], ambient: [0.5, 0.5, 0.5], selfillum: [0.1, 0.1, 0.1] });
+  const model = { meshes: [tri("blade", "w_blade"), tri("gem", "")], lo: [0, 0, 0], hi: [1, 1, 0] };
+  const place = (extra) => F.placePart(F.readPart(Object.assign({ model: "m", at: [0, 0, 0], tint: blue, texture: "greyscale" }, extra), "p", BASE), model, 0, 0, "j", false).meshes;
+  const baked = place({ colour_in: "texture" }), tinted = place({});
+  assert.deepStrictEqual([baked[0].diffuse, baked[0].ambient, baked[0].selfillum], [[0.8, 0.8, 0.8], [0.5, 0.5, 0.5], [0.1, 0.1, 0.1]]);
+  assert.deepStrictEqual(baked[1].diffuse, tinted[1].diffuse);
+  assert.deepStrictEqual(tinted[0].diffuse, [0.32, 0.4, 0.64]);
+  const add = place({ colour_in: "texture", blend: "additive" });
+  assert.deepStrictEqual([add[0].selfillum, add[0].diffuse, add[0].additive], [[1, 1, 1], [0, 0, 0], true]);
+  assert.deepStrictEqual(place({ blend: "additive" })[0].selfillum, blue);
+  const shape = (o) => F.shapeModel(F.readShape(Object.assign({ type: "cylinder", radius: 1, texture: "fxpa_flame02", colour: blue, glow: 0.45 }, o), "s")).meshes[0];
+  const b = shape({ look: "greyscale", colour_in: "texture" }), t = shape({ look: "greyscale" });
+  assert.deepStrictEqual([b.selfillum, b.ambient, b.diffuse], [[0.45, 0.45, 0.45], [0.55, 0.55, 0.55], [0.55, 0.55, 0.55]]);
+  assert.deepStrictEqual([t.selfillum, t.ambient], [[0.18, 0.225, 0.36], [0.22, 0.275, 0.44]]);
+  assert.deepStrictEqual(shape({}), t, "a look without its colour baked in: the shape as before");
+});
+check("BK gameTextures: a shape's look - each mesh naming its library texture its grey or white copy (look, colour, shape), DC's clamp sideways within one repeat (zotbord's scroll round too), unclamped where W1 clamps; not known, Soft, None and Own as before", () => {
+  const blue = [0.376, 0.388, 0.808];
+  const shape = (o) => F.readShape(Object.assign({ type: "cylinder", radius: 4.5, height: 1.15, top: 5.31, texture: "fxpa_flame02", colour: blue }, o), "s");
+  const meshes = F.shapeModel(shape({})).meshes;
+  const info = (t) => (t === "fxpa_flame02" ? { decal: true, cycle: [4, 4, 32], key: "fk" } : null);
+  const still = F.gameTextures(shape({ look: "greyscale", colour_in: "texture" }), undefined, meshes, info);
+  const gc = F.copyName("fxpa_flame02", F.CLAMP_V, "fk", { look: "greyscale", colour: blue });
+  assert.deepStrictEqual([still.meshes[0].bitmap, still.copies], [gc, [{ name: gc, texture: "fxpa_flame02", clamp: F.CLAMP_V, key: "fk", look: "greyscale", colour: blue, shape: true }]]);
+  // zotbord's motion: a scroll round (sideways only) - clamped in v as DC's still one; its material names the copy (side).
+  const scroll = { scroll: [3, 0] };
+  const zot = F.gameTextures(shape({ look: "greyscale", colour_in: "texture" }), scroll, meshes, info);
+  assert.deepStrictEqual(zot.copies.map((c) => c.name), [gc]);
+  const moved = F.moveTextures(zot.meshes, scroll, { shape: shape({ look: "greyscale", colour_in: "texture" }), txiOf: () => "blending additive\n" });
+  assert.deepStrictEqual([moved.materials[0].texture, moved.materials[0].side], [gc, true]);
+  // White: a white copy keeping its alpha (always a copy for a shape); not baked: no colour; a breath (W1): unclamped.
+  const white = F.gameTextures(shape({ look: "white" }), undefined, meshes, info);
+  assert.deepStrictEqual(white.copies, [{ name: F.copyName("fxpa_flame02", F.CLAMP_V, "fk", { look: "white" }), texture: "fxpa_flame02", clamp: F.CLAMP_V, key: "fk", look: "white", shape: true }]);
+  const breath = F.gameTextures(shape({ look: "greyscale" }), { breathe: 0.3 }, meshes, info);
+  assert.deepStrictEqual(breath.copies.map((c) => c.clamp), [0]);
+  // Not known: as it is. Own: DC's copy, as before. A plain texture (no decal, no cycle) with a look: its look's copy all the same.
+  assert.deepStrictEqual(F.gameTextures(shape({ look: "greyscale" }), undefined, meshes, () => null).meshes, meshes);
+  const own = F.gameTextures(shape({}), undefined, meshes, info);
+  assert.deepStrictEqual(own.copies, [{ name: F.copyName("fxpa_flame02", F.CLAMP_V, "fk"), texture: "fxpa_flame02", clamp: F.CLAMP_V, key: "fk" }]);
+  const plainInfo = () => ({ decal: false, cycle: null, key: "pk" });
+  assert.deepStrictEqual(F.gameTextures(shape({ texture: "fxpa_mist" }), undefined, F.shapeModel(shape({ texture: "fxpa_mist" })).meshes, plainInfo).copies, []);
+  assert.strictEqual(F.gameTextures(shape({ texture: "fxpa_mist", look: "greyscale" }), undefined, F.shapeModel(shape({ texture: "fxpa_mist" })).meshes, plainInfo).copies.length, 1);
+});
+check("BK copyTxiOf: one TXI rule for a copy entry - an Additive part's additiveTxi, else copiedTxi at its clamp (a part's 0, a shape's DC's)", () => {
+  const src = "decal 1\nblending additive\nproceduretype cycle\n";
+  assert.strictEqual(F.copyTxiOf({ clamp: 0 }, src), F.partCopyTxi(src, {}));
+  assert.strictEqual(F.copyTxiOf({ clamp: 0, additive: true }, src), F.partCopyTxi(src, { additive: true }));
+  assert.strictEqual(F.copyTxiOf({ clamp: F.CLAMP_V, shape: true, look: "greyscale" }, src), F.copiedTxi(src, F.CLAMP_V));
+});
+check("BK files.js: a shape's look copy - its pixels grey times its Colour (a DDS decoded), a TGA, its TXI DC's (decal dropped, blending kept, clamp 2); the summary and --json say so; a baked part's copies and plain colour", () => {
+  const W = require("./files.js");
+  const blue = [0.376, 0.388, 0.808];
+  const FLAME_TXI = "proceduretype cycle\r\nnumx 4\r\nnumy 4\r\nfps 32\r\ndecal 1\r\nblending additive\r\n";
+  const rd = { image: (n) => (n === "fxpa_flame02" ? { where: "game", tga: null, dds: Buffer.from("flame-dds"), plt: null, txi: FLAME_TXI } : null) };
+  const decode = () => TX_PIC();
+  const part = F.readPart({ shape: { type: "cylinder", radius: 4.5, height: 1.15, top: 5.31, texture: "fxpa_flame02", colour: blue, look: "greyscale", colour_in: "texture" },
+    at: [0, 0, 0], motion: { scroll: [3, 0] } }, "p", BASE);
+  const placed = [{ part, meshes: F.placePart(part, F.shapeModel(part.source.shape), 0, 0, "j", true).meshes }];
+  const copies = W.copyTextures(placed, new Map(), { rd, decode });
+  const name = F.copyName("fxpa_flame02", F.CLAMP_V, F.copyKey(FLAME_TXI, Buffer.from("flame-dds")), { look: "greyscale", colour: blue });
+  const c = copies.get(name);
+  assert.ok(c && placed[0].meshes[0].bitmap === name, JSON.stringify([...copies.keys()]));
+  assert.deepStrictEqual([c.ext, c.look, c.shape, c.colour, c.clamp, c.txi.toString("latin1")], [".tga", "greyscale", true, blue, F.CLAMP_V,
+    "proceduretype cycle\r\nnumx 4\r\nnumy 4\r\nfps 32\r\nblending additive\r\nclamp 2\r\n"]);
+  assert.ok(c.bytes.equals(F.lookTga("greyscale", TX_PIC(), blue)));
+  assert.deepStrictEqual(W.copyJson(copies), [{ copy: name, texture: "fxpa_flame02", clamp: F.CLAMP_V, look: "greyscale", colour: blue }]);
+  assert.ok(/fxpa_flame02 in grey \(its luminance\) times 0\.376 0\.388 0\.808 \(its colour baked in\), clamped in v, a Greyscale shape's/.test(W.copyLines(copies, "saved")[0]), W.copyLines(copies, "saved")[0]);
+  // Its material names the copy (texture0), its own TXI the copy's blending (MV).
+  const mats = W.motionMaterials(placed, new Map(), { sources: { rd }, copies });
+  assert.deepStrictEqual([...mats.values()].map((m) => [m.texture, m.side === true, m.txi]), [[name, true, "blending additive\n"]]);
+  // A baked White model part: the plain colour, its TGA that colour.
+  const model = { meshes: [{ name: "m", bitmap: "plc_x", verts: [0, 0, 0, 1, 0, 0, 0, 1, 0], tverts: [0, 0, 1, 0, 0, 1], faces: [0, 1, 2] }], lo: [0, 0, 0], hi: [1, 1, 0] };
+  const wpart = F.readPart({ model: "plc_x", at: [0, 0, 0], texture: "white", colour_in: "texture", tint: blue }, "p", BASE);
+  const wrd = { image: (n) => (n === "plc_x" ? { where: "game", tga: Buffer.from("x"), dds: null, plt: null, txi: "" } : null) };
+  const wplaced = [{ part: wpart, meshes: F.placePart(wpart, model, 0, 0, "j", true).meshes }];
+  const wc = W.copyTextures(wplaced, new Map(), { rd: wrd, decode: () => TX_OPAQUE() });
+  const WB = F.whiteName({ colour: blue });
+  assert.deepStrictEqual([[...wc.keys()], wplaced[0].meshes[0].bitmap], [[WB], WB]);
+  assert.ok(wc.get(WB).bytes.equals(F.tgaBytes(F.whiteTexture(blue))));
+  assert.ok(/the plain colour 0\.376 0\.388 0\.808 \(8 x 8, ours\), a White part's, its Tint baked in/.test(W.copyLines(wc, "saved")[0]), W.copyLines(wc, "saved")[0]);
+});
+check("BK in a page: the same reading, pictures, names and rules", () => {
+  const P = pageFloatDisk();
+  const blue = [0.376, 0.388, 0.808];
+  assert.deepStrictEqual([P.COLOUR_IN, P.COLOUR_IN_INFO, P.SHAPE_INFO.look, P.SHAPE_INFO.colour_in], [F.COLOUR_IN, F.COLOUR_IN_INFO, F.SHAPE_INFO.look, F.SHAPE_INFO.colour_in]);
+  assert.deepStrictEqual(Array.from(P.bakedPicture("greyscale", TX_PIC(), blue).data), Array.from(F.bakedPicture("greyscale", TX_PIC(), blue).data));
+  assert.deepStrictEqual([P.copyName("x", 2, "k", { look: "greyscale", colour: blue }), P.whiteName({ colour: blue })], [F.copyName("x", 2, "k", { look: "greyscale", colour: blue }), F.whiteName({ colour: blue })]);
+  const shape = { type: "cylinder", radius: 1, texture: "fxpa_flame02", colour: blue, look: "greyscale", colour_in: "texture" };
+  const info = () => ({ decal: true, cycle: [4, 4, 32], key: "k" });
+  assert.deepStrictEqual(P.gameTextures(P.readShape(shape, "s"), undefined, P.shapeModel(P.readShape(shape, "s")).meshes, info),
+    F.gameTextures(F.readShape(shape, "s"), undefined, F.shapeModel(F.readShape(shape, "s")).meshes, info));
 });
 
 console.log(process.exitCode ? `floatdisk check: FAILED (${count} passed)` : `floatdisk check: ${count} checks pass`);

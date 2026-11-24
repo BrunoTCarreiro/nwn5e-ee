@@ -575,6 +575,30 @@ check("projectText writes texture after tint and before blend, Greyscale or Whit
   bad.variants[0].parts[1] = { shape: { type: "dome", radius: 1 }, at: [0, 0, 0], texture: "white" };
   assert.throws(() => P.readProject(bad, BASE, F), says("variants[0].parts[1].texture: a shape's texture is on its shape (its own Texture: shape.texture)"));
 });
+// BK (#39; the owner, 2026-11-24, of zotbord's flame cylinder tinted blue: "is it possible to desaturate the texture ... and
+// then add the tint?" - B): a part's colour_in is written after its texture, "texture" only - the material, the default,
+// never (every project keeps its bytes) - and read back; a shape's look and colour_in are on its shape, after its blend.
+check("projectText writes colour_in after texture, \"texture\" only - never the material; a shape's look and colour_in on its shape; readProject reads them back, each error naming its part; zotbord's bytes kept", () => {
+  const json = { kind: "spellmesh", name: "bakes", guide: CIRCLE, variants: [{ name: "1", parts: [
+    { colour_in: "texture", texture: "greyscale", tint: [0.376, 0.388, 0.808], model: "plc_a03", at: [0, 0, 0] },
+    { colour_in: "material", texture: "white", model: "plc_b04", at: [0, 0, 0] },
+    { shape: { type: "cylinder", radius: 4.5, texture: "fxpa_flame02", colour_in: "texture", look: "greyscale", blend: "additive" }, at: [0, 0, 0] }] }] };
+  const text = P.projectText(json), l = lines(text);
+  assert.ok(l.includes('      { "model": "plc_a03", "at": [0, 0, 0], "tint": [0.376, 0.388, 0.808], "texture": "greyscale", "colour_in": "texture" },') &&
+    l.includes('      { "model": "plc_b04", "at": [0, 0, 0], "texture": "white" },'), text);
+  assert.ok(!/"colour_in": "material"/.test(text), text);
+  const read = P.readProject(JSON.parse(text), BASE, F).variants[0].parts;
+  assert.deepStrictEqual(read.map((p) => p.colour_in), ["texture", "material", "material"]);
+  assert.deepStrictEqual([read[2].source.shape.look, read[2].source.shape.colour_in], ["greyscale", "texture"]);
+  assert.strictEqual(P.projectText(JSON.parse(text)), text);
+  const zot = fs.readFileSync(path.join(__dirname, "zotbord.json"), "utf8").replace(/\r\n/g, "\n");
+  assert.strictEqual(P.projectText(JSON.parse(zot)), zot, "zotbord's file as it is");
+  const bad = copy(json);
+  bad.variants[0].parts[0].colour_in = "both";
+  assert.throws(() => P.readProject(bad, BASE, F), says("variants[0].parts[0].colour_in: material or texture"));
+  bad.variants[0].parts[0] = { shape: { type: "dome", radius: 1 }, at: [0, 0, 0], colour_in: "texture" };
+  assert.throws(() => P.readProject(bad, BASE, F), says("variants[0].parts[0].colour_in: a shape's is on its shape (shape.colour_in)"));
+});
 check("projectText: a part a line, and a round trip", () => {
   const json = copy(CRATES);
   json.variants[1] = { parts: [], name: "2" };
