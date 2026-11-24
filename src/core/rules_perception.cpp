@@ -512,8 +512,14 @@ void ActivityManager(void* creature, uint32_t action) {
     int64_t& last = g_cast_logged[IdOf(creature)];
     if (now - last > 3000 && LogSlot()) {
       last = now;
-      Log("stealth: 0x%08X casts spell %d from hiding - no Verbal component, still hidden (2024's Hide)%s",
-          IdOf(creature), spell, Hiding(creature) ? "" : " - NOT hidden: the engine ended it anyway");
+      // Why it stays: a spell's later use (not a cast), a cast without its Verbal component (Subtle Spell's hook), or a
+      // spell with none.
+      const char* const why = rules::SpellRowIsALaterUse(spell) ? "a later use of the spell, not a cast: still hidden"
+                              : cast.without_verbal ? "cast without its Verbal component (Subtle Spell): still hidden"
+                                                    : "no Verbal component, still hidden";
+      Log("stealth: 0x%08X %s spell %d from hiding - %s (2024's Hide)%s", IdOf(creature),
+          rules::SpellRowIsALaterUse(spell) ? "uses" : "casts", spell, why,
+          Hiding(creature) ? "" : " - NOT hidden: the engine ended it anyway");
     }
     return;
   }
