@@ -4183,3 +4183,10 @@ metres from the trees.
   - *Then in game:* click Play in game. Each second the leaves near you are flung upward, several metres. A cloak, robe
     or long hair lifts. The grass round you bends outward, not up: the engine can't push grass up. Report how strong the
     leaves' throw looks; the game's push is per frame, so it is stronger at a lower frame rate.
+
+*Decided, not built (owner, 2026-11-24):* on part (b), the beam attack on the Spell & Attack Bench - asked "can I open
+beam spells in the attack bench? I'm trying to add impact vfx, but I can't seem to do it in the vfx bench", told not
+yet (the Attack card fires missiles only; a lasting look at the target is the VFX Bench's Far end, a saved effect of
+one's own; a one-time hit is the spell's Hit VFX), then "I'll accept your recommendations, note them down, bt we won't
+build them yet". So, when (b) is built: Q3 several beams staggered about 0.25 s apart, each with its own hit or miss;
+Q4 a hold time on the look ("beam for N seconds"), any fade keyed in the beam itself.
