@@ -3746,6 +3746,22 @@ Asked (each explained first; the recommendation last):
   - B: the Explosive Rune only, the Spell Glyph later.
   - Recommended: B now (the rune is level 2's areas; the stored cast is a mechanism of its own).
 
+*Decided (owner, 2026-11-24):* "See through: B / lvl 3: ... Take your recommendations for the rest". So Q2 A, Q4 A, Q5 A,
+Q6 A, Q7 A for Fly, Conjure Animals and Phantom Steed, Q8 A, Q9 A (1a and 1b now), Q10 A, Q11 B. And:
+- **Q1:** "Can we select the level threshold of the spell that would trigger the counter? Or mauybe more fine grained
+  somehow, like "fireball" specifically." Open: the answer, settings on Counterspell (a lowest level, spells always or
+  never countered), put to the owner on 2026-11-24. Decided before 1b is built.
+- **Q3:** "All flamable objects start burning, if they can be lit they are also lit. Being on fire should also make an
+  object a source of light if it doesn't yet." A flammable object in Fireball's area that isn't worn or carried
+  starts burning (SRD 5.2.1's Burning hazard: 1d4 Fire damage at the start of each of its turns until put out); one
+  that can be lit is lit too; a burning object gives light while it burns. Built for every converted spell whose SRD
+  text says flammable objects start burning, not Fireball alone.
+- **Q7, Animate Dead:** "Animate dead is an issue due to the way NWN deals with corpses. Hmmmm, can we set this for an
+  investigation? I was thinking that maybe when a creature dies their corpse (if it's a valid Animate Dead or Speak
+  With the Dead target) remains until the player leaves the map. If they return then it would be the normal loot bag.
+  If a corpse is targeted with animate dead it would disappear and leave behind the loot bag as normal and a skeleton
+  or zombie henchman would be summoned." An investigation of NWN's corpses first; the build after it.
+
 ## Open decisions (owner)
 
 Still open (2026-10-29) - 2, 6 and 7, tracked as issues #22, #38 and #51. 1, 3,
@@ -7571,6 +7587,12 @@ slightly wider"; at station 3, "it's a column connected to the wall by an arch" 
 *Decided (owner, 2026-11-24: "Go with your picks", on five recommendations):* the see-through check (A): how much of each tile box's
   sides the tile model's own triangles fill is measured; a box that is mostly gaps (bars, railings, grates, an open
   fence) is dropped, a solid one (a column, a plank fence) kept. Counted first, then built.
+  *Counted (2026-11-24):* no clean split. Coverage and solidity over the 2,249 boxes are each one continuous spread (the
+  cage 0.13-0.16 coverage, 0.58-0.66 solidity; the hall's column 0.44-0.79, 0.81-0.89), so a cut would decide dozens of
+  borderline models by a few hundredths, unseen. Offered A (cut anyway), B (a finer fit: each box split into plan cells
+  and height bands, a cell kept only where the triangles fill it, the kept cells merged back into as few boxes as
+  possible), C (a coverage grid tested in the DLL) and D (all solid, cages by name); B recommended.
+  *Decided (owner, 2026-11-24):* "See through: B".
 
 
 The last open Phase 1 item. Phase 1b (B1) already turned NWN's attack terms
