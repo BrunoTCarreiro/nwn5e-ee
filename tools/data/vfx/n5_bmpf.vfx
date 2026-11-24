@@ -1,0 +1,103 @@
+# nwn5e VFX draft (!vfxedit) - key = value; one [emitter <name>] section per emitter
+name = n5_bmpf
+type = D
+seconds = 3
+attach = root
+lengths = 0 3 0
+
+[node bolt_t]
+parent = bolt
+position = 0 6 0
+orientation = 0 0 0 0
+ref_model = n5_bmpf_end
+
+[node core_t]
+parent = core
+position = 0 6 0
+orientation = 0 0 0 0
+
+[emitter glow]
+update = Fountain
+render = Normal
+blend = Lighten
+texture = fxpa_flare
+position = 0 0 0
+orientation = 0 0 0 0
+birthrate = 60
+emit_seconds = 0
+life = 0.4
+velocity = 0.4
+randvel = 0.3
+spread = 6.2832
+mass = 0
+size = 0.45 0.05
+color_start = 0.78 0.52 1
+color_end = 0.45 0.15 0.9
+alpha = 1 0
+area = 0 0
+grid = 1
+frame_end = 0
+fps = 0
+particle_rot = 0.5
+blur_length = 0
+bounce_co = 0
+deadspace = 0
+flags = inherit
+
+[emitter bolt]
+update = Lightning
+render = Linked
+blend = Lighten
+texture = Fxpa_Lbolt2L
+position = 0 0 0
+orientation = 0 0 0 0
+birthrate = 17
+emit_seconds = 0
+life = 1
+velocity = 0
+randvel = 0
+spread = 0
+mass = 0
+size = 0.14 0.1
+color_start = 0.82 0.58 1
+color_end = 0.58 0.22 1
+alpha = 1 1
+area = 0 0
+grid = 1
+frame_end = 0
+fps = 0
+particle_rot = 0
+blur_length = 0
+bounce_co = 0
+deadspace = 0
+lightning = 0.05 0.22 0.25
+flags = inherit_local
+
+[emitter core]
+update = Lightning
+render = Linked
+blend = Lighten
+texture = fxpa_white
+position = 0 0 0
+orientation = 0 0 0 0
+birthrate = 9
+emit_seconds = 0
+life = 1
+velocity = 0
+randvel = 0
+spread = 0
+mass = 0
+size = 0.035 0.035
+color_start = 0.95 0.85 1
+color_end = 0.85 0.7 1
+alpha = 1 1
+area = 0 0
+grid = 1
+frame_end = 0
+fps = 0
+particle_rot = 0
+blur_length = 0
+bounce_co = 0
+deadspace = 0
+lightning = 0.03 0.06 0.1
+flags = inherit_local

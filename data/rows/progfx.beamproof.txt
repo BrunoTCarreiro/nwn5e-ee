@@ -1,0 +1,7 @@
+# progfx.2da - #186's research spike: !beamproof's beam models (data/rows/visualeffects.beamproof.txt's 1850 and 1851
+# point here through ProgFX_Duration). Type 7 is a beam: the client makes Param1's model ("fxbeam"), attaches it to the
+# effector's body node and moves its reattachable target nodes onto the target's impact node, then plays the model's
+# animation named by Param6 (cast01 when blank); Param2 is cast01 as on the game's own beam rows 600-612.
+Label Type Param1 Param2
+613 NWN5E_BeamProof0 7 n5_bmpf0 cast01
+614 NWN5E_BeamProof1 7 n5_bmpf1 cast01

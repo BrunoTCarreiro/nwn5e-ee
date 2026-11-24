@@ -1,0 +1,11 @@
+# visualeffects.2da - #186's research spike (the owner, 2026-11-24: "how do I create the vfx for a beam attack?", then
+# "start the spike and I was thinking of eldritch blast"): !beamproof's two beams (core/beam_proof.cpp; [debug]
+# test_commands and beam_proof). Type B rows (EffectBeam), each pointing at its progfx row
+# (data/rows/progfx.beamproof.txt), whose Param1 is nwn5e's own beam model (data\files), written by WriteVfxModel from
+# the draft tools/data/vfx/n5_bmpf.vfx (mdlmesh --model):
+# - 1850 the model as the writer writes it (n5_bmpf0: its target nodes reattachable 0);
+# - 1851 the same model with its target nodes reattachable 1 (n5_bmpf1) - what Gob::ReattachReference needs to move a
+#   target node onto the creature hit (docs/TOOLS-PLAN.md, "Beam effects").
+Label Type_FD OrientWithGround ProgFX_Duration
+1850 NWN5E_BEAMPROOF_AS_WRITTEN B 0 613
+1851 NWN5E_BEAMPROOF_PINNED B 0 614

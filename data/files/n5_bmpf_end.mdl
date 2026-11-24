@@ -1,0 +1,116 @@
+#MAXMODEL ASCII
+# nwn5e VFX editor (!vfxedit): n5_bmpf_end
+newmodel n5_bmpf_end
+setsupermodel n5_bmpf_end NULL
+classification effect
+setanimationscale 1
+beginmodelgeom n5_bmpf_end
+node dummy n5_bmpf_end
+  parent NULL
+endnode
+node emitter n5_bmpf_end_0_flare
+  parent n5_bmpf_end
+  p2p 0
+  p2p_sel 1
+  affectedByWind 0
+  m_isTinted 0
+  bounce 0
+  random 0
+  inherit 1
+  inheritvel 0
+  inherit_local 0
+  splat 0
+  inherit_part 0
+  renderorder 0
+  spawntype 0
+  update Fountain
+  render Normal
+  blend Lighten
+  texture fxpa_flare
+  xgrid 1
+  ygrid 1
+  loop 0
+  deadspace 0
+  twosidedtex 0
+  blastRadius 0
+  blastLength 0
+  position 0 0 0
+  orientation 0 0 0 0
+  colorStart 0.85 0.6 1
+  colorEnd 0.5 0.15 0.95
+  alphaStart 1
+  alphaEnd 0
+  sizeStart 0.6
+  sizeEnd 0.05
+  sizeStart_y 0
+  sizeEnd_y 0
+  frameStart 0
+  frameEnd 0
+  birthrate 80
+  lifeExp 0.35
+  mass 0
+  spread 6.2832
+  particleRot 0.5
+  velocity 0.6
+  randvel 0.4
+  fps 0
+  xsize 0
+  ysize 0
+  bounce_co 0
+  blurlength 0
+  lightningDelay 0
+  lightningRadius 0
+  lightningScale 0
+  p2p_bezier2 0
+  p2p_bezier3 0
+  combinetime 0
+  drag 0
+  grav 0
+  threshold 0
+endnode
+endmodelgeom n5_bmpf_end
+
+newanim impact n5_bmpf_end
+  length 0.2
+  transtime 0.25
+  animroot n5_bmpf_end
+  event 0 detonate
+node dummy n5_bmpf_end
+  parent NULL
+endnode
+node emitter n5_bmpf_end_0_flare
+  parent n5_bmpf_end
+  birthratekey 1
+    0 80
+endnode
+doneanim impact n5_bmpf_end
+
+newanim duration n5_bmpf_end
+  length 3
+  transtime 0.25
+  animroot n5_bmpf_end
+node dummy n5_bmpf_end
+  parent NULL
+endnode
+node emitter n5_bmpf_end_0_flare
+  parent n5_bmpf_end
+  birthratekey 1
+    0 80
+endnode
+doneanim duration n5_bmpf_end
+
+newanim cessation n5_bmpf_end
+  length 1
+  transtime 0.25
+  animroot n5_bmpf_end
+node dummy n5_bmpf_end
+  parent NULL
+endnode
+node emitter n5_bmpf_end_0_flare
+  parent n5_bmpf_end
+  birthratekey 1
+    0 0
+endnode
+doneanim cessation n5_bmpf_end
+
+donemodel n5_bmpf_end

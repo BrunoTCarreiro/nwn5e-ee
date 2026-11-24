@@ -1,0 +1,299 @@
+#MAXMODEL ASCII
+# nwn5e VFX editor (!vfxedit): n5_bmpf
+# #186 beam proof: WriteVfxModel's model with its target nodes reattachable 1 (the writer writes 0)
+newmodel n5_bmpf1
+setsupermodel n5_bmpf1 NULL
+classification effect
+setanimationscale 1
+beginmodelgeom n5_bmpf1
+node dummy n5_bmpf1
+  parent NULL
+endnode
+node emitter n5_bmpf1_0_glow
+  parent n5_bmpf1
+  p2p 0
+  p2p_sel 1
+  affectedByWind 0
+  m_isTinted 0
+  bounce 0
+  random 0
+  inherit 1
+  inheritvel 0
+  inherit_local 0
+  splat 0
+  inherit_part 0
+  renderorder 0
+  spawntype 0
+  update Fountain
+  render Normal
+  blend Lighten
+  texture fxpa_flare
+  xgrid 1
+  ygrid 1
+  loop 0
+  deadspace 0
+  twosidedtex 0
+  blastRadius 0
+  blastLength 0
+  position 0 0 0
+  orientation 0 0 0 0
+  colorStart 0.78 0.52 1
+  colorEnd 0.45 0.15 0.9
+  alphaStart 1
+  alphaEnd 0
+  sizeStart 0.45
+  sizeEnd 0.05
+  sizeStart_y 0
+  sizeEnd_y 0
+  frameStart 0
+  frameEnd 0
+  birthrate 60
+  lifeExp 0.4
+  mass 0
+  spread 6.2832
+  particleRot 0.5
+  velocity 0.4
+  randvel 0.3
+  fps 0
+  xsize 0
+  ysize 0
+  bounce_co 0
+  blurlength 0
+  lightningDelay 0
+  lightningRadius 0
+  lightningScale 0
+  p2p_bezier2 0
+  p2p_bezier3 0
+  combinetime 0
+  drag 0
+  grav 0
+  threshold 0
+endnode
+node emitter n5_bmpf1_1_bolt
+  parent n5_bmpf1
+  p2p 0
+  p2p_sel 1
+  affectedByWind 0
+  m_isTinted 0
+  bounce 0
+  random 0
+  inherit 0
+  inheritvel 0
+  inherit_local 1
+  splat 0
+  inherit_part 0
+  renderorder 0
+  spawntype 0
+  update Lightning
+  render Linked
+  blend Lighten
+  texture Fxpa_Lbolt2L
+  xgrid 1
+  ygrid 1
+  loop 0
+  deadspace 0
+  twosidedtex 0
+  blastRadius 0
+  blastLength 0
+  position 0 0 0
+  orientation 0 0 0 0
+  colorStart 0.82 0.58 1
+  colorEnd 0.58 0.22 1
+  alphaStart 1
+  alphaEnd 1
+  sizeStart 0.14
+  sizeEnd 0.1
+  sizeStart_y 0
+  sizeEnd_y 0
+  frameStart 0
+  frameEnd 0
+  birthrate 17
+  lifeExp 1
+  mass 0
+  spread 0
+  particleRot 0
+  velocity 0
+  randvel 0
+  fps 0
+  xsize 0
+  ysize 0
+  bounce_co 0
+  blurlength 0
+  lightningDelay 0.05
+  lightningRadius 0.22
+  lightningScale 0.25
+  p2p_bezier2 0
+  p2p_bezier3 0
+  combinetime 0
+  drag 0
+  grav 0
+  threshold 0
+endnode
+node emitter n5_bmpf1_2_core
+  parent n5_bmpf1
+  p2p 0
+  p2p_sel 1
+  affectedByWind 0
+  m_isTinted 0
+  bounce 0
+  random 0
+  inherit 0
+  inheritvel 0
+  inherit_local 1
+  splat 0
+  inherit_part 0
+  renderorder 0
+  spawntype 0
+  update Lightning
+  render Linked
+  blend Lighten
+  texture fxpa_white
+  xgrid 1
+  ygrid 1
+  loop 0
+  deadspace 0
+  twosidedtex 0
+  blastRadius 0
+  blastLength 0
+  position 0 0 0
+  orientation 0 0 0 0
+  colorStart 0.95 0.85 1
+  colorEnd 0.85 0.7 1
+  alphaStart 1
+  alphaEnd 1
+  sizeStart 0.035
+  sizeEnd 0.035
+  sizeStart_y 0
+  sizeEnd_y 0
+  frameStart 0
+  frameEnd 0
+  birthrate 9
+  lifeExp 1
+  mass 0
+  spread 0
+  particleRot 0
+  velocity 0
+  randvel 0
+  fps 0
+  xsize 0
+  ysize 0
+  bounce_co 0
+  blurlength 0
+  lightningDelay 0.03
+  lightningRadius 0.06
+  lightningScale 0.1
+  p2p_bezier2 0
+  p2p_bezier3 0
+  combinetime 0
+  drag 0
+  grav 0
+  threshold 0
+endnode
+node reference n5_bmpf1_n0_bolt_t
+  parent n5_bmpf1_1_bolt
+  position 0 6 0
+  orientation 0 0 0 0
+  refModel n5_bmpf_end
+  reattachable 1
+endnode
+node reference n5_bmpf1_n1_core_t
+  parent n5_bmpf1_2_core
+  position 0 6 0
+  orientation 0 0 0 0
+  refModel fx_ref
+  reattachable 1
+endnode
+endmodelgeom n5_bmpf1
+
+newanim impact n5_bmpf1
+  length 0.2
+  transtime 0.25
+  animroot n5_bmpf1
+  event 0 detonate
+node dummy n5_bmpf1
+  parent NULL
+endnode
+node emitter n5_bmpf1_0_glow
+  parent n5_bmpf1
+  birthratekey 1
+    0 60
+endnode
+node emitter n5_bmpf1_1_bolt
+  parent n5_bmpf1
+  birthratekey 1
+    0 17
+endnode
+node emitter n5_bmpf1_2_core
+  parent n5_bmpf1
+  birthratekey 1
+    0 9
+endnode
+node dummy n5_bmpf1_n0_bolt_t
+  parent n5_bmpf1_1_bolt
+endnode
+node dummy n5_bmpf1_n1_core_t
+  parent n5_bmpf1_2_core
+endnode
+doneanim impact n5_bmpf1
+
+newanim duration n5_bmpf1
+  length 3
+  transtime 0.25
+  animroot n5_bmpf1
+node dummy n5_bmpf1
+  parent NULL
+endnode
+node emitter n5_bmpf1_0_glow
+  parent n5_bmpf1
+  birthratekey 1
+    0 60
+endnode
+node emitter n5_bmpf1_1_bolt
+  parent n5_bmpf1
+  birthratekey 1
+    0 17
+endnode
+node emitter n5_bmpf1_2_core
+  parent n5_bmpf1
+  birthratekey 1
+    0 9
+endnode
+node dummy n5_bmpf1_n0_bolt_t
+  parent n5_bmpf1_1_bolt
+endnode
+node dummy n5_bmpf1_n1_core_t
+  parent n5_bmpf1_2_core
+endnode
+doneanim duration n5_bmpf1
+
+newanim cessation n5_bmpf1
+  length 1
+  transtime 0.25
+  animroot n5_bmpf1
+node dummy n5_bmpf1
+  parent NULL
+endnode
+node emitter n5_bmpf1_0_glow
+  parent n5_bmpf1
+  birthratekey 1
+    0 0
+endnode
+node emitter n5_bmpf1_1_bolt
+  parent n5_bmpf1
+  birthratekey 1
+    0 0
+endnode
+node emitter n5_bmpf1_2_core
+  parent n5_bmpf1
+  birthratekey 1
+    0 0
+endnode
+node dummy n5_bmpf1_n0_bolt_t
+  parent n5_bmpf1_1_bolt
+endnode
+node dummy n5_bmpf1_n1_core_t
+  parent n5_bmpf1_2_core
+endnode
+doneanim cessation n5_bmpf1
+
+donemodel n5_bmpf1

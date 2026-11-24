@@ -807,6 +807,11 @@ test_commands.maskproof_no_shader | generated | nwn5e: !maskproof - the masked p
 test_commands.maskproof_no_box | generated | nwn5e: !maskproof - no obstacle with a box within {metres} m (cover_objects=1 and the 2024 rules; !go cover_statue has one).
 test_commands.maskproof_on | generated | nwn5e: !maskproof - flames round you for 20 s: those behind {name} ({metres} m away) should vanish, and the plain flame just behind it stay. !maskproof off turns the mask off.
 test_commands.maskproof_cleared | generated | nwn5e: !maskproof off - the mask is off: flames still burning are whole again.
+# #186's research spike: !beamproof (core/beam_proof.cpp), nwn5e's own beam model ([debug] beam_proof=1).
+test_commands.beamproof_disabled | generated | nwn5e: !beamproof is off - set beam_proof=1 under [debug] in nwn5e.ini, then restart the game.
+test_commands.beamproof_usage | generated | nwn5e: !beamproof - five violet beams in turn from you to the nearest living creature, 4 s apart, each for 3 s.
+test_commands.beamproof_no_target | generated | nwn5e: !beamproof - no living creature within {metres} m (!spawn nw_orca neutral puts one beside you).
+test_commands.beamproof_on | generated | nwn5e: !beamproof at {name} ({metres} m): 1 the writer's model, from your hand (now); 2 the same pinned to it (4 s); 3 a miss (8 s); 4 from your chest (12 s); 5 three at once (16 s). Each lasts 3 s.
 # #39 Part 2, level 2, build 1a: Prayer of Healing's 10 minutes and its creatures; Mind Spike's knowledge.
 spells2024.takes_minutes_to_cast | generated | nwn5e: {spell_name} takes {minutes} minutes to cast - not in a fight.
 spells2024.prayer_of_healing_heals | generated | nwn5e: Prayer of Healing - {name} regains {healed} Hit Points.

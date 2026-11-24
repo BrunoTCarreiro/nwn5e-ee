@@ -441,6 +441,7 @@ struct Config {
   bool debug_client_nui_test = false;    // B1: nwn5e's client test window opens on the main menu
   bool debug_test_commands = false;      // !give <blueprint>, !feat add / remove: for testing
   bool debug_mask_proof = false;         // #184's spike: !maskproof (with test_commands) - the particle mask's proof
+  bool debug_beam_proof = false;         // #186's spike: !beamproof (with test_commands) - nwn5e's own beam model
 };
 
 extern Config g_config;

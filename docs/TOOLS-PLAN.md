@@ -3473,3 +3473,357 @@ The proof on the rebased tree: **the same bytes - 2,996 files** (the edits compi
 of the tests' 197; the derived build 7 of 7 reused, the spell mask among them). Its first run there differed in
 nwn5e.ini alone: build.bat only creates a build's ini, and B's was from before main's spell_mask line - B's is now
 removed before its steps.
+
+## Beam effects (2026-11-24, #186; research spike)
+
+The owner, 2026-11-24: "how do I create the vfx for a beam attack?", then "start the spike and I was thinking of
+eldritch blast". Marks: **D** checked in the files or the code, **I** inferred, **UNSURE** needs a test.
+
+**The answer in short.** nwn5e can make its own beams, and the engine pins both ends itself.
+- **What a beam is:** a visualeffects row of type B names a progfx row of type 7, and that row's Param1 is the beam
+  model.
+- **What the engine does:** it attaches the model to the caster's body node. Then it moves the model's target nodes
+  onto the target.
+- **What the writer must change:** a model WriteVfxModel writes can be a beam, with one change. Today the writer marks
+  its target nodes `reattachable 0`, and the engine moves only the reattachable ones (D, below).
+- **What the bench already has:** what draws between two points - the Lightning emitter, Linked rendering and
+  point-to-point flight, each with a target node under the emitter. The sim, the draft and the writer all have it.
+- **The proof:** `!beamproof` plays the writer's model both ways (the end of this section). It is built on a branch
+  (beamspike, not installed).
+
+### 1. How a type B row becomes a beam
+
+**The rows (D, the game's tables read with spell_bench/game_data.js):**
+- **The game's B rows:** 21 visualeffects rows of Type_FD B:
+  - VFX_BEAM_LIGHTNING (73);
+  - _FIRE, _COLD, _HOLY, _MIND, _EVIL, _ODD and _FIRE_LASH (210-216), and their _SILENT twins (307-313: no
+    SoundDuration);
+  - _FLAME (444) and _DISINTEGRATE (447);
+  - _FIRE_W and _FIRE_W_SILENT (482, 483), _CHAIN (484) and _BLACK (485).
+- **What a B row fills:** only Label, Type_FD, OrientWithGround 0, ProgFX_Duration, SoundDuration (the looping sound,
+  optional) and OrientWithObject 0. Every node and model column is ****.
+- **Its progfx row:** ProgFX_Duration points at progfx 600-612, the only rows of Type 7. Each has Param1, the model:
+  - vdu_beam000;
+  - vim_rayfire, vim_raycold, vim_rayholy, vim_raymind, vim_rayevil, vim_rayodd;
+  - vim_lashfire, vim_rayflame, vim_raydisinta, vim_rayblack, vim_raychain, vim_rayfire_w.
+
+  Each also has Param2 cast01.
+
+**The script side (D, nwscript.nss):**
+- **The call:** `EffectBeam(nBeamVisualEffect, oEffector, nBodyPart, bMissEffect = FALSE, fScale, vTranslate,
+  vRotate)`.
+- **Its body parts:** BODY_NODE_HAND 0, BODY_NODE_CHEST 1, BODY_NODE_MONSTER_0..9 (2..11).
+- **Its miss:** the comment says the beam "will fire to a random vector near or past the target".
+
+**The server (D, nwmain.exe EE 89.8193.37; exported functions read with dumpbin /disasm, as before):**
+- **ExecuteCommandEffectBeam** reads the row's Type_FD from the loaded visualeffects table. If it isn't "B", the effect
+  is invalid. Otherwise the effect holds:
+  - the row, the body part and the miss flag (integers 0-2);
+  - the effector (object 0);
+  - the scale and the two vectors.
+- **OnApplyBeam** takes only a creature, a placeable or a door as the target (object types 5, 9, 10). It applies a copy
+  of the effect to the target as a visual effect (type 30), carrying the effector.
+- **OnApplyVisualEffect** then handles that copy:
+  - *With the miss flag:* it asks CalculateSpellRangedMissTarget(effector, target) for a point. That is the same point
+    a missed spell projectile flies to. It sends the visual once, with that point, to the players nearby
+    (SendServerToPlayerGameObjUpdateVisEffect). It does the same for an instant effect or an F or P row.
+  - *Otherwise* (temporary or permanent, a B or D row): it calls AddLoopingVisualEffect(row, effector, body part). That
+    function adds the beam to the object's list without checking for a duplicate. The beam lasts as long as the effect,
+    and OnRemoveBeam takes it away.
+
+**The client (D; its classes aren't exported on Windows).** The Linux build's symbols list the client functions
+(CNWCVisualEffectOnObject::LoadBeam, AttachBeam, ApplyBeam). The Windows ones were found by the strings they use and
+the Gob methods they call; the Gob vtable names its slots.
+- **Load:** the progfx Type 7 case makes the model in progfx Param1 (NewCAurObject(name, "fxbeam")). The progfx table is
+  at CTwoDimArrays +0x270; visualeffects is at +0x280.
+- **The source end:** AttachBeam calls `beam->AttachToObject(source's gob, node)` (Gob vtable +0x98). LoadVisualEffect
+  picks the node from the body part:
+
+  | Source | BODY_NODE_HAND | BODY_NODE_CHEST | BODY_NODE_MONSTER_n |
+  |---|---|---|---|
+  | a creature | `handconjure` | `impact` | `monster%d`, with n - 2 |
+  | a placeable | `<prefix>_hand` | `<prefix>_impact` | `<prefix>_ground` |
+
+  - plc_a01, for example, has A01_hand, A01_impact and the rest.
+  - Doors have node names of their own (not followed).
+  - A node the model doesn't have falls back to `root`.
+- **The far end:** AttachBeam calls `beam->ReattachReference(target's gob, node)` (vtable +0x150).
+  - The node is the target's `impact` (`<prefix>_impact` on a placeable), the default of the far end's selector.
+  - Which value a hit sends is **I**: the game's beams land on the chest.
+- **What ReattachReference does:** it walks the beam's parts. A reference part is moved only if its node is a
+  reference node (header flags 0x11) **and its `reattachable` is not 0**.
+  - That flag is MdlNodeReference +0xE0, parsed from the ASCII `reattachable`.
+  - The part's reference object (the refModel instance) goes onto the target's node, through AttachToObject (D).
+- **The turn:** then it turns the beam model so that one axis points at that object (RotationArc, then the model's
+  turn).
+  - Going by the Quaternion's layout, that axis is the model's **+z** (I). The layout is w first: the default
+    constructor writes 1.0 at +0.
+  - The game's beams don't show which axis it is: Lightning and point-to-point ignore the model's turn.
+- **The emitters follow** (PARTICLES.md, "Point to point" and "Lightning"):
+  - A Lightning emitter always takes its first reference child's object as its target, and a p2p emitter does too
+    ("_EmitterTarget"; Gob::RegisterCallBack).
+  - That object now hangs on the target's node. So the bolt runs from the hand to the target and keeps following both
+    (I).
+- **Its animation (D):** the beam then plays the animation named in progfx Param6, defaulting to cast01. It is not
+  Param2.
+  - The game's B rows leave Param6 blank.
+  - Only vim_lashfire has a cast01 (1.8 s: its whips swing, then fade). The other models play nothing, so their
+    geometry values run.
+  - Whether a blank Param6 plays cast01 or nothing is UNSURE. For these models it comes to the same thing.
+
+**The miss (D for the server; the client UNSURE).** The server picks the point and sends the beam once, never as a
+looping effect. This spike didn't trace two things on the client: how it points the far end at that point, and how
+long a one-shot beam shows. `!beamproof`'s step 3 shows both.
+
+**The game's beam models (D; node and emitter names only).** Every one hangs its far end on a reference node:
+`node reference` with refModel and `reattachable 1`. All 13 do. The game's other effects with reference nodes use both
+0 and 1. The models come in three kinds:
+- **Crackling bolts:** Lightning emitters rendered Linked, with Lighten blend. Each has one reference child about 6 m
+  along +y (VFX_BEAM_CHAIN's is 3 m along z).
+  - vdu_beam000: three bolts of the game's lightning texture.
+  - vim_ray{fire,cold,holy,mind,evil,odd}: three parts each:
+    - a `handbal` flare at the hand (Fountain, Normal render);
+    - a thin bolt whose refModel is `fx_ref_<element>`, a second model that is just a flare emitter, so the target
+      glows where the beam lands;
+    - a hair-thin bolt of 33-65 points.
+
+    fx_ref itself is an empty model.
+  - vim_raychain: a chain texture, refModel fx_arrow; its impact keys shrink it after 1.6 s.
+- **Straight flickering beams:** vim_raydisinta and vim_rayblack. These are Lightning with no jag (lightningRadius 0)
+  and a two-frame sheet at 12 fps with random frames. vim_rayfire_w is a single bolt.
+- **Particle ribbons:** p2p Fountains rendered Linked.
+  - vim_rayflame: bezier, combinetime 0.5, inherit_part.
+  - vim_lashfire: gravity, with grav, drag and velocity; two whips on swinging dummies.
+
+**What makes it stretch (D; PARTICLES.md and the models).** No mesh is stretched: particles are placed between two
+points.
+- **Lightning** (LightningEmitter::Update):
+  - The bolt's points: int(birthrate) points run from the emitter to its target. Use 2^k + 1 points (3, 5, 9, 17, 33,
+    65); an even count reads past the end.
+  - A new bolt: every lightningDelay seconds it makes one, as a recursive midpoint fractal.
+  - Its shape: lightningRadius jags it sideways (in metres), and lightningScale jitters it along the line (times half a
+    step).
+  - Between new bolts: the bolt turns with the line from the emitter to the target.
+  - Its life: lifeExp is forced to 1.
+- **Linked rendering:** one quad from each point to the next.
+  - Each quad is 2 x size wide.
+  - It takes point i's colour, alpha and frame.
+  - It shows the whole texture (or its sheet frame).
+- **Point to point:** each particle flies to the target, one of two ways:
+  - along a bezier (p2p_sel, with p2p_bezier2 and 3, and combinetime);
+  - pulled by gravity (grav, drag, threshold).
+- **The reference node** is the far end. Its refModel is a whole model, either empty (fx_ref) or with its own
+  emitters. It is the "dummy" the engine moves.
+
+**How the repo reads all this.**
+- **Game resources:** spell_bench/game_data.js reads the KEY and BIF files and ovr.
+- **Drafts:** the anim helper's export-effects and the dev layer's `!vfxexport` give drafts. These drop the reference
+  and reattachable detail.
+- **Compiled models:** read with a throwaway Python reader built on vfx_model.cpp's offsets.
+- **Disassembly:** VS 2019's dumpbin over nwmain.exe, with the export table naming the calls.
+- **Nothing kept:** the scripts stayed in the job's tmp folder, and nothing of the game was kept.
+
+### 2. Can nwn5e make its own? What each piece needs
+
+**The model (writer and draft).** WriteVfxModel already writes:
+- the Lightning emitters (lightningDelay, lightningRadius, lightningScale);
+- `render Linked`;
+- p2p and p2p_sel, with the bezier, gravity and drag values;
+- a node under an emitter as `node reference` with refModel (fx_ref by default, or the draft's `ref_model`).
+
+What it needs:
+- **`reattachable 1` on a beam's target nodes.** It writes 0 today (TOOLS-PLAN 0.42.5).
+  - With 0, the engine skips the node.
+  - So the far end stays where the model puts it: off the caster's hand, at the node's own place.
+  - The code shows this (D); `!beamproof` step 1 will show it in the game.
+- **A beam type in the draft** (`type = B`, beside D and F). Then the writer knows to mark its targets reattachable,
+  and the bench knows to show a target.
+- **Optional - the far end as its own model:** the draft's `ref_model` names a second saved effect, as fx_ref_fire does.
+- **Optional - the animation it plays:** progfx Param6 = `duration` would play the writer's duration animation. That
+  animation has the keys a fade needs (I, untested).
+- **Nothing else in the model changes.** The writer's impact, duration and cessation animations are harmless. The beam
+  plays cast01 or Param6's animation; when the model has neither, the geometry's values run.
+
+**The rows.** Both can be served from data/rows like any other (data_serving merges any `<table>.<name>.txt`):
+- **a visualeffects row:** Type_FD B, ProgFX_Duration, and SoundDuration if it has a sound;
+- **a progfx row:** Type 7, Param1 the model, and Param2 cast01 (as on the game's own).
+
+The proof uses free rows: visualeffects 1850-1851 and progfx 613-614. The private layer's rows weren't read, so a
+clash there is possible (UNSURE).
+
+**For Play in game,** the dev layer needs:
+- **a B preview row in visualeffects**, like row 1600;
+- **a progfx row whose Param1 it sets at run time.** It must be one the table already has; 613-699 are blank.
+  SetCExoStringEntry does nothing past a table's last row.
+
+### 3. Length, texture, duration, several at once
+
+- **Length and stretch (D):** a bolt or ribbon spans whatever the distance is.
+  - Its points spread evenly, so a long beam has longer segments. Over a 120-foot beam (36.6 m), 17 points come one
+    every 2.3 m.
+  - Its width is 2 x size, the same all along.
+- **Texture (D):** each segment shows the whole texture, or its sheet frame. Nothing scrolls a texture along the beam.
+  What makes it move:
+  - a new bolt every lightningDelay;
+  - sheet frames at fps, with random start frames;
+  - two or three bolts on top of each other with different delays and jags (the game's way).
+- **A true scroll** would need a material on the emitter with a moving-UV shader.
+  - EE's custom-shader emitters are proved by #184, and nwn5e has a moving-UV shader for meshes (M2).
+  - It would repeat once per segment (UNSURE). A first beam doesn't need it.
+- **Duration and fade:** the beam lasts as long as its effect (DURATION_TYPE_TEMPORARY for n seconds), then it's gone.
+  This is D for the server; that the beam is cut off at once is I, since beam rows have no cessation.
+  - A fade has to be in the model's own animation. vim_lashfire's cast01 fades its alpha at 1.3-1.63 s of 1.8 s (D).
+  - For a bench beam, that means progfx Param6 naming the writer's duration animation (I).
+- **Several at once:**
+  - Each EffectBeam is its own effect, and the server adds each one to the target's looping list (D).
+  - The server has no limit per creature (D for AddLoopingVisualEffect). The client side wasn't followed (UNSURE).
+  - Two beams from one hand to one chest lie on the same line, though each bolt re-rolls on its own (I).
+  - `!beamproof` step 5 fires three, 0.2 s apart.
+
+### 4. Eldritch Blast's look
+
+SRD 5.2.1 calls it "a beam of crackling energy".
+- **The spell, in short:** a Warlock cantrip. It's a ranged spell attack for 1d10 Force. It gets more beams at levels
+  5, 11 and 17, each with its own attack.
+- **The spell itself waits for the Warlock.**
+- **Its colour:** the owner chose it already, for #171's target-count markers: "blue/orange/violet glow for magic
+  missile, scorching ray and eldritch blast respectively".
+
+The proposal follows what the game's beams show works:
+- **The beam:** one bench effect of type B (the proof's n5_bmpf is a first sketch). It has three parts:
+  - a violet flare at the hand (Fountain, fxpa_flare, Lighten);
+  - a crackling violet bolt: Lightning, Linked, a lightning texture, 17 points, a new bolt every 0.05 s, a jag of about
+    0.2 m;
+  - a thin white-violet core on top (Lightning, 9 points, little jag), which reads as force rather than lightning.
+- **The far end:** a second small effect named as its ref_model - a violet flare where it lands, as fx_ref_fire does
+  for Ray of Fire.
+- **Held:** about 0.6-0.8 s, a cantrip's snap, with a short fade in its own animation.
+- **A hit:** a violet burst at the chest, as the Attack card's hit (a one-shot F effect from the bench).
+- **A miss:** the same beam with EffectBeam's miss flag. It goes to the server's point near or past the target, with no
+  hit effect.
+- **More beams:** one EffectBeam per beam, each with its own hit or miss, about 0.25 s apart. They go to the same target
+  or to different ones, as the rule says.
+
+### 5. Design proposal
+
+**(a) A Beam type on the VFX Bench (M overall):**
+- **a1, the format and the writer (S):**
+  - The draft gets `type = B`.
+  - The writer writes a B effect's target nodes `reattachable 1`. D and F effects keep 0, so every shipped model keeps
+    its bytes.
+  - The draft and core.js twins change together, with their tests (check.js byte for byte).
+- **a2, the stage (M):**
+  - A B effect shows its source and a target. The source is the effect's origin, at hand height. The target is a dummy
+    or post you drag; it starts 6 m away.
+  - The stage draws every target node of the effect at the target, as the engine's ReattachReference does.
+  - The sim draws Lightning and p2p to it (sim.js has both). Dragging the target re-aims it.
+  - The parts drawer's "Beam to a target" and "Lightning bolt" become beam parts, aimed at the stage's target.
+  - The far end is a second effect, which the beam names as its far end. You edit it like any other effect.
+- **a3, Play in game (M):**
+  - The dev layer gets a B preview row and a progfx preview row (a blank row of the table's).
+  - It points Param1 at the new model and sets the row's ProgFX_Duration.
+  - It applies EffectBeam(row, player, BODY_NODE_HAND or CHEST, miss?) to the nearest living creature within 30 m. If
+    there's none, it spawns one 6 m ahead and removes it after.
+  - It holds the beam for the effect's Seconds.
+- **a4, Save and ship (S):** a shipped beam is its model or models in data\files, plus a visualeffects B row and a
+  progfx Type 7 row in data/rows - the Detect Magic way.
+
+**(b) "A beam" on the Spell & Attack Bench (M-L overall):**
+- **b1, the look format (M):**
+  - It gets three new keys:
+    - `beam = <visualeffects B row>`, instead of a missile;
+    - `beam_for`: the seconds it holds, 0.1-5;
+    - `beam_from = hand | chest`: BODY_NODE_HAND or CHEST.
+  - `[row]` variants take them too.
+  - anim_look.cpp and look.js write the same text, checked against a fixture.
+- **b2, the look player (M):**
+  - At the release it applies EffectBeam(beam, caster, body node), DURATION_TYPE_TEMPORARY for beam_for.
+  - The hit lands as the beam arrives - the release, since nothing flies.
+  - A miss sets the miss flag and plays no hit effect.
+  - Several beams: one per attack, as the rule asks, staggered like the darts.
+  - LookRowCheckScript checks that the row is served.
+- **b3, the Attack card and its preview (M):**
+  - "Beam" sits beside the missile. You pick it from the game's B rows or from the bench's own saved B effects;
+    game_data.js's catalog already lists the game's, with their models.
+  - The stage draws it from the hand to the target with the VFX Bench's sim, for beam_for, then the hit.
+
+### Questions for the owner (each with a recommendation)
+
+1. **The far end's glow while the beam holds.** The game's rays hang a second model on the target, a flare. A bench beam
+   can name a second saved effect as its far end. Or it can leave the far end empty and rely on the hit effect alone.
+   *Recommended: both - an optional far-end effect, plus the Attack card's hit.*
+2. **`reattachable 1` for beams only, or for every target node?** The game moves reattachable nodes only for a beam;
+   other effects never ask for it.
+   *Recommended: beams only, so every shipped model keeps its bytes.*
+3. **Several beams at one target** (Eldritch Blast at levels 5, 11 and 17): fired together, staggered, or from slightly
+   different places? Fired together, the bolts lie on one line.
+   *Recommended: staggered about 0.25 s, each with its own hit or miss; decide after `!beamproof` step 5.*
+4. **How a beam ends.** The engine cuts it off when its effect ends. A fade needs the model's own animation, through
+   progfx Param6.
+   *Recommended: a beam_for on the look, plus the fade in the bench effect's duration animation, once the proof shows
+   that Param6 works.*
+5. **Play in game's target.** The nearest creature, or one the bench spawns?
+   *Recommended: the nearest living creature within 30 m; failing that, a neutral orc spawned 6 m ahead and removed
+   after.*
+6. **Eldritch Blast's beam.** A violet crackle with a white-violet core (section 4, the proof's sketch), or a straight
+   flickering beam like Disintegrate's?
+   *Recommended: the crackle, tuned on the bench.*
+7. **Its sound.** The game's ray sounds (sim_raylight and the others, the B rows' SoundDuration), or one picked on the
+   bench?
+   *Recommended: one picked on the bench from the sounds list.*
+
+### The proof: `!beamproof` (built on branch beamspike, not installed)
+
+What was built:
+- **Two drafts** (tools/data/vfx/n5_bmpf.vfx and n5_bmpf_end.vfx):
+  - n5_bmpf is the beam. It has three parts:
+    - a violet flare at the hand;
+    - a crackling violet bolt (Lightning, Linked, 17 points);
+    - a white-violet core (Lightning, 9 points).
+
+    Each bolt has a target node 6 m along +y. The violet bolt names n5_bmpf_end as its far end.
+  - n5_bmpf_end is a violet flare.
+- **Three models**, written by WriteVfxModel (build\floatdisk\mdlmesh.exe --model) into data\files:
+  - n5_bmpf0, as written (reattachable 0);
+  - n5_bmpf1, the same with its two target nodes `reattachable 1`. That is the only difference, and its header says so;
+  - n5_bmpf_end.
+- **The rows:** data/rows/visualeffects.beamproof.txt has rows 1850 and 1851 (type B). progfx.beamproof.txt has rows
+  613 and 614 (Type 7).
+- **The command:** src/core/beam_proof.cpp, run with `[debug] beam_proof=1` and test_commands=1 (off by default). It
+  takes the nearest living creature within 30 m and fires five steps 4 s apart, each beam held 3 s:
+  1. 1850 from the hand;
+  2. 1851 from the hand;
+  3. 1851 missing;
+  4. 1851 from the chest;
+  5. 1851 three times, 0.2 s apart.
+- **The text:** four catalogue lines (generated; TEXT-REVIEW.md). The log has a "beam proof:" line for each run.
+- **Checks:**
+  - test.bat: 775 tests, 0 failed. Its committed-model check reads the three new models.
+  - A scratch build (build.bat into the job's scratch folder): clean. The DLL has beam_proof.cpp, and its data\ has the
+    three models and both rows files.
+  - The rows' columns were checked against the game's tables, and the rows they fill are blank there.
+  - Not launched or installed: the game session decides when it goes in.
+
+**Its test row (BP-1):**
+- **Setup:**
+  - In nwn5e.ini, under [debug], set test_commands=1 and beam_proof=1.
+  - Start the game with the nwn5e bat.
+  - Type !test cantripwizard.
+  - Type !spawn nw_orca neutral (it stands beside you).
+  - Walk about 8 m from it and face it.
+- **Do:**
+  - Type !beamproof. It's a test command: the beam isn't a spell yet.
+  - Watch for 20 s: five steps, 4 s apart.
+  - During step 2 (4-7 s), walk sideways.
+  - Then say "check the logs" (the "beam proof:" lines).
+- **Expect:**
+  1. *Now, for 3 s:* a violet crackling bolt from your hand that does not reach the orc. It runs about 6 m off in a
+     fixed direction and ends in a violet glow. This is the writer's reattachable 0.
+  2. *At 4 s:* the same bolt from your hand to the orc's chest, with the violet glow on the orc. Both ends stay on as
+     you walk.
+  3. *At 8 s:* a miss. The bolt ends at a point near or past the orc, with no glow on it. Report how long it shows.
+  4. *At 12 s:* a bolt from your chest to the orc.
+  5. *At 16 s:* three beams, 0.2 s apart. Report whether you see three, one thicker crackle, or just one.
+
+  Report each step. Also say whether the bolts look like the game's rays. White squares would mean a texture name the
+  game doesn't have.
