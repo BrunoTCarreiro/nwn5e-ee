@@ -47,6 +47,12 @@ float ToFloat(const std::string& text) { return static_cast<float>(atof(text.c_s
 // own reach 20 m and 4 s; an animation's copy of a compiled node can hold other bytes there.
 float BlastValue(float v) { return std::isfinite(v) && v > 0.0f && v <= 1000.0f ? v : 0.0f; }
 
+// #187: an Explosion's blast_every as the draft's reader takes it (core.js blastEvery keeps the same rule): 0 (once) for
+// none, 0 and below, not a number, not finite or past 1000; else at least kVfxBlastEveryMin.
+float BlastEvery(float v) {
+  return std::isfinite(v) && v > 0.0f && v <= 1000.0f ? std::max(v, kVfxBlastEveryMin) : 0.0f;
+}
+
 // KF: an animation's transtime as every reader keeps it - the draft, the ASCII model and the compiled one (the bench's
 // core.js keeps the same rule): 0 to kVfxTranstimeMax (seconds), else not known (-1) - not a number, not finite, below 0
 // or past it; -0 is 0.
@@ -83,7 +89,7 @@ std::vector<std::string> EmitterLines(const VfxEmitter& e, const std::string& no
   return {
       "node emitter " + node,
       "  parent " + parent,
-      flag("p2p", p2p), flag("p2p_sel", !p2p || e.p2p == "bezier"), "  affectedByWind 0", "  m_isTinted 0", flag("bounce", e.bounce),
+      flag("p2p", p2p), flag("p2p_sel", !p2p || e.p2p == "bezier"), flag("affectedByWind", e.wind), "  m_isTinted 0", flag("bounce", e.bounce),
       flag("random", random), flag("inherit", e.inherit), "  inheritvel 0", flag("inherit_local", e.inherit_local),
       flag("splat", e.splat), flag("inherit_part", e.inherit_part), "  renderorder 0", "  spawntype 0",
       "  update " + e.update,
@@ -435,6 +441,11 @@ bool OwnEmission(const VfxEmitter& e) {
   return false;
 }
 
+// #187: an Explosion that goes off again while it's on (blast_every) - not one with its own emission (its keys say when).
+bool RepeatsBlast(const VfxEmitter& e) {
+  return Lower(e.update) == "explosion" && e.blast_every > 0.0f && !OwnEmission(e);
+}
+
 }  // namespace
 
 VfxKeys* FindKeys(std::vector<VfxKeys>* list, const std::string& anim, bool create) {
@@ -445,6 +456,30 @@ VfxKeys* FindKeys(std::vector<VfxKeys>* list, const std::string& anim, bool crea
   list->emplace_back();
   list->back().anim = anim;
   return &list->back();
+}
+
+// #187: the times worked out in double, as the bench's core.js does (a float's division rounds 2 / 0.8 to 2.5).
+VfxBlastTimes BlastTimes(const VfxEffect& effect, const VfxEmitter& e, float impact, float duration) {
+  VfxBlastTimes out;
+  if (!RepeatsBlast(e)) return out;
+  constexpr int kMost = 1000;  // detonations an animation keys at most
+  const double every = std::max<double>(e.blast_every, kVfxBlastEveryMin);
+  const double s = std::max(0.0f, e.start_seconds), on = e.emit_seconds;
+  const double end = on > 0.0 ? s + on : effect.duration ? static_cast<double>(impact) : std::max<double>(s, effect.seconds);
+  const double first = s > 0.0 ? s + 0.01 : 0.0;
+  for (int k = 0; k < kMost; ++k) {
+    const double t = first + k * every;
+    if (k > 0 && t >= end - 1e-6) break;
+    out.impact.push_back(static_cast<float>(t));
+  }
+  if (!effect.duration || on > 0.0 || !(duration > 0.0f)) return out;
+  const double loop = duration;
+  int n = std::max(1, static_cast<int>(std::round(loop / every)));
+  n = std::min(n, kMost);
+  while (n > 1 && loop / n < kVfxBlastEveryMin) --n;
+  const double step = loop / n, phase = std::min(0.26, step / 2.0);
+  for (int j = 0; j < n; ++j) out.loop.push_back(static_cast<float>(phase + j * step));
+  return out;
 }
 
 std::string VfxResRef(const std::string& text, size_t max) {
@@ -667,7 +702,11 @@ std::string WriteVfxModel(const VfxEffect& original, const std::string& model) {
     if (!near) burst_events.push_back(at);
   }
   std::sort(burst_events.begin(), burst_events.end());
-  const bool late_burst = !burst_events.empty();
+  // #187: an Explosion that goes off again (blast_every) sets every other burst's rate on only round its own event, as a
+  // late one does (late_burst), so its events don't set them off. None: the bytes nwn5e wrote before.
+  bool repeat = false;
+  for (const VfxEmitter& e : effect.emitters) repeat = repeat || RepeatsBlast(e);
+  const bool late_burst = !burst_events.empty() || repeat;
   for (size_t k : order) {
     if (k < node_count) {
       const VfxNode& n = effect.nodes[k];
@@ -774,6 +813,57 @@ std::string WriteVfxModel(const VfxEffect& original, const std::string& model) {
   const float duration = std::max(effect.lengths[1] > 0.0f ? effect.lengths[1] : 2.0f, LastKeyTime(effect, "duration"));
   const float cessation =
       std::max(effect.lengths[2] > 0.0f ? effect.lengths[2] : 1.0f, LastKeyTime(effect, "cessation"));
+  // #187: each emitter's detonations when it goes off again (BlastTimes), and every one's in the impact (with its 0 and
+  // the late bursts') and in the loop, sorted, once each as written. Events are the model's: every Explosion on then goes
+  // off - so each burst's rate is keyed on only round its own (below).
+  std::vector<VfxBlastTimes> blast_times(effect.emitters.size());
+  std::vector<std::string> impact_events, loop_events;
+  if (repeat) {
+    std::vector<float> in_impact(burst_events), in_loop;
+    for (size_t i = 0; i < effect.emitters.size(); ++i) {
+      blast_times[i] = BlastTimes(effect, effect.emitters[i], impact, duration);
+      for (float t : blast_times[i].impact) {
+        if (t > 0.0f) in_impact.push_back(t);
+      }
+      in_loop.insert(in_loop.end(), blast_times[i].loop.begin(), blast_times[i].loop.end());
+    }
+    const auto written = [](std::vector<float> times) {
+      std::sort(times.begin(), times.end());
+      std::vector<std::string> out;
+      for (float t : times) {
+        const std::string at = Num(t);
+        if (out.empty() || out.back() != at) out.push_back(at);
+      }
+      return out;
+    };
+    impact_events = written(in_impact);
+    loop_events = written(in_loop);
+  }
+  // #187: a rate on only round each of `times` (its own detonations in an animation) and 0 between - each the late burst's
+  // shape: 0 until 0.01 s before, its rate from the event for kVfxBurstWindow, 0 0.01 s after; one at 0 on from the start.
+  // None: off there.
+  const auto rate_round = [&](const std::vector<float>& times, float rate) {
+    std::vector<float> rows;
+    const auto row = [&](float t, float v) {
+      if (rows.empty() || t > rows[rows.size() - 2] + 1e-6f) {
+        rows.push_back(t);
+        rows.push_back(v);
+      }
+    };
+    for (float t : times) {
+      if (t <= 0.0f) {
+        row(0.0f, rate);
+      } else {
+        row(0.0f, 0.0f);
+        row(t - 0.01f, 0.0f);
+        row(t, rate);
+      }
+      row(std::max(t, 0.0f) + kVfxBurstWindow, rate);
+      row(std::max(t, 0.0f) + kVfxBurstWindow + 0.01f, 0.0f);
+    }
+    if (rows.empty()) rows = {0.0f, 0.0f};
+    return rows;
+  };
   // One key list: "  <word> <rows>", then its whole rows of `width` numbers, the time first (t x y z, t ax ay az angle,
   // t r g b, t m, t s, t a) - nothing without a whole row. Every node's, emitter's, light's and plane's lists.
   const auto list_lines = [&](const char* word, const std::vector<float>& values, size_t width) {
@@ -820,7 +910,14 @@ std::string WriteVfxModel(const VfxEffect& original, const std::string& model) {
     // Explosion emitters burst on the impact's detonate event (the game's own models have it); late bursts on their own.
     if (std::string(name) == "impact") {
       lines.push_back("  event 0 detonate");
-      for (float at : burst_events) lines.push_back("  event " + Num(at) + " detonate");
+      if (repeat) {
+        for (const std::string& at : impact_events) lines.push_back("  event " + at + " detonate");  // #187
+      } else {
+        for (float at : burst_events) lines.push_back("  event " + Num(at) + " detonate");
+      }
+    }
+    if (std::string(name) == "duration") {
+      for (const std::string& at : loop_events) lines.push_back("  event " + at + " detonate");  // #187: its gusts in the loop
     }
     lines.push_back("node dummy " + model);
     lines.push_back("  parent NULL");
@@ -847,6 +944,17 @@ std::string WriteVfxModel(const VfxEffect& original, const std::string& model) {
         // KF: its own birthrate keys here, and only them (none where it has none: the game's controller holds it).
         if (const std::vector<float>* rate = own(&VfxKeys::birthrate)) list_lines("birthratekey", *rate, 2);
       } else if (keys_off) {
+        lines.push_back("  birthratekey 1");
+        lines.push_back("    0 0");
+      } else if (RepeatsBlast(e)) {
+        // #187: one that goes off again - its rate on only round each of its own detonations here (the impact's, the
+        // loop's), off between and where it has none (a timed one in a lasting effect's loop), so it goes off at its own
+        // events alone.
+        const VfxBlastTimes& times = blast_times[k - node_count];
+        list_lines("birthratekey", rate_round(keys_on ? times.impact : times.loop, e.birthrate), 2);
+      } else if (!keys_on && repeat && is_burst(e) && !loop_events.empty()) {
+        // #187: another burst in a loop that has those events: off there, so they don't set it off (the impact keys it on
+        // round its own again: late_burst).
         lines.push_back("  birthratekey 1");
         lines.push_back("    0 0");
       } else if (keys_on && late_burst && is_burst(e)) {
@@ -1022,6 +1130,7 @@ std::string WriteVfxDraft(const VfxEffect& effect) {
     // Its blast (the owner, 2026-11-17) only when set, each on its own - every draft before them keeps its bytes.
     if (e.blast_radius != 0.0f) out += "blast_radius = " + Num(e.blast_radius) + "\n";
     if (e.blast_length != 0.0f) out += "blast_length = " + Num(e.blast_length) + "\n";
+    if (e.blast_every != 0.0f) out += "blast_every = " + Num(e.blast_every) + "\n";  // #187, only when set
     if (!e.p2p.empty()) {
       out += "p2p = " + e.p2p + "\np2p_bezier = " + Num(e.p2p_bezier2) + " " + Num(e.p2p_bezier3) + "\n";
       out += "combinetime = " + Num(e.combinetime) + "\ngrav = " + Num(e.grav) + "\ndrag = " + Num(e.drag) + "\n";
@@ -1038,6 +1147,7 @@ std::string WriteVfxDraft(const VfxEffect& effect) {
     if (e.inherit_local) flags += " inherit_local";
     if (e.inherit_part) flags += " inherit_part";
     if (e.twosidedtex) flags += " twosidedtex";
+    if (e.wind) flags += " wind";  // #187, after the others: a draft without it keeps its bytes
     out += "flags =" + flags + "\n";
     out += DraftKeys(e.keys);
   }
@@ -1260,6 +1370,7 @@ bool ReadVfxDraft(const std::string& text, VfxEffect* effect, std::string* error
     else if (key == "deadspace") e->deadspace = std::min(std::max(ToFloat(value), 0.0f), kVfxDeadspaceMax);
     else if (key == "blast_radius") e->blast_radius = BlastValue(ToFloat(value));  // every reader's rule
     else if (key == "blast_length") e->blast_length = BlastValue(ToFloat(value));
+    else if (key == "blast_every") e->blast_every = BlastEvery(ToFloat(value));  // #187
     else if (key == "p2p") e->p2p = Lower(value) == "bezier" || Lower(value) == "gravity" ? Lower(value) : std::string();
     else if (key == "p2p_bezier") {
       float bezier[2] = {e->p2p_bezier2, e->p2p_bezier3};
@@ -1287,6 +1398,7 @@ bool ReadVfxDraft(const std::string& text, VfxEffect* effect, std::string* error
         e->inherit_local = e->inherit_local || f == "inherit_local";
         e->inherit_part = e->inherit_part || f == "inherit_part";
         e->twosidedtex = e->twosidedtex || f == "twosidedtex";
+        e->wind = e->wind || f == "wind";  // #187
       }
     } else DraftKeyLine(key, words, &e->keys);
   }

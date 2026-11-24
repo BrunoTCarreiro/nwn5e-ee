@@ -153,6 +153,16 @@ struct VfxEmitter {
   // before.
   float blast_radius = 0.0f;
   float blast_length = 0.0f;
+  // #187 (the owner, 2026-11-24: "sure, give me wind. is it possible to have a kind of upwards draft for example?"): an
+  // Explosion that goes off again every blast_every seconds while it's on - its particles and its blast each time, so a
+  // gust keeps blowing while the effect plays (WriteVfxModel keys a detonate event at each: VfxBlastTimes). 0: once, as
+  // before - a draft without it writes the bytes it did before; else kVfxBlastEveryMin to 1000 (BlastEvery's rule).
+  float blast_every = 0.0f;
+  // #187: its particles are blown by the wind - the model's affectedByWind (0 before: every model nwn5e wrote keeps its
+  // bytes). The game moves such a particle by the area's wind (SetAreaWind's) and by every blast's gust near it, each frame
+  // (PartEmitter's move: position += Scene::GetWindVector - nwn5e-tools PARTICLES.md, "Wind"). The model readers don't
+  // take it (the game's own effects keep theirs only in the game).
+  bool wind = false;
   // 0.42.5: point to point - its particles go to its target, the first node under it
   // ("" = off). "bezier": along a curve from the emitter to the target, p2p_bezier2 metres
   // out along the emitter's z and p2p_bezier3 back along the target's; how much of the way
@@ -236,6 +246,10 @@ constexpr int kVfxTransparencyHintMax = 5;
 // doesn't set it off again.
 constexpr float kVfxBurstWindow = 0.05f;
 
+// #187: the shortest time between an Explosion's detonations (blast_every) - each one's rate window (kVfxBurstWindow and
+// its 0.01 s steps) stays clear of the next.
+constexpr float kVfxBlastEveryMin = 0.1f;
+
 // nwn5e's mark on a model it wrote itself (KF fix round 1): the start of a comment line before its newmodel - the model
 // writer's "# nwn5e VFX editor (!vfxedit): <name>" (WriteVfxModel), the generators' "# nwn5e (tools/data/<script>.py):
 // ...", the Short Rest's "# nwn5e: ...". The ASCII reader reads such a model with none of a game effect's own keys (KF).
@@ -275,6 +289,20 @@ VfxKeys* FindKeys(std::vector<VfxKeys>* list, const std::string& anim, bool crea
 
 // The ASCII effect model, named `model` (its file's resref).
 std::string WriteVfxModel(const VfxEffect& effect, const std::string& model);
+
+// #187: when an Explosion that goes off again (blast_every > 0; not one with its own birthrate keys) detonates, in
+// seconds into each animation, given the model's impact and duration lengths (WriteVfxModel's). In the impact: from its
+// first (0, or 0.01 s after its start - a late burst's) every blast_every seconds while it's on there - to its start + On
+// for, else a one-shot's max(start, seconds), a lasting effect's impact's end; the first always. In the loop (a lasting
+// effect's duration, only for one on while the effect plays): round(duration / blast_every) evenly spaced (at least one,
+// none closer than kVfxBlastEveryMin), the first min(0.26 s, half a step) in - past the game's 0.25 s blend into the loop,
+// where a rate keyed from 0 isn't whole yet. Empty for any other emitter. The VFX Bench's stage plays the same times
+// (core.js blastTimes).
+struct VfxBlastTimes {
+  std::vector<float> impact;
+  std::vector<float> loop;
+};
+VfxBlastTimes BlastTimes(const VfxEffect& effect, const VfxEmitter& e, float impact, float duration);
 
 // #175 (the owner, 2026-11-21: "go with A plus C, mixed sizes"): one emitter's area reaches kVfxAreaTileMax cm across
 // at most - the game's birth point is rand() % (half the area x 100) with rand() 0..32767 (nwn5e-tools sim.js

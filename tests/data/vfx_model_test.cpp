@@ -2321,6 +2321,200 @@ TEST(VfxModelWritesBlast) {
   CHECK_EQ(e.update == "Explosion" && Milli(e.blast_radius) == 1000000 && Milli(e.blast_length) == 1000000, true);
 }
 
+// --- #187 (the owner, 2026-11-24: "sure, give me wind. is it possible to have a kind of upwards draft for example?"): an
+// Explosion that goes off again while it's on (blast_every) - a gust that keeps blowing - and an emitter whose particles
+// the wind blows (wind: the model's affectedByWind). ---
+
+// The draft: "blast_every = P" after the blast's lines and "wind" last among the flags, each only when set - every draft
+// before them keeps its bytes - and back as written, by its rule (0 and below, not a number, not finite or past 1000: 0;
+// above 0 but under kVfxBlastEveryMin: that).
+TEST(VfxBlastEveryAndWindThroughTheDraft) {
+  VfxEffect effect = Sample();
+  effect.emitters[0].update = "Explosion";
+  effect.emitters[0].blast_radius = 8.0f;
+  effect.emitters[0].blast_length = 1.3f;
+  effect.emitters[0].blast_every = 1.0f;
+  effect.emitters[0].wind = true;
+  const std::string draft = WriteVfxDraft(effect);
+  CHECK_EQ(Contains(draft, "\nblast_radius = 8\nblast_length = 1.3\nblast_every = 1\nflags = splat random twosidedtex wind\n"), true);
+  VfxEffect back;
+  std::string error;
+  CHECK_EQ(ReadVfxDraft(draft, &back, &error) && back.emitters.size() == 1, true);
+  if (back.emitters.size() != 1) return;
+  CHECK_EQ(Milli(back.emitters[0].blast_every), 1000);
+  CHECK_EQ(back.emitters[0].wind, true);
+  CHECK_EQ(WriteVfxDraft(back) == draft, true);
+  const std::string plain = WriteVfxDraft(Sample());
+  CHECK_EQ(Contains(plain, "blast_every") || Contains(plain, " wind"), false);
+  CHECK_EQ(ReadVfxDraft(plain, &back, &error) && back.emitters.size() == 1 && back.emitters[0].blast_every == 0.0f &&
+               !back.emitters[0].wind,
+           true);
+  const auto every = [&](const char* text) {
+    VfxEffect x;
+    std::string why;
+    return ReadVfxDraft(std::string("name = x\n[emitter a]\nblast_every = ") + text + "\n", &x, &why) && x.emitters.size() == 1
+               ? x.emitters[0].blast_every : -1.0f;
+  };
+  CHECK_EQ(every("-1"), 0.0f);
+  CHECK_EQ(every("nan"), 0.0f);
+  CHECK_EQ(every("inf"), 0.0f);
+  CHECK_EQ(every("1e30"), 0.0f);
+  CHECK_EQ(every("0.05"), kVfxBlastEveryMin);
+  CHECK_EQ(Milli(every("1000")), 1000000);
+  CHECK_EQ(Milli(every("2.5")), 2500);
+  CHECK_EQ(kVfxBlastEveryMin, 0.1f);
+}
+
+// The model: affectedByWind 1 for an emitter the wind blows; 0 as ever without - every model nwn5e wrote keeps its bytes.
+TEST(VfxModelWritesAffectedByWind) {
+  VfxEffect effect = Sample();
+  effect.emitters[0].wind = true;
+  CHECK_EQ(Contains(WriteVfxModel(effect, "n5t"), "  p2p_sel 1\n  affectedByWind 1\n  m_isTinted 0\n"), true);
+  CHECK_EQ(Contains(WriteVfxModel(Sample(), "n5t"), "  p2p_sel 1\n  affectedByWind 0\n  m_isTinted 0\n"), true);
+}
+
+// When one that goes off again detonates (BlastTimes): a one-shot's from its first through its On for or the effect's
+// seconds; a lasting effect's through the impact, then evenly through the loop from 0.26 s (past its blend); a timed one
+// in a lasting effect all in the impact; none for one that doesn't repeat, isn't an Explosion or keys its own emission.
+TEST(VfxBlastTimesInEachAnimation) {
+  VfxEffect once;
+  once.duration = false;
+  once.seconds = 2.0f;
+  VfxEmitter wind;
+  wind.name = "wind";
+  wind.update = "Explosion";
+  wind.birthrate = 1.0f;
+  wind.blast_radius = 8.0f;
+  wind.blast_length = 1.3f;
+  wind.blast_every = 0.5f;
+  const auto text = [](const std::vector<float>& times) {
+    std::string out;
+    for (float t : times) out += (out.empty() ? "" : " ") + std::to_string(Milli(t));
+    return out;
+  };
+  VfxBlastTimes t = BlastTimes(once, wind, 2.21f, 2.0f);
+  CHECK_EQ(text(t.impact) == std::string("0 500 1000 1500"), true);
+  CHECK_EQ(t.loop.empty(), true);
+  VfxEmitter late = wind;
+  late.start_seconds = 0.3f;
+  late.emit_seconds = 1.0f;
+  t = BlastTimes(once, late, 2.21f, 2.0f);
+  CHECK_EQ(text(t.impact) == std::string("310 810"), true);  // to its start + On for (1.3 s)
+  late.start_seconds = 3.0f;  // past the effect's seconds: its first still
+  late.emit_seconds = 0.0f;
+  CHECK_EQ(text(BlastTimes(once, late, 3.02f, 2.0f).impact) == std::string("3010"), true);
+  VfxEffect lasting;
+  lasting.duration = true;
+  lasting.seconds = 6.0f;
+  VfxEmitter steady = wind;
+  steady.blast_every = 1.0f;
+  t = BlastTimes(lasting, steady, 1.97f, 2.0f);
+  CHECK_EQ(text(t.impact) == std::string("0 1000"), true);
+  CHECK_EQ(text(t.loop) == std::string("260 1260"), true);
+  steady.blast_every = 0.8f;  // 2 / 0.8 = 2.5 (in double: 2.4999999...) - 2 a loop, as the bench's core.js has it
+  CHECK_EQ(text(BlastTimes(lasting, steady, 1.97f, 2.0f).loop) == std::string("260 1260"), true);
+  steady.blast_every = 0.7f;  // 2.86: 3 a loop, 0.667 s apart
+  CHECK_EQ(text(BlastTimes(lasting, steady, 1.97f, 2.0f).loop) == std::string("260 927 1593"), true);
+  steady.blast_every = 0.1f;  // 0.26 / 0.1 rounds to 3, 0.087 s apart: never closer than kVfxBlastEveryMin - 2
+  t = BlastTimes(lasting, steady, 0.2f, 0.26f);
+  CHECK_EQ(text(t.loop) == std::string("65 195"), true);
+  steady.blast_every = 5.0f;  // longer than the loop: once a loop
+  CHECK_EQ(text(BlastTimes(lasting, steady, 1.97f, 2.0f).loop) == std::string("260"), true);
+  VfxEmitter timed = wind;
+  timed.emit_seconds = 1.2f;
+  t = BlastTimes(lasting, timed, 1.97f, 2.0f);
+  CHECK_EQ(text(t.impact) == std::string("0 500 1000"), true);
+  CHECK_EQ(t.loop.empty(), true);
+  VfxEmitter single = wind;
+  single.update = "Single";
+  VfxEmitter none = wind;
+  none.blast_every = 0.0f;
+  VfxEmitter own = wind;
+  own.keys.emplace_back();
+  own.keys.back().anim = "impact";
+  own.keys.back().birthrate = {0.0f, 1.0f, 1.0f, 0.0f};
+  for (const VfxEmitter& x : {single, none, own}) {
+    t = BlastTimes(lasting, x, 1.97f, 2.0f);
+    CHECK_EQ(t.impact.empty() && t.loop.empty(), true);
+  }
+}
+
+// The model: its detonate events in the impact and the loop, its rate on only round each of them (0 between, so the
+// others' events don't set it off); every other burst's rate on only round its own (a late burst's shape), off in a loop
+// with those events. Without one: the bytes nwn5e wrote before.
+TEST(VfxModelWritesRepeatedBlasts) {
+  VfxEffect effect;
+  effect.duration = true;
+  effect.seconds = 6.0f;
+  effect.lengths[0] = 1.97f;
+  effect.lengths[1] = 2.0f;
+  effect.lengths[2] = 1.0f;
+  VfxEmitter bang;
+  bang.name = "bang";
+  bang.update = "Explosion";
+  bang.birthrate = 30.0f;
+  effect.emitters.push_back(bang);
+  VfxEmitter wind;
+  wind.name = "wind";
+  wind.update = "Explosion";
+  wind.texture = "NULL";
+  wind.birthrate = 1.0f;
+  wind.life = 0.0f;
+  wind.blast_radius = 8.0f;
+  wind.blast_length = 1.3f;
+  effect.emitters.push_back(wind);
+  const std::string before = WriteVfxModel(effect, "n5t");
+  VfxEffect inert = effect;
+  inert.emitters[1].update = "Single";
+  VfxEffect inert_every = inert;
+  inert_every.emitters[1].blast_every = 1.0f;  // a Single's: nothing repeats
+  CHECK_EQ(WriteVfxModel(inert_every, "n5t") == WriteVfxModel(inert, "n5t"), true);
+  effect.emitters[1].blast_every = 1.0f;
+  const std::string model = WriteVfxModel(effect, "n5t");
+  CHECK_EQ(model != before, true);
+  const std::string impact = Section(model, "newanim impact n5t", "doneanim impact n5t");
+  const std::string loop = Section(model, "newanim duration n5t", "doneanim duration n5t");
+  const std::string end = Section(model, "newanim cessation n5t", "doneanim cessation n5t");
+  CHECK_EQ(Contains(impact, "  animroot n5t\n  event 0 detonate\n  event 1 detonate\nnode dummy n5t\n"), true);
+  CHECK_EQ(Contains(loop, "  animroot n5t\n  event 0.26 detonate\n  event 1.26 detonate\nnode dummy n5t\n"), true);
+  CHECK_EQ(Contains(end, "detonate"), false);
+  CHECK_EQ(Contains(Section(impact, "node emitter n5t_1_wind", "endnode"),
+                    "  birthratekey 7\n    0 1\n    0.05 1\n    0.06 0\n    0.99 0\n    1 1\n    1.05 1\n    1.06 0\n"),
+           true);
+  CHECK_EQ(Contains(Section(loop, "node emitter n5t_1_wind", "endnode"),
+                    "  birthratekey 9\n    0 0\n    0.25 0\n    0.26 1\n    0.31 1\n    0.32 0\n    1.25 0\n    1.26 1\n    1.31 1\n"
+                    "    1.32 0\n"),
+           true);
+  CHECK_EQ(Contains(Section(end, "node emitter n5t_1_wind", "endnode"), "  birthratekey 1\n    0 0\n"), true);
+  CHECK_EQ(Contains(Section(impact, "node emitter n5t_0_bang", "endnode"), "  birthratekey 3\n    0 30\n    0.05 30\n    0.06 0\n"),
+           true);
+  CHECK_EQ(Contains(Section(loop, "node emitter n5t_0_bang", "endnode"), "  birthratekey 1\n    0 0\n"), true);
+  // Both at the start keep their count in the geometry (the impact's detonate at 0 sets them off).
+  const std::string geometry = Section(model, "beginmodelgeom n5t", "endmodelgeom n5t");
+  CHECK_EQ(Contains(Section(geometry, "node emitter n5t_1_wind", "endnode"), "  birthrate 1\n"), true);
+  CHECK_EQ(Contains(Section(geometry, "node emitter n5t_0_bang", "endnode"), "  birthrate 30\n"), true);
+  // Timed (On for 1.2 s): all in the impact; the loop has no events, so the burst stays as ever there.
+  effect.emitters[1].emit_seconds = 1.2f;
+  const std::string timed = WriteVfxModel(effect, "n5t");
+  const std::string timed_loop = Section(timed, "newanim duration n5t", "doneanim duration n5t");
+  CHECK_EQ(Contains(timed_loop, "detonate"), false);
+  CHECK_EQ(Contains(Section(timed_loop, "node emitter n5t_1_wind", "endnode"), "  birthratekey 1\n    0 0\n"), true);
+  CHECK_EQ(Contains(Section(timed_loop, "node emitter n5t_0_bang", "endnode"), "  birthratekey 1\n    0 30\n"), true);
+  // A late one (0.5 s): its first 0.01 s after its start; its geometry rate 0 (keyed on from there).
+  effect.emitters[1].emit_seconds = 0.0f;
+  effect.emitters[1].start_seconds = 0.5f;
+  const std::string late = WriteVfxModel(effect, "n5t");
+  const std::string late_impact = Section(late, "newanim impact n5t", "doneanim impact n5t");
+  CHECK_EQ(Contains(late_impact, "  event 0 detonate\n  event 0.51 detonate\n  event 1.51 detonate\nnode dummy"), true);
+  CHECK_EQ(Contains(Section(late_impact, "node emitter n5t_1_wind", "endnode"),
+                    "  birthratekey 9\n    0 0\n    0.5 0\n    0.51 1\n    0.56 1\n    0.57 0\n    1.5 0\n    1.51 1\n    1.56 1\n"
+                    "    1.57 0\n"),
+           true);
+  CHECK_EQ(Contains(Section(Section(late, "beginmodelgeom n5t", "endmodelgeom n5t"), "node emitter n5t_1_wind", "endnode"),
+                    "  birthrate 0\n"),
+           true);
+}
+
 // A compiled model's: the emitter header's floats at +0x04 (blast radius) and +0x08 (blast length), between deadspace
 // (+0x00) and the x grid (+0x0C) - the game's parser (MdlNodeEmitter::InternalParseField) puts blastRadius at node +0xa4
 // and blastLength at +0xa8, beside deadspace's +0xa0. Below 0, not a number or past 1000 (no game emitter's goes past 20 m
