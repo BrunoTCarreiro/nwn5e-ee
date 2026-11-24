@@ -374,15 +374,45 @@ try {
     assert.match(r.out, /^build_derived: one burst \(tools\/data\/oneburst\.js\): 16 of the game's placeable models, their looping "dead" without its detonate \(\d+ events\), 14 compiled, 2 ascii$/m);
     assert.ok(!/one burst: skipped/.test(r.out), r.out);
     // #166 step 3: the tile blockers' table beside data\files, fitted (the finer fit: "See through: B") - the hall's
-    // west-wall column a shaft from the floor's metre to five (tic01_j02_01), The Cells' cage (tic01_o06_01) no box
-    // wider than a metre and a half (its bars gone, its frame kept).
-    assert.match(r.out, /^build_derived: tile bounds \(tools\/data\/tile_bounds\.js\): \d+ boxes in \d+ of \d+ tile models \(\d+ tilesets\) - \d+ footprints' boxes fitted to their geometry, \d+ all gaps \(bars, railings\) dropped; /m);
+    // west-wall column a shaft from the floor's metre to five (tic01_j02_01); the fit fix: The Cells' pit (tic01_o06_01)
+    // no box - its chain see-through, hanging into it, the stone block beside it off its diamond - the Field's tree tile
+    // (ttr01_t17_01) its four trunks boxed at their own width (under half a metre) from the ground, two of them in stacks
+    // up past 2.5 m, and a hundred textures and more cut out by their alpha (foliage, ferns, grates, rails).
+    const tileLine = r.out.match(/^build_derived: tile bounds \(tools\/data\/tile_bounds\.js\): \d+ boxes in \d+ of \d+ tile models \(\d+ tilesets\) - \d+ footprints' boxes fitted to their geometry, \d+ all gaps \(bars, railings\) dropped, (\d+) textures cut out by their alpha; /m);
+    assert.ok(tileLine && Number(tileLine[1]) > 100, "the tile bounds' line: " + (tileLine ? tileLine[0] : r.out));
     const tileTable = fs.readFileSync(path.join(path.dirname(OUT), "tile_bounds.txt"), "latin1");
     assert.match(tileTable, /^tic01_j02_01 -0\.9\d* 0 -0\.5 0\.5 1 5$/m, "the hall's wall column's shaft isn't in tile_bounds.txt");
-    const cage = tileTable.split(/\r?\n/).filter((l) => l.startsWith("tic01_o06_01 ")).map((l) => l.split(" ").slice(1).map(Number));
-    assert.ok(cage.length && cage.every((b) => b[1] - b[0] <= 1.5 && b[3] - b[2] <= 1.5), "the cage's bars still boxed: " + JSON.stringify(cage));
+    const boxesOf = (model) => tileTable.split(/\r?\n/).filter((l) => l.startsWith(model + " ")).map((l) => l.split(" ").slice(1).map(Number));
+    assert.deepStrictEqual(boxesOf("tic01_o06_01"), [], "the pit's chain or the block beside it boxed");
+    const narrow = boxesOf("ttr01_t17_01").filter((b) => b[1] - b[0] < 0.5 && b[3] - b[2] < 0.5);
+    assert.ok(narrow.filter((b) => b[4] === 0 && b[5] >= 0.8).length >= 3 && narrow.filter((b) => b[5] >= 2.5).length >= 2,
+      "the tree tile's trunks not boxed: " + JSON.stringify(boxesOf("ttr01_t17_01")));
     assert.match(total(r), new RegExp(`^build_derived: ${NAMES.length} files in build/data/files: ${NAMES.length} written, 0 unchanged$`));
     assert.deepStrictEqual(repoCopy(), before, "the copy's tools\\ or data\\ changed");
+  });
+
+  // The fit fix (#166): a tile texture is cut out (its meshes see-through to the fit) by its alpha channel's mean -
+  // BioWare's DDS by its header's, a TGA by its pixels' (uncompressed or run-length) - none without an alpha channel.
+  check("the tile bounds' texture alpha: a BioWare DDS's header mean, a TGA's pixels, none without a channel", () => {
+    const TB = require("./tile_bounds.js");
+    const dds = (channels, mean) => {
+      const b = Buffer.alloc(24);
+      b.writeUInt32LE(4, 0);
+      b.writeUInt32LE(4, 4);
+      b.writeUInt32LE(channels, 8);
+      b.writeFloatLE(mean, 16);
+      return b;
+    };
+    const tga = (type, bits, pixels) => Buffer.concat([Buffer.from([0, 0, type, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, bits, bits === 32 ? 8 : 0]), Buffer.from(pixels)]);
+    const res = (files) => (name, type) => files[name + "." + type] || null;
+    const mean = (files, name) => { const a = TB.alphaMean(res(files), name); return a === null ? null : a.toFixed(2); };
+    assert.strictEqual(mean({ "leaf.2033": dds(4, 0.3) }, "leaf"), "0.30");
+    assert.strictEqual(mean({ "bark.2033": dds(3, 0.3) }, "bark"), null);
+    assert.strictEqual(mean({ "fern.3": tga(2, 32, [0, 0, 0, 255, 0, 0, 0, 0]) }, "fern"), "0.50");
+    assert.strictEqual(mean({ "ivy.3": tga(10, 32, [0x81, 0, 0, 0, 51]) }, "ivy"), "0.20");
+    assert.strictEqual(mean({ "wall.3": tga(2, 24, [0, 0, 0, 0, 0, 0]) }, "wall"), null);
+    assert.strictEqual(mean({}, "gone"), null);
+    assert.ok(TB.CUTOUT_ALPHA > 0.52 && TB.CUTOUT_ALPHA < 0.63, "the cut between foliage's alpha and solid atlases'");
   });
 
   check("a second build: every file unchanged, none touched", () => {

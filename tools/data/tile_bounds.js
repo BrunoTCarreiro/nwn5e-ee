@@ -12,8 +12,14 @@
 // --columns' "fit" lines: data/tile_columns.h FitFootprint) - bars and railings leave nothing or their frame, a thin
 // figure on a wide base keeps its shape, a column stays one box. A footprint whose cells are all gaps has no box. The
 // "column" lines' coverage and solidity (the see-through count, 2026-11-24) are kept per footprint in `boxes`.
+// The fit fix (2026-11-24): the cells dropped a tree's trunk, a cactus, a post - narrow solid things; mdlmesh boxes each
+// at its own width where the cells leave it out (data/tile_columns.h, the tight fallback). What's see-through is the
+// material's: a mesh's transparencyhint, or its texture's alpha cutting it out - mdlmesh --bitmaps names the textures
+// the models draw with, and those whose alpha channel's mean is under CUTOUT_ALPHA go to --columns as cut out
+// (alphaMean: the game's tile textures are BioWare's DDS - its header gives the mean - or TGA).
 //   derive({ res, names, reader, twoDa, fill }) -> { text, boxes, rows, before, dropped, tiles, tilesets, footprints,
-//   low, misses } (fill: the kept fill, for the count only; default the reader's own)
+//   low, misses, cutout } (fill: mdlmesh --columns' count parameters, the kept fill first, for the count only; default
+//   the reader's own. cutout: the textures passed as cut out)
 //   (names: the game's resource names of a type, game_data.js's resourceNames bound to the game)
 "use strict";
 const fs = require("fs");
@@ -21,7 +27,12 @@ const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 
-const SET = 2013, MDL = 2002, WOK = 2016, TWODA = 2017;
+const SET = 2013, MDL = 2002, WOK = 2016, TWODA = 2017, TGA = 3, DDS = 2033;
+// A texture cut out by its alpha (2026-11-24's count of the 4-channel textures of the opaque meshes standing on the
+// footprints, by their alpha's mean): tree foliage 0.22-0.52, grass cards 0.44, ferns 0.30, water's edge 0.39, a
+// skeleton's 0.23 - and the solid things' atlases with a few cut-out bits 0.63 (crystals, its alpha their shine) to
+// 0.92, a planter's 0.73, a well's parts 0.87, bark, wood and walls 1.00.
+const CUTOUT_ALPHA = 0.6;
 const INSIDE = 4.7 + 0.31;  // walkmesh.py's footprints(): metres from the tile's centre
 const MAX_SIZE = 6.5;
 const MIN_HEIGHT = 0.3;  // rules::kCoverMinHeight
@@ -82,7 +93,8 @@ function parseWok(text) {
   return faces.filter((f) => f.tri.every(Boolean)).map((f) => ({ m: f.m, tri: f.tri.map(turn) }));
 }
 
-// The flat no-walk islands in the floor (as tools/testmodule/walkmesh.py's footprints()): [x0, x1, y0, y1, z0].
+// The flat no-walk islands in the floor (as tools/testmodule/walkmesh.py's footprints()): [x0, x1, y0, y1, z0, shape]
+// - shape: its faces' corners, [x, y] x 3 a face, flat (the fit picks what stands on its own shape, not its rectangle).
 function footprints(faces, mats) {
   const solid = faces.filter((f) => (mats.get(f.m) || [1, 1])[1] === 0);
   const parent = solid.map((_, i) => i);
@@ -105,9 +117,29 @@ function footprints(faces, mats) {
     const size = Math.max(box[1] - box[0], box[3] - box[2]);
     if (box[5] - box[4] >= 0.3 || size < 0.3 || size > MAX_SIZE) continue;
     if (Math.max(...box.slice(0, 4).map(Math.abs)) > INSIDE) continue;
-    out.push([box[0], box[1], box[2], box[3], box[4]]);
+    out.push([box[0], box[1], box[2], box[3], box[4], g.flatMap((f) => f.tri.flatMap((q) => [q[0], q[1]]))]);
   }
   return out;
+}
+
+// A texture's alpha channel's mean (0 clear .. 1 opaque); null when it has none (or isn't one of the game's).
+function alphaMean(res, name) {
+  const dds = res(name, DDS);
+  if (dds) {
+    if (dds.length < 20 || dds.toString("latin1", 0, 4) === "DDS ") return null;  // (a plain DDS: no tile uses one)
+    return dds.readUInt32LE(8) === 4 ? dds.readFloatLE(16) : null;  // BioWare's: width, height, channels, size, mean
+  }
+  const tga = res(name, TGA);
+  if (!tga || tga.length < 18 || tga[16] !== 32 || !(tga[17] & 15) || (tga[2] !== 2 && tga[2] !== 10)) return null;
+  const pixels = tga.readUInt16LE(12) * tga.readUInt16LE(14);
+  let at = 18 + tga[0] + (tga[1] ? tga.readUInt16LE(5) * Math.ceil(tga[7] / 8) : 0), sum = 0, seen = 0;
+  while (seen < pixels && at + 4 <= tga.length) {
+    if (tga[2] === 2) { sum += tga[at + 3]; at += 4; seen++; continue; }
+    const head = tga[at++], run = (head & 127) + 1;  // RLE: a packet's head, then one pixel repeated or `run` of them
+    if (head & 128) { sum += tga[at + 3] * run; at += 4; } else { for (let k = 0; k < run; k++) sum += tga[at + 4 * k + 3]; at += 4 * run; }
+    seen += run;
+  }
+  return seen ? sum / 255 / seen : null;
 }
 
 function derive({ res, names, reader, twoDa, fill }) {
@@ -131,6 +163,7 @@ function derive({ res, names, reader, twoDa, fill }) {
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "n5_tiles-"));
   const tops = new Map();  // model -> [top per footprint]
+  let cutout = [];
   try {
     const list = [];
     for (const w of wanted) {
@@ -138,10 +171,18 @@ function derive({ res, names, reader, twoDa, fill }) {
       if (!mdl) { misses++; continue; }
       const file = path.join(dir, w.model + ".mdl");
       fs.writeFileSync(file, mdl);
-      list.push([file, ...w.prints.flatMap((p) => [p[4], p[0], p[1], p[2], p[3]].map((v) => v.toFixed(3)))].join(" "));
+      list.push([file, ...w.prints.flatMap((p) => [...[p[4], p[0], p[1], p[2], p[3]].map((v) => v.toFixed(3)),
+        String(p[5].length / 6), ...p[5].map((v) => v.toFixed(3))])].join(" "));
     }
     const listFile = path.join(dir, "list.txt");
     fs.writeFileSync(listFile, list.join("\n") + "\n");
+    const textures = new Set();
+    for (const line of execFileSync(reader, ["--bitmaps", listFile], { encoding: "latin1", windowsHide: true, maxBuffer: 64 << 20 }).split(/\r?\n/)) {
+      const m = line.match(/^bitmap .+ (\S+)$/);
+      if (m) textures.add(m[1]);
+    }
+    cutout = [...textures].filter((t) => { const a = alphaMean(res, t); return a !== null && a < CUTOUT_ALPHA; }).sort();
+    fs.writeFileSync(listFile, ["cutout " + cutout.join(" "), ...list].join("\n") + "\n");
     const said = execFileSync(reader, ["--columns", listFile, ...(fill === undefined ? [] : String(fill).split(" "))],
       { encoding: "latin1", windowsHide: true, maxBuffer: 256 << 20 });
     for (const line of said.split(/\r?\n/)) {
@@ -150,7 +191,7 @@ function derive({ res, names, reader, twoDa, fill }) {
         const model = path.basename(m[1], ".mdl").toLowerCase();
         if (!tops.has(model)) tops.set(model, []);
         tops.get(model)[Number(m[2])] = { top: Number(m[3]), cover: m[4] === undefined ? null : [Number(m[4]), Number(m[5])],
-          solid: m[6] === undefined ? null : [Number(m[6]), Number(m[7])], fit: [], fills: null };
+          solid: m[6] === undefined ? null : [Number(m[6]), Number(m[7])], fit: [], fills: null, pieces: null };
         continue;
       }
       m = line.match(/^fit (.+) (\d+)((?: -?[\d.]+){6})$/);
@@ -162,6 +203,12 @@ function derive({ res, names, reader, twoDa, fill }) {
       m = line.match(/^fills (.+) (\d+)((?: \d+){10})$/);
       if (m) {
         tops.get(path.basename(m[1], ".mdl").toLowerCase())[Number(m[2])].fills = m[3].trim().split(" ").map(Number);
+        continue;
+      }
+      m = line.match(/^pieces (.+) (\d+) (\d+) (\d+) (\d+)$/);
+      if (m) {
+        tops.get(path.basename(m[1], ".mdl").toLowerCase())[Number(m[2])].pieces =
+          { sunk: Number(m[3]), solid: Number(m[4]), boxes: Number(m[5]) };
         continue;
       }
       m = line.match(/^# model (.+?) unreadable/);
@@ -188,7 +235,7 @@ function derive({ res, names, reader, twoDa, fill }) {
       const top = t[i] && t[i].top;
       const fit = ((t[i] && t[i].fit) || []).filter((b) => b[5] - b[4] >= MIN_HEIGHT);
       boxes.push({ model: w.model, print: p, top, cover: t[i] && t[i].cover, solid: t[i] && t[i].solid, fit,
-        fills: t[i] && t[i].fills });
+        fills: t[i] && t[i].fills, pieces: t[i] && t[i].pieces });
       if (top === undefined || top - p[4] < MIN_HEIGHT) { low++; return; }
       before++;
       if (!fit.length) { dropped++; return; }  // all gaps: bars, a railing, a grate
@@ -201,7 +248,7 @@ function derive({ res, names, reader, twoDa, fill }) {
     `${low} under ${MIN_HEIGHT} m, ${before} standing fitted to ${rows} boxes, ${dropped} all gaps dropped; models unread ` +
     `${misses}, binary walkmeshes skipped ${binary}`);
   return { text: out.join("\n") + "\n", boxes, rows, before, dropped, tiles: tilesWith.size, models: models.size, tilesets: tilesets.length,
-    footprints: footprintsSeen, low, misses, binary };
+    footprints: footprintsSeen, low, misses, binary, cutout };
 }
 
-module.exports = { derive, setModels, parseWok, footprints };
+module.exports = { derive, setModels, parseWok, footprints, alphaMean, CUTOUT_ALPHA };

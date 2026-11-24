@@ -23,18 +23,26 @@
 //                                         through its node and each parent's position and turn up to the root:
 //                                         "bounds <file> <x0> <x1> <y0> <y1> <z0> <z1> <meshes>"; "# model <file>
 //                                         nomesh" when nothing is drawn; "# model <file> unreadable <why>"
+//   mdlmesh --bitmaps <list.txt>          (#166, the fit fix: tools\data\tile_bounds.js) the textures a --columns list's
+//                                         models draw with: "bitmap <file> <texture>" per drawn mesh's texture, each
+//                                         once a model, lower case; "# model <file> unreadable <why>"
 //   mdlmesh --columns <list.txt>          (#166 step 3: tools\data\tile_bounds.js) how tall a tile model's drawn geometry
 //                                         stands over each footprint (data/tile_columns.h: what stands on it or rises
 //                                         from it, not what floats over it): the list's lines "<file.mdl> <floor z>
-//                                         <x0> <x1> <y0> <y1> [<floor z> <x0> ...]" - for each footprint "column <file>
-//                                         <its index> <top> <cover along x> <cover along y>" (data/tile_columns.h's
+//                                         <x0> <x1> <y0> <y1> <faces> <x y x y x y> per face [<floor z> <x0> ...]" (a
+//                                         footprint's rectangle and its own walkmesh faces), and any line "cutout
+//                                         <texture>..." (the textures whose alpha cuts the mesh out: its triangles
+//                                         see-through, as a transparencyhint above 0 makes them) - for each footprint "column
+//                                         <file> <its index> <top> <cover along x> <cover along y>" (data/tile_columns.h's
 //                                         SideCoverage: how much of its sides it fills), then its finer fit
 //                                         (data/tile_columns.h FitFootprint, owner 2026-11-24 "See through: B"): a line
-//                                         "fit <file> <its index> <x0> <x1> <y0> <y1> <z0> <z1>" per merged box, none for
-//                                         one that's all gaps, and "fills <file> <its index> <10 counts>" - its cells'
-//                                         fills in tenths (the count); "# model <file> unreadable <why>". Optional,
-//                                         for the count: the fill a cell is kept at, the plan cell, the band (defaults
-//                                         kFitFill, kFitPlanCell, kFitBand)
+//                                         "fit <file> <its index> <x0> <x1> <y0> <y1> <z0> <z1>" per box, none for one
+//                                         that's all gaps, "fills <file> <its index> <10 counts>" - its cells' fills in
+//                                         tenths - and "pieces <file> <its index> <sunk> <solid> <their boxes>"
+//                                         (FitCount; both the count's); "# model <file> unreadable <why>". Optional,
+//                                         for the count: the fill a cell is kept at, the plan cell, the band, and the
+//                                         tight fallback's fill, depth and widest (defaults kFitFill, kFitPlanCell,
+//                                         kFitBand, kSolidFill, kSolidDepth, kSolidMost)
 //   mdlmesh --emitters <file.mdl>...      (#184: tools\data\spell_mask.js) each compiled model's emitter headers, the
 //                                         animations' copies too (ReadEmitterTextures): "# model <file> compiled", then
 //                                         "texture <node> <update> <texture>" ("-" for none); "# model <file> ascii"
@@ -51,6 +59,7 @@
 #include <iostream>
 #include <sstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -150,8 +159,9 @@ bool VisibleBounds(const data::VfxEffect& effect, float lo[3], float hi[3], int*
   return any;
 }
 
-// #166 step 3: a model's drawn triangles in model space (as VisibleBounds walks them).
-std::vector<data::ColumnTri> DrawnTriangles(const data::VfxEffect& effect) {
+// #166 step 3: a model's drawn triangles in model space (as VisibleBounds walks them), each see-through when its mesh's
+// transparencyhint is above 0 or its texture is one of `cutout` (lower case) - the fit fix, 2026-11-24.
+std::vector<data::ColumnTri> DrawnTriangles(const data::VfxEffect& effect, const std::set<std::string>& cutout = {}) {
   std::map<std::string, Placed> placed;
   for (const data::VfxNode& n : effect.nodes) {
     placed[Lower(n.name)] = Placed{Lower(n.parent), {n.position[0], n.position[1], n.position[2]},
@@ -185,6 +195,7 @@ std::vector<data::ColumnTri> DrawnTriangles(const data::VfxEffect& effect) {
         t.b[k] = world[3 * b + k];
         t.c[k] = world[3 * c + k];
       }
+      t.see_through = m.transparency_hint > 0 || cutout.count(Lower(m.bitmap)) > 0;
       out.push_back(t);
     }
   }
@@ -212,10 +223,11 @@ int main(int argc, char** argv) {
   // (LD fix round 1: "--drop-events" short of an argument read "--drop-events" as the model).
   const std::string mode = argc >= 2 ? argv[1] : "";
   const bool usage = argc < 2 || (mode == "--model" && argc != 4) || (mode == "--anims" && argc < 3) ||
-                     (mode == "--drop-events" && argc != 6) || (mode == "--bounds" && argc < 3) || (mode == "--columns" && (argc < 3 || argc > 6)) ||
+                     (mode == "--drop-events" && argc != 6) || (mode == "--bounds" && argc < 3) || (mode == "--columns" && (argc < 3 || argc > 9)) || (mode == "--bitmaps" && argc != 3) ||
                      (mode == "--emitters" && argc < 3) || (mode == "--mask" && argc < 5) ||
                      (mode.rfind("--", 0) == 0 && mode != "--model" && mode != "--anims" && mode != "--drop-events" &&
-                      mode != "--bounds" && mode != "--emitters" && mode != "--mask" && mode != "--columns");
+                      mode != "--bounds" && mode != "--emitters" && mode != "--mask" && mode != "--columns" &&
+                      mode != "--bitmaps");
   if (usage) {
     std::fprintf(stderr,
                  "usage: mdlmesh <file.mdl> | mdlmesh --model <draft.vfx> <name> | mdlmesh --anims <file.mdl>... | "
@@ -265,33 +277,62 @@ int main(int argc, char** argv) {
     }
     return 0;
   }
-  if (mode == "--columns") {
-    data::FitParams fit;  // (the count's: the kept fill, the plan cell and the band, when given)
-    if (argc >= 4) fit.fill = static_cast<float>(std::atof(argv[3]));
-    if (argc >= 5) fit.plan_cell = static_cast<float>(std::atof(argv[4]));
-    if (argc >= 6) fit.band = static_cast<float>(std::atof(argv[5]));
+  if (mode == "--bitmaps") {
     std::ifstream list(argv[2]);
     std::string line;
     while (std::getline(list, line)) {
       std::istringstream words(line);
       std::string file;
-      if (!(words >> file)) continue;
+      if (!(words >> file) || file == "cutout") continue;
       data::VfxEffect effect;
       std::string why;
       if (!ReadModel(file.c_str(), &effect, &why)) {
         std::printf("# model %s unreadable %s\n", file.c_str(), why.c_str());
         continue;
       }
-      const std::vector<data::ColumnTri> tris = DrawnTriangles(effect);
-      float floor_z = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0;
-      for (int i = 0; words >> floor_z >> x0 >> x1 >> y0 >> y1; ++i) {
-        const float top = data::StandingTop(tris, x0, x1, y0, y1, floor_z);
+      std::set<std::string> seen;
+      for (const data::VfxPlane& m : effect.planes) {
+        if (!m.render || m.verts.size() < 9 || m.bitmap.empty()) continue;
+        if (seen.insert(Lower(m.bitmap)).second) std::printf("bitmap %s %s\n", file.c_str(), Lower(m.bitmap).c_str());
+      }
+    }
+    return 0;
+  }
+  if (mode == "--columns") {
+    data::FitParams fit;  // (the count's, when given: the kept fill, the plan cell, the band, the fallback's three)
+    float* const given[] = {&fit.fill, &fit.plan_cell, &fit.band, &fit.solid_fill, &fit.solid_depth, &fit.solid_most};
+    for (int a = 3; a < argc; ++a) *given[a - 3] = static_cast<float>(std::atof(argv[a]));
+    std::ifstream list(argv[2]);
+    std::string line;
+    std::set<std::string> cutout;
+    while (std::getline(list, line)) {
+      std::istringstream words(line);
+      std::string file;
+      if (!(words >> file)) continue;
+      if (file == "cutout") {
+        for (std::string name; words >> name;) cutout.insert(Lower(name));
+        continue;
+      }
+      data::VfxEffect effect;
+      std::string why;
+      if (!ReadModel(file.c_str(), &effect, &why)) {
+        std::printf("# model %s unreadable %s\n", file.c_str(), why.c_str());
+        continue;
+      }
+      const std::vector<data::ColumnTri> tris = DrawnTriangles(effect, cutout);
+      data::Footprint at;
+      int faces = 0;
+      for (int i = 0; words >> at.floor_z >> at.x0 >> at.x1 >> at.y0 >> at.y1 >> faces; ++i) {
+        at.shape.assign(static_cast<size_t>(std::max(0, faces)) * 6, 0.0f);
+        for (float& v : at.shape) words >> v;
+        const float top = data::StandingTop(tris, at);
         float cover[4] = {0, 0, 0, 0};
-        data::SideCoverage(tris, x0, x1, y0, y1, floor_z, top, cover);
+        data::SideCoverage(tris, at, top, cover);
         std::printf("column %s %d %.3f %.3f %.3f %.3f %.3f\n", file.c_str(), i, top, cover[0], cover[1], cover[2],
                     cover[3]);
         std::vector<float> fills;
-        for (const data::FitBox& b : data::FitFootprint(tris, x0, x1, y0, y1, floor_z, fit, nullptr, &fills)) {
+        data::FitCount count;
+        for (const data::FitBox& b : data::FitFootprint(tris, at, fit, nullptr, &fills, &count)) {
           std::printf("fit %s %d %.3f %.3f %.3f %.3f %.3f %.3f\n", file.c_str(), i, b.lo[0], b.hi[0], b.lo[1], b.hi[1],
                       b.lo[2], b.hi[2]);
         }
@@ -299,6 +340,7 @@ int main(int argc, char** argv) {
         for (float f : fills) ++tenths[std::min(9, static_cast<int>(f * 10.0f))];
         std::printf("fills %s %d %d %d %d %d %d %d %d %d %d %d\n", file.c_str(), i, tenths[0], tenths[1], tenths[2],
                     tenths[3], tenths[4], tenths[5], tenths[6], tenths[7], tenths[8], tenths[9]);
+        std::printf("pieces %s %d %d %d %d\n", file.c_str(), i, count.sunk, count.solid, count.solid_boxes);
       }
     }
     return 0;

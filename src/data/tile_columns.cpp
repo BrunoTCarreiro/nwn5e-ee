@@ -2,28 +2,112 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <unordered_map>
 
 namespace data {
 
 namespace {
 
-// What stands on the footprint: the triangles StandingTop joins, and its top.
-std::vector<const ColumnTri*> Standing(const std::vector<ColumnTri>& tris, float x0, float x1, float y0, float y1,
-                                       float floor_z, float* top_out) {
+// A corner's key: its position to the centimetre (offset so it packs into 21 bits a coordinate).
+long long CornerKey(const float p[3]) {
+  long long key = 0;
+  for (int k = 0; k < 3; ++k) {
+    const long long v = static_cast<long long>(std::lround(p[k] * 100.0f)) + (1LL << 20);
+    key = (key << 21) | (v & ((1LL << 21) - 1));
+  }
+  return key;
+}
+
+// Whether (x, y) is over the footprint: at least kColumnMargin in from its rectangle's edge, and within kShapeSlack of
+// one of its own faces.
+bool Over(const Footprint& at, float x, float y) {
+  const float m = kColumnMargin;
+  if (x < at.x0 + m || x > at.x1 - m || y < at.y0 + m || y > at.y1 - m) return false;
+  if (at.shape.size() < 6) return true;
+  for (size_t t = 0; t + 5 < at.shape.size(); t += 6) {
+    const float* s = &at.shape[t];
+    const float d = (s[3] - s[5]) * (s[0] - s[4]) + (s[4] - s[2]) * (s[1] - s[5]);
+    if (d != 0.0f) {
+      const float a = ((s[3] - s[5]) * (x - s[4]) + (s[4] - s[2]) * (y - s[5])) / d;
+      const float b = ((s[5] - s[1]) * (x - s[4]) + (s[0] - s[4]) * (y - s[5])) / d;
+      if (a >= 0.0f && b >= 0.0f && a + b <= 1.0f) return true;
+    }
+    for (int e = 0; e < 3; ++e) {
+      const float* p = &s[2 * e];
+      const float* q = &s[2 * ((e + 1) % 3)];
+      const float dx = q[0] - p[0], dy = q[1] - p[1], len = dx * dx + dy * dy;
+      const float u = len > 0.0f ? std::max(0.0f, std::min(1.0f, ((x - p[0]) * dx + (y - p[1]) * dy) / len)) : 0.0f;
+      const float ex = p[0] + u * dx - x, ey = p[1] + u * dy - y;
+      if (ex * ex + ey * ey <= kShapeSlack * kShapeSlack) return true;
+    }
+  }
+  return false;
+}
+
+// The triangles' pieces: joined where they share a corner. Each triangle's piece's index.
+std::vector<int> Pieces(const std::vector<const ColumnTri*>& tris, int* count) {
+  std::vector<int> parent(tris.size());
+  for (size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
+  auto find = [&](int i) {
+    while (parent[i] != i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  std::unordered_map<long long, int> first;
+  for (size_t i = 0; i < tris.size(); ++i) {
+    for (const float* p : {tris[i]->a, tris[i]->b, tris[i]->c}) {
+      const auto it = first.emplace(CornerKey(p), static_cast<int>(i));
+      if (!it.second) parent[find(static_cast<int>(i))] = find(it.first->second);
+    }
+  }
+  std::vector<int> out(tris.size());
+  std::unordered_map<int, int> index;
+  for (size_t i = 0; i < tris.size(); ++i) {
+    const auto it = index.emplace(find(static_cast<int>(i)), static_cast<int>(index.size()));
+    out[i] = it.first->second;
+  }
+  *count = static_cast<int>(index.size());
+  return out;
+}
+
+float Low(const ColumnTri& t) { return std::min({t.a[2], t.b[2], t.c[2]}); }
+float High(const ColumnTri& t) { return std::max({t.a[2], t.b[2], t.c[2]}); }
+
+// What stands on the footprint: the triangles StandingTop joins, and its top; `sunk`: the pieces left out, hanging
+// into a pit.
+std::vector<const ColumnTri*> Standing(const std::vector<ColumnTri>& tris, const Footprint& at, float* top_out,
+                                       int* sunk = nullptr) {
+  std::vector<const ColumnTri*> on;
+  for (const ColumnTri& t : tris) {
+    if (Over(at, (t.a[0] + t.b[0] + t.c[0]) / 3.0f, (t.a[1] + t.b[1] + t.c[1]) / 3.0f)) on.push_back(&t);
+  }
+  int pieces = 0;
+  const std::vector<int> piece = Pieces(on, &pieces);
+  struct Of {
+    float low = 0.0f;
+    int tris = 0, clear = 0;
+  };
+  std::vector<Of> of(static_cast<size_t>(pieces));
+  for (size_t i = 0; i < on.size(); ++i) {
+    Of& p = of[static_cast<size_t>(piece[i])];
+    p.low = p.tris ? std::min(p.low, Low(*on[i])) : Low(*on[i]);
+    ++p.tris;
+    if (on[i]->see_through) ++p.clear;
+  }
+  // A see-through piece reaching more than kColumnSunk under the floor: hanging into a pit.
+  auto hangs = [&](const Of& p) { return p.low < at.floor_z - kColumnSunk && 2 * p.clear > p.tris; };
+  if (sunk) *sunk = static_cast<int>(std::count_if(of.begin(), of.end(), hangs));
   struct Span {
     float lo, hi;
     const ColumnTri* tri;
   };
   std::vector<Span> spans;
-  const float ax0 = x0 + kColumnMargin, ax1 = x1 - kColumnMargin;
-  const float ay0 = y0 + kColumnMargin, ay1 = y1 - kColumnMargin;
-  for (const ColumnTri& t : tris) {
-    const float cx = (t.a[0] + t.b[0] + t.c[0]) / 3.0f, cy = (t.a[1] + t.b[1] + t.c[1]) / 3.0f;
-    if (cx < ax0 || cx > ax1 || cy < ay0 || cy > ay1) continue;
-    spans.push_back(Span{std::min({t.a[2], t.b[2], t.c[2]}), std::max({t.a[2], t.b[2], t.c[2]}), &t});
+  for (size_t i = 0; i < on.size(); ++i) {
+    if (hangs(of[static_cast<size_t>(piece[i])])) continue;
+    spans.push_back(Span{Low(*on[i]), High(*on[i]), on[i]});
   }
   std::sort(spans.begin(), spans.end(), [](const Span& a, const Span& b) { return a.lo < b.lo; });
-  float top = floor_z;
+  float top = at.floor_z;
   std::vector<const ColumnTri*> out;
   for (const Span& s : spans) {
     if (s.lo > top + kColumnGap) break;  // floating over it: an arch's span, a ceiling
@@ -96,9 +180,9 @@ float Silhouette(const std::vector<const ColumnTri*>& tris, int along, float u0,
 
 }  // namespace
 
-float StandingTop(const std::vector<ColumnTri>& tris, float x0, float x1, float y0, float y1, float floor_z) {
-  float top = floor_z;
-  Standing(tris, x0, x1, y0, y1, floor_z, &top);
+float StandingTop(const std::vector<ColumnTri>& tris, const Footprint& at) {
+  float top = at.floor_z;
+  Standing(tris, at, &top);
   return top;
 }
 
@@ -243,21 +327,231 @@ std::vector<FitBox> MergeCells(const std::vector<bool>& kept, const FitGrid& g) 
   return out;
 }
 
-std::vector<FitBox> FitFootprint(const std::vector<ColumnTri>& tris, float x0, float x1, float y0, float y1,
-                                 float floor_z, const FitParams& params, float* top, std::vector<float>* fills) {
-  float standing_top = floor_z;
-  const std::vector<const ColumnTri*> standing = Standing(tris, x0, x1, y0, y1, floor_z, &standing_top);
+namespace {
+
+float Area(const FitBox& b) { return (b.hi[0] - b.lo[0]) * (b.hi[1] - b.lo[1]); }
+
+bool Overlap(const float alo[2], const float ahi[2], const float blo[2], const float bhi[2], float slack = 0.0f) {
+  return alo[0] <= bhi[0] + slack && blo[0] <= ahi[0] + slack && alo[1] <= bhi[1] + slack && blo[1] <= ahi[1] + slack;
+}
+
+// Whether a piece is solid (tile_columns.h, the evidence): its faces in three planes or more (a sheet's lie in one, a
+// fold's or a corner's or two crossed sheets' in two; a two-sided one's back faces in its own), and its depth - the
+// least of its extents along its own faces' normals: a trunk's or a post's thickness - kSolidDepth or more.
+bool SolidPiece(const std::vector<const ColumnTri*>& piece, float least_depth) {
+  struct Plane {
+    float n[3], d;
+  };
+  std::vector<Plane> planes;
+  float depth = std::numeric_limits<float>::max();
+  const size_t step = std::max<size_t>(1, piece.size() / 64);  // at most 64 of its faces' normals tried for the depth
+  for (size_t i = 0; i < piece.size(); ++i) {
+    const ColumnTri& t = *piece[i];
+    const float u[3] = {t.b[0] - t.a[0], t.b[1] - t.a[1], t.b[2] - t.a[2]};
+    const float v[3] = {t.c[0] - t.a[0], t.c[1] - t.a[1], t.c[2] - t.a[2]};
+    float n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    if (!(len > 1e-8f)) continue;  // a sliver: no normal
+    for (float& c : n) c /= len;
+    const float d = n[0] * t.a[0] + n[1] * t.a[1] + n[2] * t.a[2];
+    bool known = false;
+    for (const Plane& q : planes) {
+      const float c = n[0] * q.n[0] + n[1] * q.n[1] + n[2] * q.n[2];  // (a back face: the same plane, turned)
+      if (std::fabs(c) >= kPlaneCos && std::fabs(d - (c < 0.0f ? -q.d : q.d)) <= kPlaneGap) known = true;
+    }
+    if (!known && planes.size() < 3) planes.push_back(Plane{{n[0], n[1], n[2]}, d});
+    if (i % step) continue;
+    float lo = std::numeric_limits<float>::max(), hi = -lo;
+    for (const ColumnTri* s : piece) {
+      for (const float* p : {s->a, s->b, s->c}) {
+        const float e = p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
+        lo = std::min(lo, e);
+        hi = std::max(hi, e);
+      }
+    }
+    depth = std::min(depth, hi - lo);
+  }
+  return planes.size() >= 3 && depth >= least_depth;
+}
+
+struct Section {
+  float lo[2], hi[2];
+};
+
+// What the piece's triangles cut at height h: a segment each triangle crossing it, the segments within kSolidTouch of
+// each other one section - a trunk's ring, a post's, each stem of a cactus, each branch - its extent.
+std::vector<Section> Sections(const std::vector<const ColumnTri*>& piece, float h) {
+  std::vector<Section> seg;
+  for (const ColumnTri* t : piece) {
+    const float* p[3] = {t->a, t->b, t->c};
+    float at[2][2];
+    int n = 0;
+    for (int e = 0; e < 3 && n < 2; ++e) {
+      const float* a = p[e];
+      const float* b = p[(e + 1) % 3];
+      if ((a[2] > h) == (b[2] > h)) continue;
+      const float u = (h - a[2]) / (b[2] - a[2]);
+      at[n][0] = a[0] + u * (b[0] - a[0]);
+      at[n][1] = a[1] + u * (b[1] - a[1]);
+      ++n;
+    }
+    if (n < 2) continue;
+    Section s;
+    for (int k = 0; k < 2; ++k) {
+      s.lo[k] = std::min(at[0][k], at[1][k]);
+      s.hi[k] = std::max(at[0][k], at[1][k]);
+    }
+    seg.push_back(s);
+  }
+  std::vector<int> parent(seg.size());
+  for (size_t i = 0; i < seg.size(); ++i) parent[i] = static_cast<int>(i);
+  auto find = [&](int i) {
+    while (parent[i] != i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  for (size_t i = 0; i < seg.size(); ++i) {
+    for (size_t j = i + 1; j < seg.size(); ++j) {
+      if (!Overlap(seg[i].lo, seg[i].hi, seg[j].lo, seg[j].hi, kSolidTouch)) continue;
+      parent[find(static_cast<int>(i))] = find(static_cast<int>(j));
+    }
+  }
+  std::vector<Section> out;
+  std::vector<int> index(seg.size(), -1);
+  for (size_t i = 0; i < seg.size(); ++i) {
+    const int r = find(static_cast<int>(i));
+    if (index[static_cast<size_t>(r)] < 0) {
+      index[static_cast<size_t>(r)] = static_cast<int>(out.size());
+      out.push_back(seg[i]);
+      continue;
+    }
+    Section& s = out[static_cast<size_t>(index[static_cast<size_t>(r)])];
+    for (int k = 0; k < 2; ++k) {
+      s.lo[k] = std::min(s.lo[k], seg[i].lo[k]);
+      s.hi[k] = std::max(s.hi[k], seg[i].hi[k]);
+    }
+  }
+  return out;
+}
+
+// The narrow solids the kept cells leave out (tile_columns.h, the tight fallback): each solid piece's sections, band by
+// band, a box at their own extent where the cells under it have real fill and the kept ones don't already cover it.
+std::vector<FitBox> SolidBoxes(const std::vector<const ColumnTri*>& standing, const FitGrid& g,
+                               const std::vector<bool>& kept, const std::vector<float>& fills, const FitParams& params,
+                               FitCount* count) {
+  std::vector<const ColumnTri*> opaque;  // the see-through set aside: never solid
+  for (const ColumnTri* t : standing) {
+    if (!t->see_through) opaque.push_back(t);
+  }
+  int pieces = 0;
+  const std::vector<int> piece = Pieces(opaque, &pieces);
+  std::vector<std::vector<const ColumnTri*>> by(static_cast<size_t>(pieces));
+  for (size_t i = 0; i < opaque.size(); ++i) by[static_cast<size_t>(piece[i])].push_back(opaque[i]);
+  const float size[3] = {(g.hi[0] - g.lo[0]) / g.nx, (g.hi[1] - g.lo[1]) / g.ny, (g.hi[2] - g.lo[2]) / g.nz};
+  const float step = size[2] / kFitRays;
+  std::vector<FitBox> out;
+  for (const std::vector<const ColumnTri*>& p : by) {
+    if (!SolidPiece(p, params.solid_depth)) continue;  // a sheet: a leaf, a card, a plank's face, a fold
+    float low = std::numeric_limits<float>::max(), high = -low;
+    for (const ColumnTri* t : p) {
+      low = std::min(low, Low(*t));
+      high = std::max(high, High(*t));
+    }
+    std::vector<size_t> under;  // the piece's boxes in the band below
+    for (int k = 0; k < g.nz; ++k) {
+      const float z0 = g.lo[2] + k * size[2];
+      std::vector<FitBox> band;  // its sections at kFitRays heights, joined where they overlap
+      for (int r = 0; r < kFitRays; ++r) {
+        const float h = z0 + (r + 0.5f) * step;
+        for (const Section& s : Sections(p, h)) {
+          if (s.hi[0] - s.lo[0] > params.solid_most || s.hi[1] - s.lo[1] > params.solid_most) continue;  // the cells'
+          FitBox b;
+          for (int a = 0; a < 2; ++a) {
+            b.lo[a] = s.lo[a];
+            b.hi[a] = s.hi[a];
+          }
+          b.lo[2] = std::max(low, h - step / 2.0f);
+          b.hi[2] = std::min(high, h + step / 2.0f);
+          bool joined = false;
+          for (FitBox& o : band) {
+            if (!Overlap(o.lo, o.hi, b.lo, b.hi)) continue;
+            for (int a = 0; a < 3; ++a) {
+              o.lo[a] = std::min(o.lo[a], b.lo[a]);
+              o.hi[a] = std::max(o.hi[a], b.hi[a]);
+            }
+            joined = true;
+            break;
+          }
+          if (!joined) band.push_back(b);
+        }
+      }
+      std::vector<size_t> here;
+      for (FitBox b : band) {
+        for (int a = 0; a < 2; ++a) {
+          b.lo[a] = std::max(b.lo[a], g.lo[a]);
+          b.hi[a] = std::min(b.hi[a], g.hi[a]);
+        }
+        if (!(b.hi[0] > b.lo[0]) || !(b.hi[1] > b.lo[1]) || !(b.hi[2] > b.lo[2])) continue;
+        float covered = 0.0f, most = 0.0f;
+        for (int j = 0; j < g.ny; ++j) {
+          for (int i = 0; i < g.nx; ++i) {
+            const float ox = std::min(b.hi[0], g.lo[0] + (i + 1) * size[0]) - std::max(b.lo[0], g.lo[0] + i * size[0]);
+            const float oy = std::min(b.hi[1], g.lo[1] + (j + 1) * size[1]) - std::max(b.lo[1], g.lo[1] + j * size[1]);
+            if (!(ox > 0.0f) || !(oy > 0.0f)) continue;
+            const size_t at = (static_cast<size_t>(k) * g.ny + j) * g.nx + i;
+            most = std::max(most, fills[at]);
+            if (kept[at]) covered += ox * oy;
+          }
+        }
+        if (covered >= kSolidCovered * Area(b)) continue;  // the cells have it
+        if (most < params.solid_fill) continue;            // no real fill: the rays saw next to nothing there
+        if (count) ++count->solid;
+        bool merged = false;  // on the piece's box in the band under it: one box, unless it leans, spreads or narrows
+        for (size_t o : under) {
+          if (merged || !Overlap(out[o].lo, out[o].hi, b.lo, b.hi)) continue;
+          FitBox u;
+          for (int a = 0; a < 3; ++a) {
+            u.lo[a] = std::min(out[o].lo[a], b.lo[a]);
+            u.hi[a] = std::max(out[o].hi[a], b.hi[a]);
+          }
+          if (Area(u) > kSolidStack * std::min(Area(out[o]), Area(b))) continue;
+          out[o] = u;
+          here.push_back(o);
+          merged = true;
+        }
+        if (!merged) {
+          here.push_back(out.size());
+          out.push_back(b);
+        }
+      }
+      under = here;
+    }
+  }
+  if (count) count->solid_boxes = static_cast<int>(out.size());
+  return out;
+}
+
+}  // namespace
+
+std::vector<FitBox> FitFootprint(const std::vector<ColumnTri>& tris, const Footprint& at, const FitParams& params,
+                                 float* top, std::vector<float>* fills, FitCount* count) {
+  float standing_top = at.floor_z;
+  int sunk = 0;
+  const std::vector<const ColumnTri*> standing = Standing(tris, at, &standing_top, &sunk);
+  if (count) {
+    *count = FitCount();
+    count->sunk = sunk;
+  }
   if (top) *top = standing_top;
   if (fills) fills->clear();
-  if (standing.empty() || !(standing_top > floor_z)) return {};
-  const FitGrid grid = FitGridFor(x0, x1, y0, y1, floor_z, standing_top, params);
+  if (standing.empty() || !(standing_top > at.floor_z)) return {};
+  const FitGrid grid = FitGridFor(at.x0, at.x1, at.y0, at.y1, at.floor_z, standing_top, params);
   const std::vector<float> cell = CellFills(standing, grid);
   if (fills) *fills = cell;
   std::vector<bool> kept(cell.size());
   for (size_t i = 0; i < cell.size(); ++i) kept[i] = cell[i] >= params.fill;
   CloseHoles(&kept, grid);
-  const size_t count = static_cast<size_t>(std::count(kept.begin(), kept.end(), true));
-  if (count && count >= params.whole * kept.size()) {  // solid all along: the box as it was
+  const size_t many = static_cast<size_t>(std::count(kept.begin(), kept.end(), true));
+  if (many && many >= params.whole * kept.size()) {  // solid all along: the box as it was
     FitBox whole;
     for (int k = 0; k < 3; ++k) {
       whole.lo[k] = grid.lo[k];
@@ -265,15 +559,17 @@ std::vector<FitBox> FitFootprint(const std::vector<ColumnTri>& tris, float x0, f
     }
     return {whole};
   }
-  return MergeCells(kept, grid);
+  std::vector<FitBox> out = MergeCells(kept, grid);
+  const std::vector<FitBox> solid = SolidBoxes(standing, grid, kept, cell, params, count);
+  out.insert(out.end(), solid.begin(), solid.end());
+  return out;
 }
 
-void SideCoverage(const std::vector<ColumnTri>& tris, float x0, float x1, float y0, float y1, float floor_z, float top,
-                  float out[4]) {
-  float joined_top = floor_z;
-  const std::vector<const ColumnTri*> standing = Standing(tris, x0, x1, y0, y1, floor_z, &joined_top);
-  out[0] = Silhouette(standing, 0, y0, y1, floor_z, top, &out[2]);
-  out[1] = Silhouette(standing, 1, x0, x1, floor_z, top, &out[3]);
+void SideCoverage(const std::vector<ColumnTri>& tris, const Footprint& at, float top, float out[4]) {
+  float joined_top = at.floor_z;
+  const std::vector<const ColumnTri*> standing = Standing(tris, at, &joined_top);
+  out[0] = Silhouette(standing, 0, at.y0, at.y1, at.floor_z, top, &out[2]);
+  out[1] = Silhouette(standing, 1, at.x0, at.x1, at.floor_z, top, &out[3]);
 }
 
 }  // namespace data

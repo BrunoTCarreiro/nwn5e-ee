@@ -311,7 +311,8 @@ function main() {
   }
   say(`build_derived: tile bounds (tools/data/tile_bounds.js): ${tileBounds.rows} boxes in ${tileBounds.tiles} of ` +
     `${tileBounds.models} tile models (${tileBounds.tilesets} tilesets) - ${tileBounds.before} footprints' boxes fitted to their ` +
-    `geometry, ${tileBounds.dropped} all gaps (bars, railings) dropped; ${tileBounds.footprints} flat no-walk footprints, ` +
+    `geometry, ${tileBounds.dropped} all gaps (bars, railings) dropped, ${(tileBounds.cutout || []).length} textures cut out by ` +
+    `their alpha; ${tileBounds.footprints} flat no-walk footprints, ` +
     `${tileBounds.low} with nothing standing ${0.3} m on them; ${tileBounds.misses} models unread - ` +
     `${CHECK ? "would write" : "written"} ${tileFile}`);
   const ONE_BURST = new Set(O.MODELS.map((m) => m.toLowerCase() + ".mdl"));
