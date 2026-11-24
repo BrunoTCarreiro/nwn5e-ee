@@ -12,6 +12,6 @@ level = 5
 abilities = 8 14 14 16 12 10
 items = nw_wdbqs001 equip, nw_cloth001 equip
 spells = Fire Bolt, Light, Mage Hand, Ray of Frost
-spells = Fireball, Lightning Bolt, Burning Hands, Magic Missile, Shield, Mage Armor, Create or Destroy Water
+spells = Fireball, Lightning Bolt, Burning Hands, Magic Missile, Shield, Mage Armor
 note = the Test Grounds: !go fire - the Hall's breakable bookcase, a free-standing torch and a crate within 20 feet of it; !go cover_bookcase or !go cover_tile3, then !spawn nw_orcb - a guard 5 m ahead beyond the obstacle
 note = Fireball and Lightning Bolt: Your radial - Spells - Wizard - Level 3; Burning Hands, Level 1; Fire Bolt, Cantrips

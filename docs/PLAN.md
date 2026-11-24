@@ -4061,8 +4061,8 @@ code, **I** = inferred, **UNSURE** = needs a test. The game's scripts are descri
     5.2.1 verbatim with a note (generated, for review).
 - **The Test Grounds:** a free-standing torch (plc_freetorch) by the Hall's breakable bookcase, and a fire mark
   (`!go fire`) facing it from 9 m.
-- **Profile** firewizard: a Wizard 5, Intelligence 16 - Fireball, Lightning Bolt, Burning Hands, Fire Bolt, Create
-  or Destroy Water.
+- **Profile** firewizard: a Wizard 5, Intelligence 16 - Fireball, Lightning Bolt, Burning Hands, Fire Bolt. (Create or
+  Destroy Water isn't a Wizard's spell: the douse's row has an NPC cast it, `!castat 1191`.)
 - **Asked:** a plot object (it takes no damage) - A, it burns for a minute and goes out (built); B, it doesn't catch
   fire at all, only a light among them lit; C, it burns until doused or left behind.
 - **For 1b, read in the engine:** NWN spends a cast's slot as its cast starts, not as it lands.
