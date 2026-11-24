@@ -229,6 +229,8 @@ std::vector<Spell2024> Build() {
                                               kDamageTypeLightning),
                                        Ability::kDexterity, true),
                                  SpellShape2024::kLine, kLightningBoltFeet)));
+    // Build 1b: Counterspell - a Reaction (its cast from the spells refused; rules/counterspell.h).
+    spells.push_back(level3(Damage(kCounterspell, "Counterspell", "n5_s_counter", E::kReaction, 0, 0, 0, 0)));
   }
   std::sort(spells.begin(), spells.end(), [](const Spell2024& a, const Spell2024& b) { return a.row < b.row; });
   return spells;

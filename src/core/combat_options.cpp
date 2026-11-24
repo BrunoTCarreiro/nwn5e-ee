@@ -58,6 +58,12 @@ void SetHuntersMarkArm(void* creature, bool on);
 bool RitualCaster(void* creature);  // rules_spells2024.cpp (build 4a)
 bool RitualSwitch(void* creature);
 void SetRitualSwitch(void* creature, bool on);
+// rules_spells2024.cpp (#39 level 3 build 1b): Counterspell's settings (1) and (3)
+bool CounterspellKnown(void* creature);
+int CounterFromLevel(void* creature);
+void CycleCounterFromLevel(void* creature);
+bool CounterAimedOnly(void* creature);
+void SetCounterAimedOnly(void* creature, bool on);
 
 namespace {
 
@@ -65,6 +71,11 @@ constexpr const char* kWindow = "n5opts";
 constexpr const char* kStatus = "o_status";
 constexpr float kRowHeight = 28.0f;
 constexpr float kCheckWidth = 190.0f;
+// #39 level 3 build 1b (owner, 2026-11-24: "it's good"): Counterspell from level (a button: 3+ ... 9+, off, 1+) and
+// only spells aimed at you or your party (a checkbox), beside the reaction switches.
+constexpr const char* kCounterLevelButton = "o_cs_level";
+constexpr const char* kCounterLevelText = "o_cs_level_t";
+constexpr const char* kCounterAimedBind = "o_cs_aimed";
 
 enum class Kind { kBonus, kReaction, kAutomatic, kDisplay, kReckless, kBrutal, kCunning, kOpenHand, kRanger, kRitual };
 
@@ -266,7 +277,8 @@ std::string Layout(void* creature, int* rows) {
     add(OptionRow(o));
     ++count;
   }
-  if (ActionEconomyOn()) {  // #54
+  const bool counter = CounterspellKnown(creature);  // #39 level 3 build 1b
+  if (ActionEconomyOn() || counter) {  // #54
     add(Header("Reactions - one a round, taken when its moment comes (one switched off leaves it for the others):"));
     ++count;
   }
@@ -274,6 +286,18 @@ std::string Layout(void* creature, int* rows) {
     if (o.kind != Kind::kReaction || !Available(creature, o)) continue;
     add(OptionRow(o));
     ++count;
+  }
+  if (counter) {
+    add(nui::Row(nui::List({nui::Sized(nui::Button(kCounterLevelButton, nui::Bind(kCounterLevelText)), kCheckWidth,
+                                       kRowHeight),
+                            nui::Sized(nui::Label(nui::Str(PlayerText("combat_options.counter_level_text"))), 0.0f,
+                                       kRowHeight)})));
+    add(nui::Row(nui::List({nui::Sized(nui::Check(kCounterAimedBind, PlayerText("combat_options.counter_aimed"),
+                                                  kCounterAimedBind),
+                                       kCheckWidth, kRowHeight),
+                            nui::Sized(nui::Label(nui::Str(PlayerText("combat_options.counter_aimed_text"))), 0.0f,
+                                       kRowHeight)})));
+    count += 2;
   }
   bool automatic = false;  // #53
   for (const Option& o : kOptions) automatic = automatic || (o.kind == Kind::kAutomatic && Available(creature, o));
@@ -368,9 +392,17 @@ void Sync(uint32_t player, void* creature) {
   for (const Option& o : kOptions) {
     if (Available(creature, o)) values.emplace_back(o.bind, Checked(creature, o));
   }
+  const bool counter = CounterspellKnown(creature);
+  if (counter) values.emplace_back(kCounterAimedBind, CounterAimedOnly(creature));
   g_syncing = true;
   NuiSetBools(player, kWindow, values);
   NuiSetText(player, kWindow, kStatus, Status(creature));
+  if (counter) {
+    const int level = CounterFromLevel(creature);
+    NuiSetText(player, kWindow, kCounterLevelText,
+               level == 0 ? PlayerText("combat_options.counter_level_off")
+                          : PlayerText("combat_options.counter_level", {{"level", std::to_string(level)}}));
+  }
   g_syncing = false;
 }
 
@@ -378,7 +410,7 @@ bool HasAnyOption(void* creature) {
   for (const Option& o : kOptions) {
     if (Available(creature, o)) return true;
   }
-  return false;
+  return CounterspellKnown(creature);
 }
 
 void Open(uint32_t player) {
@@ -399,6 +431,7 @@ void Open(uint32_t player) {
   for (const Option& o : kOptions) {
     if (Available(creature, o)) binds.push_back(o.bind);
   }
+  if (CounterspellKnown(creature)) binds.push_back(kCounterAimedBind);
   NuiWatch(player, kWindow, binds);
 }
 
@@ -407,9 +440,23 @@ void OnEvent(const NuiEvent& event) {
     NuiClose(event.player, kWindow);
     return;
   }
+  if (event.type == "click" && event.element == kCounterLevelButton) {  // #39 level 3 build 1b: the next level
+    void* creature = CreatureById(event.player);
+    if (!creature || !CounterspellKnown(creature)) return;
+    CycleCounterFromLevel(creature);
+    Sync(event.player, creature);
+    return;
+  }
   if (event.type != "watch" || g_syncing) return;
   void* creature = CreatureById(event.player);
   if (!creature) return;
+  if (event.element == kCounterAimedBind) {
+    const bool want = NuiGetBool(event.player, kWindow, kCounterAimedBind);
+    if (!CounterspellKnown(creature) || want == CounterAimedOnly(creature)) return;
+    SetCounterAimedOnly(creature, want);
+    Sync(event.player, creature);
+    return;
+  }
   for (const Option& o : kOptions) {
     if (event.element != o.bind) continue;
     const bool want = NuiGetBool(event.player, kWindow, o.bind);

@@ -83,11 +83,19 @@
 #include "rules/spells2024.h"
 #include "rules/spell_lists.h"
 #include "rules/spell_slots.h"
+#include "player_text.h"
+#include "spell_impact.h"
 
 // rules_spells2024.cpp (#39 2a build 1b): a spell slot spent (one spell with a slot per turn).
 void NoteSlotSpent(void* creature, int level);
 
 void* SpellMenuFeatLeaf();  // radial_retarget.cpp (0.99.20: Hunter's Mark: Move in the radial)
+
+// rules_spells2024.cpp (#39 level 3 build 1b): Counterspell's settings, for the Spells seen page.
+bool CounterspellKnown(void* creature);
+int CounterPickOf(void* creature, int base);
+void SetCounterPick(void* creature, int base, int pick);
+std::vector<int> SpellsSeenBy(uint32_t id);
 
 namespace {
 
@@ -740,6 +748,100 @@ void* HuntersMarkMenu(void* handler, int64_t param) {
   }
   return menu;
 }
+
+// #39 level 3 build 1b (owner, 2026-11-24: "it's good"): Counterspell's "Spells seen" page - your radial's Spells,
+// its slot 7: the last spells enemies cast near you (rules::kSpellsSeenKept, the newest first), each opening Always,
+// Never and By level. A pick is your character's record (rules_spells2024.cpp SetCounterPick: kept with it across
+// saves), told in the chat. Built by the client's radial as the page opens, from the server's creature (one process).
+void* ControlledCreature() {
+  void* const holder = g_controlled_app ? *g_controlled_app : nullptr;
+  void* const app = holder ? *static_cast<void**>(holder) : nullptr;
+  void* const client = app && g_controlled ? g_controlled(app) : nullptr;
+  return client ? CreatureById(rules::ServerObjectId(Field<uint32_t>(client, ee::kClientObjectId))) : nullptr;
+}
+
+void SpellsSeenPick(void* /*handler*/, int64_t param) {
+  void* creature = param >= 0 ? ControlledCreature() : nullptr;  // -1: "No spells seen yet"
+  if (!creature) return;
+  SetCounterPick(creature, static_cast<int>(param & 0xFFFF), static_cast<int>((param >> 16) & 0xF));
+}
+
+void SpellIcon(int row, char icon[17]) {
+  void* rules_object = RulesObject();
+  void* spells = rules_object ? Field<void*>(rules_object, ee::kRulesSpells) : nullptr;
+  void* spell = spells && g_get_spell ? g_get_spell(spells, row) : nullptr;
+  if (spell) memcpy(icon, static_cast<const uint8_t*>(spell) + ee::kSpellIconResRef, 16);
+}
+
+const char* PickKey(int pick) {
+  return pick == 1 ? "radial.counter_always" : pick == 2 ? "radial.counter_never" : "radial.counter_by_level";
+}
+
+// A seen spell's picks: Always, Never, By level (the one in force first in its label).
+void* SpellsSeenSpellMenu(void* handler, int64_t param) {
+  void* const menu = g_game_new ? g_game_new(ee::kRadialMenuSize) : nullptr;
+  if (!menu) return nullptr;
+  g_radial_ctor(menu);
+  SetField<uint8_t>(menu, ee::kRadialMenuOwnedFlag, 1);
+  const int row = static_cast<int>(param & 0xFFFF);
+  char icon[17] = {};
+  SpellIcon(row, icon);
+  void* creature = ControlledCreature();
+  const int now = creature ? CounterPickOf(creature, row) : 0;
+  for (int pick = 0; pick <= 2; ++pick) {
+    const int shown = pick == 0 ? 1 : pick == 1 ? 2 : 0;  // Always, Never, By level
+    std::string label = PlayerText(PickKey(shown));
+    if (shown == now) label = PlayerText("radial.counter_pick_now", {{"pick", label}});
+    g_set_entry_text(menu, pick, icon, label.c_str(), handler, reinterpret_cast<void*>(&SpellsSeenPick),
+                     static_cast<int64_t>(row) | (static_cast<int64_t>(shown) << 16));
+  }
+  return menu;
+}
+
+void* SpellsSeenMenu(void* handler, int64_t /*param*/) {
+  void* const menu = g_game_new ? g_game_new(ee::kRadialMenuSize) : nullptr;
+  if (!menu) return nullptr;
+  g_radial_ctor(menu);
+  SetField<uint8_t>(menu, ee::kRadialMenuOwnedFlag, 1);
+  void* creature = ControlledCreature();
+  const std::vector<int> seen =
+      creature ? SpellsSeenBy(Field<uint32_t>(creature, ee::kObjectId)) : std::vector<int>();
+  char icon[17] = {};
+  SpellIcon(rules::kCounterspell, icon);
+  if (seen.empty()) {
+    g_set_entry_text(menu, 0, icon, PlayerText("radial.spells_seen_none").c_str(), handler,
+                     reinterpret_cast<void*>(&SpellsSeenPick), -1);
+    g_disable_entry(menu, 0);
+    return menu;
+  }
+  for (size_t k = 0; k < seen.size() && k < static_cast<size_t>(ee::kRadialMenuEntries); ++k) {
+    const int row = seen[k];
+    char spell_icon[17] = {};
+    SpellIcon(row, spell_icon);
+    const std::string label =
+        PlayerText("radial.spells_seen_spell", {{"spell", SpellNameOf(row)},
+                                                {"pick", PlayerText(PickKey(CounterPickOf(creature, row)))}});
+    g_set_creator_text(menu, static_cast<int>(k), spell_icon, label.c_str(), handler,
+                       reinterpret_cast<void*>(&SpellsSeenSpellMenu), static_cast<int64_t>(row));
+  }
+  return menu;
+}
+
+}  // namespace
+
+bool AddSpellsSeenEntry(void* spell_menu, int slot) {
+  if (!g_radial_ready || !spell_menu || !g_set_creator_text || !g_game_new || !g_radial_ctor) return false;
+  void* creature = ControlledCreature();
+  if (!creature || !CounterspellKnown(creature)) return false;
+  char icon[17] = {};
+  SpellIcon(rules::kCounterspell, icon);
+  // The spell menu is its own entries' handler (its feat entries' helper passes it so): its page creator the same.
+  g_set_creator_text(spell_menu, slot, icon, PlayerText("radial.spells_seen").c_str(), spell_menu,
+                     reinterpret_cast<void*>(&SpellsSeenMenu), 0);
+  return true;
+}
+
+namespace {
 
 // CRadialMenu::SetEntryx: a 2024 caster's spell leaf (the cast callback) with a higher level of slots becomes a
 // submenu of its levels - its icon, its name, the same param.

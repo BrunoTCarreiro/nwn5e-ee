@@ -675,3 +675,5 @@
 16000920 generated
 16000921 srd:Fireball+note
 16000922 srd:Lightning Bolt+note
+16000923 srd:Counterspell
+16000924 srd:Counterspell+note

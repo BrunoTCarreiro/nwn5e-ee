@@ -756,6 +756,8 @@ bool IsBonusActionSpellOrder(int row);
 constexpr int kFireball = 58;
 constexpr int kLightningBolt = 101;
 constexpr int kFireballFeet = 20;
+// Build 1b: Counterspell (new row 1280; rules/counterspell.h) - a Reaction nwn5e takes as an enemy's cast begins.
+constexpr int kCounterspell = 1280;
 constexpr int kLightningBoltFeet = 100;
 constexpr int kLightningBoltWidthFeet = 5;
 // A creature `along` metres ahead of the caster toward the point and `side` metres to the side is in a Line `length`

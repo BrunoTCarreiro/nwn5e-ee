@@ -64,6 +64,11 @@ bonus_actions.your_bonus_action_is_spent_2 | generated | {what} - your Bonus Act
 
 # --- src/core/combat_options.cpp -----------------------------------------------------------------------------
 combat_options.no_combat_configuration_yet_the | generated | nwn5e: no combat configuration yet - the Bonus Action and reactions (actions faithful), Reckless Attack (Barbarian 2), Brutal Strike (Barbarian 9), Cunning Strike (Rogue 5), Open Hand Technique (Monk 3).
+combat_options.counter_level | generated | Counterspell: from level {level}
+combat_options.counter_level_off | generated | Counterspell: off by level
+combat_options.counter_level_text | generated | click for the next (3+ ... 9+, off, 1+): an enemy's spell of that level or higher within 60 ft is countered (your Reaction, a level 3+ slot)
+combat_options.counter_aimed | generated | Counterspell: aimed at us
+combat_options.counter_aimed_text | generated | only a spell aimed at you or your party (one at a point: you or your party in its area)
 
 # --- src/core/disengage.cpp ----------------------------------------------------------------------------------
 disengage.disengage_until_your_next_round | generated | nwn5e: Disengage - until your next round, moving away provokes no opportunity attacks.
@@ -638,6 +643,22 @@ cunning_strike.status_several_devious | generated | nwn5e: Cunning Strike (Rogue
 spells2024.escape_free | generated | nwn5e: Escape (Strength (Athletics) {bonus}: {total} vs DC {dc}) - you tear free of the plants.
 spells2024.escape_held | generated | nwn5e: Escape (Strength (Athletics) {bonus}: {total} vs DC {dc}) - the plants hold; try again next round.
 spells2024.shield_reaction | generated | nwn5e: Shield (your Reaction) - +5 AC until your next round: the hit ({total} vs AC {ac}) misses.
+spells2024.counterspell_countered | generated | nwn5e: Counterspell - {name} interrupts {caster}'s {spell}: its Constitution save fails, and the spell dissipates with no effect (the action used to cast it is wasted; no spell slot is spent).
+spells2024.counterspell_resisted | generated | nwn5e: Counterspell - {name} tries to interrupt {caster}'s {spell}: its Constitution save succeeds, and the spell goes on.
+spells2024.counterspell_is_reaction | generated | a Reaction, taken for you as an enemy's cast begins (Combat configuration in !options; your radial's Spells - Spells seen; !counter)
+spells2024.counterspell_always | generated | nwn5e: Counterspell - {spell}: always countered (whatever its level).
+spells2024.counterspell_never | generated | nwn5e: Counterspell - {spell}: never countered.
+spells2024.counterspell_by_level | generated | nwn5e: Counterspell - {spell}: countered by its level (Combat configuration's Counterspell level).
+spells2024.counterspell_no_spell | generated | nwn5e: !counter - no spell named "{name}".
+spells2024.counterspell_usage | generated | nwn5e: !counter always <spell> | never <spell> | level <spell> | from <1-9 | off> | aimed <on | off> - alone, your Counterspell settings.
+spells2024.counterspell_level | generated | nwn5e: Counterspell - an enemy's spell of level {level} or higher is countered (a spell you picked Never, never).
+spells2024.counterspell_level_off | generated | nwn5e: Counterspell - off by level: only the spells you picked Always are countered.
+spells2024.counterspell_aimed_on | generated | nwn5e: Counterspell - only a spell aimed at you or your party.
+spells2024.counterspell_aimed_off | generated | nwn5e: Counterspell - a spell aimed at anyone.
+spells2024.counterspell_status | generated | nwn5e: Counterspell - from level: {level}; only aimed at you or your party: {aimed}; always: {always}; never: {never}.
+spells2024.counterspell_word_on | generated | on
+spells2024.counterspell_word_off | generated | off
+spells2024.counterspell_word_none | generated | none
 spells2024.smite_armed | generated | nwn5e: {spell} armed (a level {slot} slot) - your next hit with {ride}, while you have the slot and your Bonus Action, spends both.
 spells2024.bless_bane_save | generated | nwn5e: Bless / Bane: {die} on that save (the DC it shows is moved by that).
 
@@ -753,7 +774,7 @@ concentration.why_rest | generated | the rest outlasts it
 
 # --- src/core/test_commands.cpp (by hand) ---------------------------------------------------------------------
 # #170: the usage line (moved from the code, "[away]" and its note new) and the spawned line's note for away.
-test_commands.spawn_usage | generated | nwn5e: !spawn <creature blueprint> [ally | neutral] [dr] [away] - e.g. !spawn nw_gntfrost (Frost Giant, Huge), nw_gnthill (Hill Giant, Large), nw_orcb (Orc); ally: as your henchman; neutral: not hostile (the commoners' faction); dr: damage reduction 10/+5; away: with its back to you (for stealth tests).
+test_commands.spawn_usage | generated | nwn5e: !spawn <creature blueprint> [ally | neutral] [dr] [away] [counter] - e.g. !spawn nw_gntfrost (Frost Giant, Huge), nw_gnthill (Hill Giant, Large), nw_orcb (Orc); ally: as your henchman; neutral: not hostile (the commoners' faction); dr: damage reduction 10/+5; away: with its back to you (for stealth tests); counter: with three Counterspells of its own.
 test_commands.los_usage | generated | nwn5e: !los [tag] - the sight line from the nearest enemy (or the creature with that tag) to your feet, waist, chest, head and shoulders; the detail is in nwn5e.log.
 test_commands.los_none | generated | nwn5e: !los - no {tag} in this area.
 test_commands.los_an_enemy | generated | creature
@@ -773,6 +794,10 @@ test_commands.los_right_shoulder | generated | right shoulder
 test_commands.los_summary_cover | generated | nwn5e: los from {observer}: {points} - {cover} ({by})
 test_commands.los_summary_no_cover | generated | nwn5e: los from {observer}: {points} - no cover
 test_commands.spawn_away | generated | , its back to you
+test_commands.spawn_counter | generated | , with three Counterspells of its own (it counters spells of level 3 or higher)
+test_commands.castat_slot | generated | nwn5e: test - {name} casts {spell} at you from its own spells ({left} of it before this cast; !castat ... slot).
+test_commands.castat_slot_none | generated | nwn5e: test - {name} has no {spell} left to cast (!castat ... slot).
+test_commands.castat_slot_nobody | generated | nwn5e: !castat - no creature within 30 m.
 # #184's research spike: !maskproof (core/mask_proof.cpp), the particle mask's proof ([debug] mask_proof=1).
 test_commands.maskproof_disabled | generated | nwn5e: !maskproof is off - set mask_proof=1 under [debug] in nwn5e.ini, then restart the game.
 test_commands.maskproof_usage | generated | nwn5e: !maskproof [off] - a ball of flames round you: those behind the nearest obstacle should vanish, a plain flame behind it should stay. !maskproof off turns the mask off.
@@ -853,3 +878,10 @@ radial.hide | srd:Hide | Hide
 radial.stop_hiding | generated | Stop Hiding
 radial.spells | owner | Spells
 radial.assign_spells | owner | Assign Spells
+radial.spells_seen | generated | Spells seen
+radial.spells_seen_none | generated | No spells seen yet
+radial.spells_seen_spell | generated | {spell}: {pick}
+radial.counter_always | generated | Always
+radial.counter_never | generated | Never
+radial.counter_by_level | generated | By level
+radial.counter_pick_now | generated | {pick} (now)

@@ -381,4 +381,10 @@ TEST(SpawnOptionsParse) {
   CHECK_EQ(kept.away && !kept.ally, true);                     // nothing changed
   CHECK_EQ(ParseSpawnOptions("faraway", &o), false);           // a whole word only
   CHECK_EQ(ParseSpawnOptions("drake", &o), false);
+  // #39 level 3 build 1b: counter, an NPC with Counterspell.
+  CHECK_EQ(ParseSpawnOptions("Counter", &o), true);
+  CHECK_EQ(o.counter && !o.away && !o.ally, true);
+  CHECK_EQ(ParseSpawnOptions("away", &o), true);
+  CHECK_EQ(o.counter, false);
+  CHECK_EQ(ParseSpawnOptions("counterspell", &o), false);
 }

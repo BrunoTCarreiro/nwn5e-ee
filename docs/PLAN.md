@@ -4085,6 +4085,63 @@ owner asks for it sooner.
   - So a countered cast must give its slot back (or Counterspell must stop the cast before that spend).
 - Tests BurningObjects, Level3Build1a, Spells2024Table; 16 of 16 mutations caught.
 
+*Built (level 3's build 1b: Counterspell; the owner's Q1 decision above):*
+- **Counterspell** (row 1280, new: data/rows/spells.if_spells2024.l3b1b.txt; the Sorcerer's and the Wizard's - the
+  Warlock's waits for a Warlock; S only; no AI Category, so a creature's own AI never casts it). SRD 5.2.1's, taken
+  for a creature that has it (core/rules_spells2024.cpp; rules/counterspell.h):
+  - **When:** a creature casts a spell with V, S or M (spells.2da VS) within 60 feet of one that has Counterspell, is
+    its enemy, sees it, isn't Incapacitated and has its Reaction left (reactions.h: one a round). The nearest such
+    takes it, if its settings want that spell.
+  - **The cost:** its Reaction and a level 3+ slot - a class slot with it prepared or known, as Shield's (a Wizard its
+    prepared level 3 copies; a Sorcerer its level 3 slot, else the lowest higher one left) - or one of its own uses (a
+    special ability).
+  - **The save:** the caster's Constitution save against the counterspeller's spell save DC. Failed: the spell
+    dissipates with no effect, the action or Bonus Action it took is wasted, its slot isn't spent. Succeeded: the
+    spell goes on. A line to both; a look (VFX_IMP_BREACH on the counterspeller, VFX_IMP_DISPEL on the caster when
+    it's countered).
+  - **The slot: stopped before it's spent** (1a's reading, below it). The engine spends a cast's use in
+    AIActionCastSpell only while the creature's +0x81C flag is 0 (its three DecrementSpellReadyCount sites), and
+    that comes after BroadcastSpellCast. Counterspell decides at that broadcast (spell_cast_listeners.h, Spellcraft's
+    hook) and, countered, sets the flag: the engine spends nothing. That holds for a prepared spell, a known one, a
+    domain slot or a feat's use alike, with nothing to work out. A refund would have to find the class slot, level
+    and metamagic the engine chose, which differ between a prepared and a spontaneous caster. The cast plays out
+    (the action wasted) and its impact is skipped (CNWSObject::SpellCastAndImpact hooked); the action's own exit
+    clears the flag.
+  - **Every cast path:**
+    - The engine's casts (a player's, an NPC's AI, a script's): at the broadcast.
+    - nwn5e's own casts that are no cast of the engine's (HE-1's lesson): a Bonus Action spell through its feat, and
+      Spiritual Weapon at a spot. These are decided at their order (OrderGuard), before anything is spent. Countered,
+      the Bonus Action is spent (wasted) and no slot is.
+    - A cast heard only as it lands (an item's): decided there, its use already spent (logged).
+  - **The level:** the cast's, so an upcast counts its slot (the action's domain level). That's SRD 5.2.1's for
+    nwn5e's spells, else spells.2da Innate; a cantrip is 0. Later uses (rules::SpellRowIsALaterUse: Spiritual
+    Weapon's strike, Dragon's Breath's exhale ...) aren't spells being cast.
+  - **Cast from the spells:** refused ("a Reaction, taken for you ..."), nothing spent.
+- **The settings** (the owner's four) are a player character's records: nwn5e_counter_level (0 the default 3+, 1-9,
+  10 off), nwn5e_counter_aimed, and nwn5e_counter_<spell row> (1 Always, 2 Never, 0 By level). They are local
+  variables and the character's SQLite database (records.h), so they go with the character across saves and
+  exports. Every other creature (a henchman, a monster) uses the defaults (4).
+  - **(1)** Combat configuration (!options), under Reactions: the button "Counterspell: from level N" cycles 3+ ...
+    9+, off, 1+, 2+. Or `!counter from <1-9 | off>`.
+  - **(2)** Always or Never, by spell, over the level (Never over everything). Set it on your radial (right-click
+    your own character): 1 Spells, then 7 Spells seen. It holds the last 7 spells enemies cast within 60 feet of you,
+    the newest in slot 0. Each opens 0 Always, 1 Never, 2 By level, the one in force marked "(now)". Or with
+    `!counter always <spell>`, `never <spell>`, `level <spell>` (the spell's name, any case or spacing). A menu's
+    spell (Dragon's Breath's types, a sub-radial's) is kept by its master.
+  - **(3)** The checkbox "Counterspell: aimed at us", or `!counter aimed on | off`: only a spell aimed at you or your
+    party - one at a point when you or your party are in its Sphere or Cube.
+  - `!counter` alone lists the settings.
+- **Test helpers:**
+  - `!spawn <blueprint> counter`: three Counterspells of its own (CNWSCreatureStats::AddSpellLikeAbilityToList).
+  - `!castat <row> slot`: the nearest creature casts it from its own spells, with its slot spent and the whole cast
+    played; the line says how many it has.
+  - Profile counterwizard: a Wizard 5, Intelligence 16 (DC 14) - Counterspell, Fireball, Magic Missile, Fire Bolt (no
+    Shield: its Reaction would take the round's first).
+  - The log names each counter (its level, why, its DC, the save) and each one let go (below the level, Never, not
+    aimed at us), with no Reaction left, or past 60 feet (a watcher up to 40 m away).
+- Tests CounterspellSettings, CounterspellReachAndSeen, SpawnOptionsParse, Spells2024Table; 29 of 29 mutations
+  caught.
+
 ## Open decisions (owner)
 
 Still open (2026-10-29) - 2, 6 and 7, tracked as issues #22, #38 and #51. 1, 3,

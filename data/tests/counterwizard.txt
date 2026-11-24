@@ -1,0 +1,17 @@
+# A !test profile ([debug] test_commands=1): type "!test counterwizard" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #39 level 3, build 1b: a Wizard 5, Intelligence 16 (save DC 14) - Counterspell, and Fireball to be countered. No
+# Shield (a Reaction of its own would take the round's Reaction first).
+name = Level 3 build 1b (issue 39): human Wizard 5, Intelligence 16 - Counterspell, Fireball
+species = human
+swap_class = wizard
+class = wizard
+level = 5
+abilities = 8 14 14 16 12 10
+items = nw_wdbqs001 equip, nw_cloth001 equip
+spells = Fire Bolt, Light, Mage Hand, Ray of Frost
+spells = Counterspell, Fireball, Magic Missile, Mage Armor, Burning Hands
+note = Counterspell is taken for you (your Reaction, a level 3 slot): Combat configuration (!options) - Counterspell from level, only spells aimed at you; your radial - Spells - Spells seen; !counter
+note = an NPC with Counterspell: !spawn nw_orcb counter (three of its own, the defaults: 3+); a caster with a Fireball prepared: !spawn nw_drowmage005, then !castat 58 slot (from its own slot)

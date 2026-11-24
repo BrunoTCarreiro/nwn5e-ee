@@ -48,6 +48,8 @@
 #include "hooks.h"
 #include "log.h"
 
+bool AddSpellsSeenEntry(void* spell_menu, int slot);  // rules_spell_slots.cpp (#39 level 3 build 1b)
+
 namespace {
 
 using PlayerCreatureFn = void* (*)(void* client_app);
@@ -155,7 +157,12 @@ struct FeatHandler {  // as the game's entries pass it: {the leaf, 0}
   uint32_t pad;
 };
 
-// The Spells page's own entries (Prepare Spells, slot 6) on a spell menu the game just built.
+// #39 level 3 build 1b: Counterspell's Spells seen page in your own Spells page's slot 7 (the 3e Metamagic's, masked;
+// rules_spell_slots.cpp builds it), for a character with Counterspell; not on the quickbar's Assign Spells.
+constexpr int kSpellsSeenSlot = 7;
+int g_seen_logged = 0;
+
+// The Spells page's own entries (Prepare Spells, slot 6; Spells seen, slot 7) on a spell menu the game just built.
 void AddSpellsEntries(void* menu, uint64_t from_menu) {
   if (!g_spells_entries || !menu) return;
   void* player = Player();
@@ -180,6 +187,16 @@ void AddSpellsEntries(void* menu, uint64_t from_menu) {
       ++g_spells_logged;
       Log("radial: %s in the Spells page's slot %d (%s)", entry.name, entry.slot,
           assigning ? "the quickbar's Assign Spells" : "your ring");
+    }
+  }
+  if (count && static_cast<uint32_t>(from_menu) != 0 && on_you && !assigning) {
+    const bool free = Field<void*>(menu, kMenuLabels + kSpellsSeenSlot * 8) == nullptr;
+    const bool added = free && AddSpellsSeenEntry(menu, kSpellsSeenSlot);
+    if ((added || !free) && g_seen_logged < 4) {
+      ++g_seen_logged;
+      Log(added ? "radial: Spells seen (Counterspell) in the Spells page's slot %d"
+                : "radial: the Spells page's slot %d is taken - Spells seen not added (only if it has Counterspell)",
+          kSpellsSeenSlot);
     }
   }
 }

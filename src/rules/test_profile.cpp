@@ -206,6 +206,8 @@ bool ParseSpawnOptions(const std::string& text, SpawnOptions* options) {
       read.reduction = true;
     } else if (word == "away") {
       read.away = true;
+    } else if (word == "counter") {
+      read.counter = true;
     } else {
       return false;
     }

@@ -12,7 +12,7 @@ using namespace rules;
 
 // #39 Part 2a build 1a: SRD 5.2.1's level 1 damage and healing spells (pp. 114-177).
 TEST(Spells2024Table) {
-  CHECK_EQ(static_cast<int>(Spells2024().size()), 67);  // level 2 build 1a: five more; #171: Scorching Ray; 1b: four;
+  CHECK_EQ(static_cast<int>(Spells2024().size()), 68);  // level 2 build 1a: five more; #171: Scorching Ray; 1b: four;
   // level 3 build 1a: Fireball, Lightning Bolt
   for (size_t i = 1; i < Spells2024().size(); ++i) CHECK_EQ(Spells2024()[i - 1].row < Spells2024()[i].row, true);
   CHECK_EQ(Spell2024Of(1) == nullptr, true);
@@ -73,7 +73,8 @@ TEST(Spells2024Table) {
                         spell.row == kShiningSmite || spell.row == kPrayerOfHealing || spell.row == kScorchingRay ||
                         spell.row == kSpiritualWeapon || spell.row == kFlameBlade || spell.row == kDragonsBreath ||
                         spell.row == kHeatMetal;  // level 2 build 1b
-    const bool level3 = spell.row == kFireball || spell.row == kLightningBolt;  // level 3 build 1a
+    const bool level3 = spell.row == kFireball || spell.row == kLightningBolt ||  // level 3 build 1a
+                        spell.row == kCounterspell;                                // 1b
     CHECK_EQ(spell.level, level3 ? 3 : level2 ? 2 : 1);
     CHECK_EQ(std::string(spell.script).rfind("n5_s_", 0) == 0, true);
   }

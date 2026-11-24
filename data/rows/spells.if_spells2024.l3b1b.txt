@@ -1,0 +1,7 @@
+# spells.2da - #39 level 3, build 1b (core/rules_spells2024.cpp; "spells2024" is served with spellcasting faithful;
+# owner, 2026-11-24: "it's good"): Counterspell 1280, new - the Sorcerer's and the Wizard's (the Warlock's waits for a
+# Warlock). A Reaction nwn5e takes for you as an enemy's cast begins (Combat configuration's settings, the "Spells
+# seen" radial page, !counter); cast from the spells it's refused, nothing spent. Somatic only (VS "s"); no AI
+# Category (a creature's own AI never picks it to cast).
+Label Name IconResRef School Range VS MetaMagic TargetType ImpactScript Bard Cleric Druid Paladin Ranger Wiz_Sorc Innate ConjTime ConjAnim ConjHeadVisual ConjHandVisual ConjGrndVisual ConjSoundVFX ConjSoundMale ConjSoundFemale CastAnim CastTime CastHeadVisual CastHandVisual CastGrndVisual CastSound Proj ProjModel ProjType ProjSpwnPoint ProjSound ProjOrientation ImmunityType ItemImmunity SubRadSpell1 SubRadSpell2 SubRadSpell3 SubRadSpell4 SubRadSpell5 Category Master UserType SpellDesc UseConcentration SpontaneouslyCast AltMessage HostileSetting FeatID Counter1 Counter2 HasProjectile TargetShape TargetSizeX TargetSizeY TargetFlags
+1280 nwn5e_Counterspell 16000923 n5_is_new A P s 0x00 0x01 n5_s_counter **** **** **** **** **** 3 3 0 **** **** **** **** **** **** **** self 500 **** **** **** **** 0 **** **** **** **** **** **** 0 **** **** **** **** **** **** **** 1 16000924 0 0 **** 0 **** **** **** 0 **** **** **** ****

@@ -116,6 +116,7 @@
 #include "mastery.h"
 #include "player_text.h"
 #include "saves.h"
+#include "spell_impact.h"
 #include "rules/abilities.h"
 #include "rules/class_features.h"
 #include "rules/feats2024.h"
@@ -137,6 +138,7 @@ bool SkillTotal2024(void* creature, int nwn_skill, int* total, int* ability_modi
 std::vector<std::string> LosCommand(void* creature, const std::string& args);  // los_command.cpp (#166)
 std::vector<std::string> MaskProofCommand(void* creature, const std::string& args);  // mask_proof.cpp (#184's spike)
 void BoostTestCreatureById(uint32_t id, bool ally);  // rules_debug.cpp (0.72.1 / 0.73.1: the test hit point floor)
+void GiveCounterspellUses(uint32_t creature_id, int uses);  // rules_spells2024.cpp (#39 level 3 build 1b)
 void ClearLongRestWait(void* creature);              // rules_rest.cpp (#135: a test's rest starts no wait)
 
 namespace {
@@ -196,9 +198,10 @@ std::string ScriptLiteral(const std::string& text) {
   return out;
 }
 
-// !spawn <blueprint> [ally | neutral] [dr] [away] (rules::ParseSpawnOptions) - neutral: the commoners' faction, not
-// hostile (0.97.4); dr: damage reduction 10/+5 (Monk part 1: Empowered Strikes gets through it, a Monk 5's fists
-// don't); away (#170): the same spot 5 m ahead, its back to you - a stealth test starts outside its vision cone.
+// !spawn <blueprint> [ally | neutral] [dr] [away] [counter] (rules::ParseSpawnOptions) - neutral: the commoners'
+// faction, not hostile (0.97.4); dr: damage reduction 10/+5 (Monk part 1: Empowered Strikes gets through it, a Monk
+// 5's fists don't); away (#170): the same spot 5 m ahead, its back to you - a stealth test starts outside its vision
+// cone; counter (#39 level 3 build 1b): three Counterspells of its own.
 std::vector<std::string> SpawnCommand(void* creature, const std::string& args) {
   std::string blueprint = args, rest;
   const size_t space = args.find(' ');
@@ -259,6 +262,7 @@ std::vector<std::string> SpawnCommand(void* creature, const std::string& args) {
       (ally ? " (your henchman)" : neutral ? " (not hostile - the commoners' faction)" : " (hostile)") +
       (reduction ? ", damage reduction 10/+5" : "") +
       (options.away ? ScriptLiteral(PlayerText("test_commands.spawn_away")) : std::string()) +
+      (options.counter ? ScriptLiteral(PlayerText("test_commands.spawn_counter")) : std::string()) +
       ".\"); } else SendMessageToPC(OBJECT_SELF, \"nwn5e: no creature blueprint \\\"" + blueprint + "\\\".\");";
   if (ally) engine::SetLocalInt(creature, "nwn5e_test_joined", -1);
   RunScriptChunk(code.c_str(), id);
@@ -270,6 +274,9 @@ std::vector<std::string> SpawnCommand(void* creature, const std::string& args) {
   // makes neither an attack roll nor a save; 0.73.1: an ally too.
   const std::string spawned = engine::GetLocalString(creature, "nwn5e_spawned");
   if (!spawned.empty()) BoostTestCreatureById(static_cast<uint32_t>(strtoul(spawned.c_str(), nullptr, 16)), ally);
+  if (!spawned.empty() && options.counter) {
+    GiveCounterspellUses(static_cast<uint32_t>(strtoul(spawned.c_str(), nullptr, 16)), 3);
+  }
   return {};
 }
 
@@ -758,7 +765,31 @@ std::vector<std::string> FearCommand(void* creature, const std::string& args) {
 
 // #39 2a build 2c (0.99.27): "!castat <spell row> [self]" - the nearest other creature (within 30 m) casts that
 // spell at you, or with self at itself, known or not (a cheat cast, instant): Entangle on you to try its Escape,
-// Invisibility on an enemy for Faerie Fire's outline.
+// Invisibility on an enemy for Faerie Fire's outline. #39 level 3 build 1b: "!castat <row> slot" - cast from its own
+// spells (its slot or use spent, the whole cast played: Counterspell's moment), told how many it has before.
+std::vector<std::string> CastFromSlotAt(void* creature, int row) {
+  const uint32_t id = ObjectIdOf(StatsOf(creature));
+  char code[900];
+  sprintf_s(code,
+            "object pc = OBJECT_SELF; object c = GetNearestCreature(CREATURE_TYPE_IS_ALIVE, TRUE, pc, 1);"
+            " SetLocalString(pc, \"n5t_cast_by\", \"\"); SetLocalInt(pc, \"n5t_cast_left\", 0);"
+            " if (!GetIsObjectValid(c) || GetDistanceBetween(pc, c) > 30.0) return;"
+            " SetLocalString(pc, \"n5t_cast_by\", GetName(c)); int n = GetHasSpell(%d, c);"
+            " SetLocalInt(pc, \"n5t_cast_left\", n); if (n <= 0) return;"
+            " AssignCommand(c, ClearAllActions(TRUE));"
+            " AssignCommand(c, ActionCastSpellAtObject(%d, pc, METAMAGIC_ANY, FALSE, 0, PROJECTILE_PATH_TYPE_DEFAULT, FALSE));",
+            row, row);
+  RunScriptChunk(code, id);
+  const std::string by = engine::GetLocalString(creature, "n5t_cast_by");
+  const int left = engine::GetLocalInt(creature, "n5t_cast_left");
+  Log("test: 0x%08X !castat %d slot - %s, %d of it before (cast from its own spells)", id, row,
+      by.empty() ? "no creature within 30 m" : by.c_str(), left);
+  if (by.empty()) return {PlayerText("test_commands.castat_slot_nobody")};
+  const std::string spell = SpellNameOf(row);
+  if (left <= 0) return {PlayerText("test_commands.castat_slot_none", {{"name", by}, {"spell", spell}})};
+  return {PlayerText("test_commands.castat_slot", {{"name", by}, {"spell", spell}, {"left", std::to_string(left)}})};
+}
+
 std::vector<std::string> CastAtCommand(void* creature, const std::string& args) {
   int row = -1;
   char word[16] = {};
@@ -768,6 +799,7 @@ std::vector<std::string> CastAtCommand(void* creature, const std::string& args) 
             "e.g. !castat 53 (Entangle on you), !castat 90 self (Invisibility on itself)"};
   }
   const bool self = read == 2 && std::string(word) == "self";
+  if (read == 2 && std::string(word) == "slot") return CastFromSlotAt(creature, row);
   // 0.99.30 (L3-8): a smite's cast only arms it - the caster then attacks you, so its hit lands on you, not on a
   // henchman it was fighting.
   const bool smite = !self && rules::IsSmiteSpell(row);
