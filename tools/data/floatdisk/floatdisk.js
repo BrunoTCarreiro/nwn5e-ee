@@ -211,10 +211,55 @@ function readPartTexture(t, where) {
 const partLook = (p) => (!!p && (p.texture === "greyscale" || p.texture === "white") && !(p.source ? p.source.kind === "shape" : p.shape !== undefined)
   ? p.texture : "own");
 
+// BK - a colour baked in (#39; the owner, 2026-11-24, of zotbord's flame cylinder tinted blue: "there are still traces of the
+// original red flame color of the texture, and if the user somehow is able to highlight the mesh in-game the tint is
+// replaced ... is it possible to desaturate the texture, to remove any color information, and then add the tint?" -
+// "your recommendations", B): a Greyscale or White look's colour - a model part's Tint, a shape's Colour - is either in its
+// material, as before (the default: the game lights a textured mesh as texture x (selfillum + ambient x the area's +
+// diffuse x the lights), so a material tint multiplies the texture's own colours - red flames x blue keep some red - and
+// the game's highlight, which replaces the material's colours, shows the raw texture), or baked into the copy: the copy's
+// pixels are its grey (Rec. 601 luminance) or white times the colour (bakedPicture), alpha kept, the colour hashed into its
+// name (copyName, whiteName), and the material white - its Glow's split kept (a shape's selfillum its Glow, ambient and
+// diffuse 1 - Glow; a model part's own material untinted) - so the colour holds in any light and under the highlight. Over
+// it a mesh beat's Tint (the bench's beats.js tintPlanes) and its keys multiply the material: colour x tint. A part's file
+// carries "colour_in": "texture" only (the material, the default, never written: every project keeps its bytes); a
+// shape's is on its shape (shape.colour_in, with shape.look - its own Texture choice, SHAPE_INFO).
+const COLOUR_IN = ["material", "texture"];
+// The card's choice (the bench's part card and a shape's: SHAPE_INFO.colour_in), shown with a Greyscale or White look.
+const COLOUR_IN_INFO = { label: "Its colour",
+  choices: [["material", "In its material: a tint over the texture"], ["texture", "Baked into the copy: that colour in any light, highlighted too"]],
+  title: "In its material (as before): the copy is grey or white and the Tint (a shape's Colour) tints it - the light changes it, and the game's " +
+    "highlight replaces it. Baked into the copy: the copy itself is grey (or white) times the colour, its material white (a shape's Glow kept), " +
+    "so it's that colour by day and night and when the game highlights it. A mesh beat's Tint multiplies over it." };
+// A part's colour_in as given (absent - undefined or null - the material) -> "material" | "texture". `where` names it.
+function readColourIn(v, where) {
+  if (v === undefined || v === null) return "material";
+  if (!COLOUR_IN.includes(v)) throw new Error(`${where}.colour_in: material or texture`);
+  return v;
+}
+// A shape's look (read or as its file has it): its own Texture choice - "greyscale" or "white" when it says so and its
+// texture is a library one (Soft is our own soft texture, None has none: "own" then, whatever it says).
+const shapeLook = (sh) => (!!sh && typeof sh === "object" && (sh.look === "greyscale" || sh.look === "white") && typeof sh.texture === "string" &&
+  sh.texture !== "" && sh.texture !== "soft" && sh.texture !== "none" ? sh.look : "own");
+// The colour a look bakes into its copies (BK), to 0.001 (softColour) - a shape's (`sh`) or a part's (read, or as its file
+// has it: a shape part's is its shape's) - or null: its colour in its material, Own (no copy to bake it into) or white
+// (nothing to bake: the copy as before, named as before).
+function shapeBakedColour(sh) {
+  if (shapeLook(sh) === "own" || sh.colour_in !== "texture") return null;
+  return Array.isArray(sh.colour) && sh.colour.length === 3 && !isWhite(sh.colour) ? softColour(sh.colour) : null;
+}
+function bakedColour(p) {
+  if (!p) return null;
+  if (p.source ? p.source.kind === "shape" : p.shape !== undefined) return shapeBakedColour(p.source ? p.source.shape : p.shape);
+  if (partLook(p) === "own" || p.colour_in !== "texture") return null;
+  return Array.isArray(p.tint) && p.tint.length === 3 && !isWhite(p.tint) ? softColour(p.tint) : null;
+}
+
 // One part of a composition (or of a Composer project: tools\data\composer\project.js) read and checked -> { source:
 // { kind: "model", model } | { kind: "models", models } (a weapon's pieces) | { kind: "file", file (absolute), given }
 // | { kind: "shape", shape (readShape's: every key) }, at, turn, scale, tilt, note, colours (the ten layers'), tint
-// (readTint's: white without one), texture (TX: readPartTexture's, "own" without one), blend (AB: readPartBlend's,
+// (readTint's: white without one), texture (TX: readPartTexture's, "own" without one), colour_in (BK: readColourIn's,
+// "material" without one), blend (AB: readPartBlend's,
 // "normal" without one), motion (readMotion's, M2: still without one) }. `where` names it in an error (stages.small[0]);
 // `baseDir` resolves its file. A shape has no scale (its radius and height size it), no dyes, no tint (its colour is on
 // the shape) and no texture or blend of the part's (its Texture and Blend are on the shape): its colours are the defaults,
@@ -243,6 +288,7 @@ function readPart(p, where, baseDir) {
     if (p.tint !== undefined && p.tint !== null) throw new Error(`${where}.tint: a shape has no tint - its Colour is its colour`);
     if (p.blend !== undefined && p.blend !== null) throw new Error(`${where}.blend: a shape's blend is on its shape (its own Blend: shape.blend)`);
     if (p.texture !== undefined && p.texture !== null) throw new Error(`${where}.texture: a shape's texture is on its shape (its own Texture: shape.texture)`);
+    if (p.colour_in !== undefined && p.colour_in !== null) throw new Error(`${where}.colour_in: a shape's is on its shape (shape.colour_in)`);
   }
   if (!Array.isArray(p.at) || p.at.length !== 3 || !p.at.every(isNum)) throw new Error(`${where}.at: [x, y, z] in metres`);
   const turn = p.turn === undefined ? 0 : p.turn, scale = p.scale === undefined ? 1 : p.scale;
@@ -251,7 +297,7 @@ function readPart(p, where, baseDir) {
   if (!isNum(scale) || scale <= 0) throw new Error(`${where}.scale: a number above 0`);
   if (!Array.isArray(tilt) || tilt.length !== 2 || !tilt.every(isNum)) throw new Error(`${where}.tilt: [degrees about x, degrees about y]`);
   return { source, at: p.at, turn, scale, tilt, note: p.note || "", colours: readColours(p.colours, `${where}.colours`), tint: readTint(p.tint, where),
-    texture: readPartTexture(p.texture, where), blend: readPartBlend(p.blend, where), motion: readMotion(p.motion, where) };
+    texture: readPartTexture(p.texture, where), colour_in: readColourIn(p.colour_in, where), blend: readPartBlend(p.blend, where), motion: readMotion(p.motion, where) };
 }
 
 // composition.json's object -> { disk, stages: { empty: [], small: [part], ... } }, each part as readPart gives it.
@@ -305,13 +351,15 @@ function inline(v) {
 }
 // composition.json's text in its own layout (the Composer saves it): two-space indents, _about a string a line, the disk
 // a key a line, each stage a part a line (note, model | file | shape, at, turn, scale, tilt, colours, tint - never white,
-// which is no tint - texture - TX: only Greyscale or White, never Own, the default - blend - AB: only Additive, never
+// which is no tint - texture - TX: only Greyscale or White, never Own, the default - colour_in - BK: only "texture", never
+// the material, the default - blend - AB: only Additive, never
 // Normal, the default - motion - its non-zero keys, cleanMotion's, never a still one - then any other key); arrays and a
 // shape inline.
 function compositionText(c) {
-  const PART_KEYS = ["note", "model", "file", "shape", "at", "turn", "scale", "tilt", "colours", "tint", "texture", "blend", "motion"];
+  const PART_KEYS = ["note", "model", "file", "shape", "at", "turn", "scale", "tilt", "colours", "tint", "texture", "colour_in", "blend", "motion"];
   const part = (p) => {
     const written = (k) => p[k] !== undefined && !(k === "tint" && isWhite(p[k])) && !(k === "texture" && (p[k] === "own" || p[k] === null)) &&
+      !(k === "colour_in" && (p[k] === "material" || p[k] === null)) &&
       !(k === "blend" && (p[k] === "normal" || p[k] === null)) && !(k === "motion" && !hasMotion(p[k]));
     const keys = PART_KEYS.filter(written).concat(Object.keys(p).filter((k) => !PART_KEYS.includes(k) && written(k)));
     return "{ " + keys.map((k) => JSON.stringify(k) + ": " + inline(k === "motion" ? cleanMotion(p[k]) : p[k])).join(", ") + " }";
@@ -462,6 +510,7 @@ function drawnMaterial(m) {
 // (addedLight: a textured one at its tint, marked `additive`; an untextured one self-lit) - a spell mesh's lifted first, as
 // a tinted one's, so an untextured plane at the draft's defaults is lit as the game draws it, at full. { meshes (named
 // prefix + its number + "_" + the mesh's name), lo, hi, reach (how far from the centre it reaches in x y) }
+// BK: a part whose colour is baked into its copies (bakedColour) has its textured meshes' material left untinted.
 function placePart(part, model, index, floor, prefix, planes) {
   const s = part.scale, rad = Math.PI / 180;
   const qx = [Math.sin(part.tilt[0] * rad / 2), 0, 0, Math.cos(part.tilt[0] * rad / 2)];
@@ -489,8 +538,11 @@ function placePart(part, model, index, floor, prefix, planes) {
   });
   const additive = isAdditivePart(part);
   const lifted = planes && ((Array.isArray(part.tint) && !isWhite(part.tint)) || additive) ? meshes.map(drawnMaterial) : meshes;
-  const tinted = tintMeshes(lifted, part.tint);
-  return { meshes: additive ? addedLight(tinted, part.tint) : tinted, lo, hi, reach };
+  // BK: a colour baked into its copies (bakedColour) - its textured meshes' material untinted, and an Additive one's lit
+  // by itself at white; an untextured mesh (no copy to carry it) keeps its tint in its material, as before.
+  const baked = bakedColour(part) !== null;
+  const tinted = baked ? lifted.map((m) => (textured(m.bitmap) ? m : tintMeshes([m], part.tint)[0])) : tintMeshes(lifted, part.tint);
+  return { meshes: additive ? addedLight(tinted, baked ? [1, 1, 1] : part.tint) : tinted, lo, hi, reach };
 }
 
 // --- AB: an Additive part (#39; the owner, 2026-11-23: a game weapon for the Spiritual Weapon's force, "set it up and make 1
@@ -603,12 +655,12 @@ const SHAPE_TYPES = ["dome", "sphere", "cylinder", "cone", "disc", "ring"];
 const SHAPE_LABELS = { dome: "Dome (half sphere)", sphere: "Sphere", cylinder: "Cylinder (open)", cone: "Cone (point up)", disc: "Disc (flat, on the ground)",
   ring: "Ring (flat band)" };
 const SHAPE_KEYS = ["type", "radius", "height", "inner", "top", "segments", "sides", "mapping", "repeat_around", "repeat_up", "colour", "alpha", "glow",
-  "texture", "blend"];  // the order they're written in
+  "texture", "blend", "look", "colour_in"];  // the order they're written in (BK: look and colour_in last - never written at their defaults)
 const SOLID = () => ["radius", "height", "segments", "sides"];
 const SHAPE_FIELDS = { dome: SOLID(), sphere: SOLID(), cylinder: ["radius", "top", "height", "segments", "sides"], cone: SOLID(),  // a type's own fields, the card's order
   disc: ["radius", "segments", "sides"], ring: ["radius", "inner", "segments", "sides"] };
 const SHAPE_FLAT = ["disc", "ring"];
-const LOOK_FIELDS = ["mapping", "repeat_around", "repeat_up", "colour", "alpha", "glow", "texture", "blend"];  // every type's
+const LOOK_FIELDS = ["mapping", "repeat_around", "repeat_up", "colour", "alpha", "glow", "texture", "look", "colour_in", "blend"];  // every type's (the card's order)
 // A field's card label and bounds: what readShape enforces, and what the page shows.
 const SHAPE_INFO = {
   radius: { label: "Radius (m)", min: 0.05, max: 100, step: 0.05 },
@@ -635,6 +687,14 @@ const SHAPE_INFO = {
   // before (a shape saved without it). A library texture follows its own TXI; None has no texture to carry one.
   blend: { label: "Blend", choices: [["additive", "Additive: glows, adds light, faint and see-through as the game's globes"], ["normal", "Normal: blended over what's behind"]],
     title: "Additive adds its light: it glows, never darkens, black is nothing, overlaps brighten - a faint one is a low Opacity or a darker Colour. Soft only: a library texture follows its own TXI" },
+  // BK (the owner, 2026-11-24: shapes get the Texture choice, and a colour baked in): a library texture's own Texture
+  // choice - Own, Greyscale (the game given a grey copy of it: its colour taken out, its detail kept) or White (a white copy,
+  // its alpha kept) - and where its Colour goes (COLOUR_IN_INFO). Soft and None: neither (shapeLook "own").
+  look: { label: "Texture as", choices: [["own", "Own: its own colours, tinted by its Colour"], ["greyscale", "Greyscale: its colour taken out, its Colour tints the grey"],
+    ["white", "White: flat, its own alpha kept - its Colour"]],
+    title: "Greyscale: the game is given a grey copy of the texture (n5l_...: each pixel its brightness, its alpha kept), so its Colour is its colour exactly - no red " +
+      "flames under a blue. White: a white copy keeping its alpha (its shape), so it's its Colour, flat. A library texture only (Soft is already its Colour)." },
+  colour_in: { label: COLOUR_IN_INFO.label, choices: COLOUR_IN_INFO.choices, title: COLOUR_IN_INFO.title },
 };
 const SHAPE_TEXTURE = /^n5s_[0-9a-f]{12}$/;  // a soft texture's name: made, never picked
 // An additive soft texture's TXI, written beside its TGA wherever the texture is written (files.js shapeWrites, the
@@ -661,7 +721,7 @@ function shapeDefaults(type, radius) {
   if (type === "ring") out.inner = Math.round(0.85 * radius * 1000) / 1000;
   if (type === "cylinder") out.top = radius;
   return Object.assign(out, { segments: 32, sides: "both", mapping: "wrap", repeat_around: 1, repeat_up: 1,
-    colour: [0.6, 0.8, 1], alpha: 0.35, glow: 1, texture: "soft", blend: "normal" });
+    colour: [0.6, 0.8, 1], alpha: 0.35, glow: 1, texture: "soft", blend: "normal", look: "own", colour_in: "material" });
 }
 // Whether `v` is a right value for field `k` (by SHAPE_INFO's bounds), and the error naming the field when it isn't.
 function shapeFieldOk(k, v) {
@@ -825,7 +885,9 @@ function bothSides(side) {
 //   (M1, the owner's Q3), tinted by its colour and lit by itself as far as its glow goes - selfillum its colour x glow,
 //   ambient and diffuse its colour x (1 - glow), each through round: at Glow 1 the texture x its colour in any light (the
 //   game clamps a mesh's light at 1, so ambient and diffuse on top washed a pale colour out to white by day), at Glow 0
-//   lit by the scene as a placeable is. See-through (its own alpha isn't known here).
+//   lit by the scene as a placeable is. See-through (its own alpha isn't known here). BK: with its Colour baked into its
+//   copy (shapeBakedColour: a Greyscale or White look), white instead of its colour - selfillum its Glow, ambient and
+//   diffuse 1 - Glow.
 // - Its box: a flat one's (a disc, a ring) is 0 high; a flared cylinder's as wide as its top (widestOf).
 function shapeModel(shape) {
   const r = widestOf(shape);
@@ -836,7 +898,10 @@ function shapeModel(shape) {
   const soft = shape.texture === "soft", none = shape.texture === "none", colour = shape.colour, glow = shape.glow;
   const bitmap = soft ? shapeTextureName(shape) : none ? "" : shape.texture;
   const transparent = !none || shape.alpha < 1;
-  const times = (k) => colour.map((c) => round(c * k) + 0);  // + 0: never -0
+  // BK: a colour baked into its copy (shapeBakedColour) - its material white, Glow's split kept: selfillum its Glow, ambient
+  // and diffuse 1 - Glow (the copy carries the colour, so it holds under any light and the game's highlight).
+  const tone = shapeBakedColour(shape) ? [1, 1, 1] : colour;
+  const times = (k) => tone.map((c) => round(c * k) + 0);  // + 0: never -0
   const lit = soft ? [1, 1, 1] : none ? colour.slice() : times(1 - glow);  // its ambient and diffuse
   const blend = shape.blend === "additive" ? "additive" : "normal";
   const mesh = { name: shape.type, bitmap, verts, tverts, faces, groups,
@@ -1211,10 +1276,13 @@ function copyKey(txi, bytes) {
 // TX: `more` may be { additive, look } instead - a Texture copy's look ("greyscale" or "white": partTextures) hashed as
 // ":greyscale" / ":white" after the additive mark, so a look's copy never shares a name with DC's, the additive-only copy
 // or the other look's (each has other bytes); "own" (or none) hashes nothing - the names before TX as they were.
+// BK: `more.colour` ([r, g, b]: a colour baked into a look's copy - bakedColour's) hashed as ":colour:r,g,b" (softColour's)
+// after the look - its own name a colour; none (or a white one) hashes nothing: the names before BK as they were.
 function copyName(texture, clamp, key, more = false) {
   if (typeof key !== "string" || !key) throw new Error(`copyName: ${String(texture).toLowerCase()} - a copy's key (copyKey of its TXI and picture), none given`);
-  const { additive = false, look = "own" } = more && typeof more === "object" ? more : { additive: !!more };
-  const marks = (additive ? ":additive" : "") + (look === "greyscale" || look === "white" ? ":" + look : "");
+  const { additive = false, look = "own", colour = null } = more && typeof more === "object" ? more : { additive: !!more };
+  const looked = look === "greyscale" || look === "white", tone = looked ? colourMark(colour) : "";
+  const marks = (additive ? ":additive" : "") + (looked ? ":" + look : "") + tone;
   return "n5l_" + cyrb53(`copy:${String(texture).toLowerCase()}:${clamp ? clamp : 0}:${key}${marks}`).toString(16).padStart(14, "0").slice(-12);
 }
 // Whether the game must have a library texture copied: its TXI (`info`: { decal, cycle } - txiDecal, txiCycle - of it;
@@ -1280,15 +1348,25 @@ function motionTxi(source) {
 // still part's is DC's exactly; a moving one's soft texture is clamped only sideways, its library texture copied when its
 // TXI says decal (clamp 2 sideways, else 0) or it's a flipbook moving sideways (clamp 2) - its material then names the
 // copy as texture0 (moveTextures). A mesh W1 clamps (it breathes: motionClamps) as it is - W1's own copy route.
+// BK: a shape's own Texture choice (shapeLook: Greyscale or White, a library texture's) - each mesh naming its library
+// texture names its look's copy, n5l_ (copyName { look, colour }: its texture, DC's clamp - 2 sideways within one repeat,
+// else 0 - its key, the look, a colour baked in: shapeBakedColour), whether DC would copy it or not: its picture grey or white
+// (bakedPicture, times the colour when baked), its TXI DC's (copiedTxi: its lines minus decal, + clamp 2) - its own
+// blending kept, as a library texture's always is. Copies entries carry look, colour (when baked) and shape: true (White
+// is always a copy, keeping its alpha - never the plain white: an effect texture's alpha is its shape). A mesh W1 clamps
+// (it breathes: motionClamps) names an unclamped look copy - W1's own route then copies that, clamped both ways. Not known
+// (no key): as it is.
 function gameTextures(shape, motion, meshes, info) {
   const moving = hasMotion(motion), kind = copyKind(shape, undefined), softs = [], copies = [], seen = new Set();
   if (!kind) return { meshes, softs, copies };
   const soft = kind === "soft" ? shapeTextureName(shape) : null;
+  const look = shapeLook(shape), colour = shapeBakedColour(shape);
   const out = (meshes || []).map((m) => {
     const t = String(m.bitmap || "").toLowerCase();
     if (!t || t === "null") return m;
-    if (moving && motionClamps(motion, m.tverts)) return m;
-    const clampV = sidewaysClamps(motion, m.tverts);
+    const w1 = moving && motionClamps(motion, m.tverts);
+    if (w1 && look === "own") return m;
+    const clampV = !w1 && sidewaysClamps(motion, m.tverts);
     if (kind === "soft") {
       if (t !== soft || !clampV) return m;
       const blend = shape.blend === "additive" ? "additive" : "normal", name = shapeTextureName({ colour: shape.colour, blend, clamp: true });
@@ -1296,6 +1374,12 @@ function gameTextures(shape, motion, meshes, info) {
       return Object.assign({}, m, { bitmap: name });
     }
     const i = t === String(shape.texture).toLowerCase() && typeof info === "function" ? info(t) : null;
+    if (look !== "own") {
+      if (!i || typeof i.key !== "string" || !i.key) return m;
+      const clamp = clampV ? CLAMP_V : 0, name = copyName(t, clamp, i.key, { look, colour });
+      if (!seen.has(name)) { seen.add(name); copies.push(Object.assign({ name, texture: t, clamp, key: i.key, look }, colour ? { colour: colour.slice() } : {}, { shape: true })); }
+      return Object.assign({}, m, { bitmap: name });
+    }
     if (!copied(i, clampV) || typeof i.key !== "string" || !i.key) return m;
     const clamp = clampV ? CLAMP_V : 0, name = copyName(t, clamp, i.key);
     if (!seen.has(name)) { seen.add(name); copies.push({ name, texture: t, clamp, key: i.key }); }
@@ -1339,6 +1423,17 @@ function greyPicture(picture) {
   }
   return { width: picture.width, height: picture.height, data };
 }
+// BK: a picture times a colour ([r, g, b] 0 to 1): each channel its value times the colour's, rounded; alpha kept.
+function tintedPicture(picture, colour) {
+  const src = picture.data, data = new Uint8ClampedArray(src.length);
+  for (let i = 0; i + 3 < src.length; i += 4) {
+    for (let c = 0; c < 3; c++) data[i + c] = Math.round(src[i + c] * colour[c]);
+    data[i + 3] = src[i + 3];
+  }
+  return { width: picture.width, height: picture.height, data };
+}
+// A colour's mark in a name (BK): ":colour:r,g,b" (softColour's), or "" without one (or a white one).
+const colourMark = (colour) => (Array.isArray(colour) && colour.length === 3 && !isWhite(softColour(colour)) ? ":colour:" + softColour(colour).map(String).join(",") : "");
 // A picture -> white, its alpha kept (White, where its alpha cuts the mesh out: whiteKeepsAlpha).
 function whitePicture(picture) {
   const src = picture.data, data = new Uint8ClampedArray(src.length).fill(255);
@@ -1364,13 +1459,25 @@ const whiteKeepsAlpha = (txi, picture) => hasAlpha(picture) && !ENVMAP_LINE.test
 // whiteName - n5s_ and 12 hex digits of "white" (":additive" after it for an Additive part's, its TXI "blending additive",
 // SOFT_TXI; a Normal one has none).
 const WHITE_SIZE = 8;
-const whiteTexture = () => ({ width: WHITE_SIZE, height: WHITE_SIZE, data: new Uint8ClampedArray(WHITE_SIZE * WHITE_SIZE * 4).fill(255) });
-const whiteName = ({ additive = false } = {}) => "n5s_" + cyrb53("white" + (additive ? ":additive" : "")).toString(16).padStart(14, "0").slice(-12);
+// BK: `colour` (a colour baked in): the plain white that colour - its own name (":colour:r,g,b" hashed after the blend).
+const whiteTexture = (colour = null) => {
+  const plain = { width: WHITE_SIZE, height: WHITE_SIZE, data: new Uint8ClampedArray(WHITE_SIZE * WHITE_SIZE * 4).fill(255) };
+  return colourMark(colour) ? tintedPicture(plain, softColour(colour)) : plain;
+};
+const whiteName = ({ additive = false, colour = null } = {}) => "n5s_" + cyrb53("white" + (additive ? ":additive" : "") + colourMark(colour)).toString(16).padStart(14, "0").slice(-12);
 const whiteTxi = ({ additive = false } = {}) => (additive ? SOFT_TXI : null);
 // A Texture copy's picture as the game is given it (`look` greyscale or white; `picture` its source decoded): a TGA (Node's
 // Buffer, a page's Uint8Array) - tgaBytes, rows bottom-up, 32-bit when the source's alpha is used, else 24-bit. A DDS source
 // is written as a TGA: the decoded pixels, nothing compressed again.
-const lookTga = (look, picture) => tgaBytes(look === "white" ? whitePicture(picture) : greyPicture(picture), { alpha: hasAlpha(picture) });
+// BK: `colour` (a colour baked in): the grey or white times it (bakedPicture).
+const bakedPicture = (look, picture, colour = null) => {
+  const p = look === "white" ? whitePicture(picture) : greyPicture(picture);
+  return colourMark(colour) ? tintedPicture(p, softColour(colour)) : p;
+};
+const lookTga = (look, picture, colour = null) => tgaBytes(bakedPicture(look, picture, colour), { alpha: hasAlpha(picture) });
+// A copy's TXI (BK: one rule for a copy entry - a part's or a shape's - every route): an Additive part's additiveTxi, else
+// copiedTxi with its clamp (a part's copy 0 - partCopyTxi's - a shape's DC's).
+const copyTxiOf = (c, source) => (c && c.additive ? additiveTxi(source) : copiedTxi(source, c && c.clamp ? c.clamp : 0));
 // A copy's TXI by its part's blend (`source` its texture's TXI): Additive - additiveTxi (its lines minus decal and blending,
 // + blending additive); Normal - copiedTxi's (its lines minus decal - the copy is drawn lit, so its Tint shows - its
 // blending kept: it blends as its model's texture does).
@@ -1396,13 +1503,16 @@ const partCopyTxi = (source, { additive = false } = {}) => (additive ? additiveT
 // it's drawn (the page's own for its stage and Play, reader.js's for Save), so the key of its copy (its picture's bytes)
 // isn't one the page can name Play's copy by - set its Texture to White or Own (Greyscale), its Blend to Normal (Additive).
 // A part that's Normal and Own, or a shape (its own Texture and Blend), as it is.
+// BK: a colour baked in (bakedColour) - in each copy's name and entry (colour: its pixels are the grey or white times it) and
+// the plain white's (whiteName's colour: that colour, plain). A dyed part's White with it is the plain colour; Greyscale
+// stays refused.
 function partTextures(part, meshes, info) {
   const copies = [], whites = [], seen = new Set();
-  const additive = isAdditivePart(part), look = partLook(part);
+  const additive = isAdditivePart(part), look = partLook(part), colour = bakedColour(part);
   if (!additive && look === "own") return { meshes, copies, whites };
   const plain = (m) => {
-    const name = whiteName({ additive });
-    if (!seen.has(name)) { seen.add(name); whites.push(Object.assign({ name }, additive ? { additive: true } : {})); }
+    const name = whiteName({ additive, colour });
+    if (!seen.has(name)) { seen.add(name); whites.push(Object.assign({ name }, additive ? { additive: true } : {}, colour ? { colour: colour.slice() } : {})); }
     return Object.assign({}, m, { bitmap: name });
   };
   const out = (meshes || []).map((m) => {
@@ -1418,10 +1528,10 @@ function partTextures(part, meshes, info) {
     if (look === "white" && i.alpha === false) return plain(m);
     if (look === "white" && i.alpha !== true) return m;
     if (typeof i.key !== "string" || !i.key) return m;
-    const name = copyName(t, 0, i.key, { additive, look });
+    const name = copyName(t, 0, i.key, { additive, look, colour });
     if (!seen.has(name)) {
       seen.add(name);
-      copies.push(Object.assign({ name, texture: t, clamp: 0, key: i.key }, additive ? { additive: true } : {}, look !== "own" ? { look } : {}));
+      copies.push(Object.assign({ name, texture: t, clamp: 0, key: i.key }, additive ? { additive: true } : {}, look !== "own" ? { look } : {}, colour ? { colour: colour.slice() } : {}));
     }
     return Object.assign({}, m, { bitmap: name });
   });
@@ -1708,6 +1818,7 @@ const api = {
   PART_BLENDS, PART_BLEND_INFO, readPartBlend, isAdditivePart, addedLight, additiveTxi, addedTextures,
   PART_TEXTURES, PART_TEXTURE_INFO, readPartTexture, partLook, LUMA, greyPicture, whitePicture, hasAlpha, whiteKeepsAlpha, WHITE_SIZE, whiteTexture,
   whiteName, whiteTxi, lookTga, partCopyTxi, partTextures,
+  COLOUR_IN, COLOUR_IN_INFO, readColourIn, shapeLook, shapeBakedColour, bakedColour, tintedPicture, colourMark, bakedPicture, copyTxiOf,
 };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.FloatDisk = api;

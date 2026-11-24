@@ -70,6 +70,10 @@
 // White: the plain white, n5s_<12 hex digits> (ours: 8 x 8, one a blend), or - where its texture's alpha cuts the mesh out
 // (no environment map: floatdisk.js whiteKeepsAlpha) - a white copy keeping that alpha (n5l_). Each beside what names it, as
 // the copies above (floatdisk.js partTextures, files.js copyTextures). A dyed part can be White, not Greyscale: refused.
+// BK (the owner, 2026-11-24: "is it possible to desaturate the texture, to remove any color information, and then add the
+// tint?"): "colour_in": "texture" bakes a Greyscale or White part's tint into its copies (the grey or white times it; the
+// plain white the plain colour), its textured meshes' material untinted; a shape's own "look" (Greyscale or White, a
+// library texture's) and "colour_in" likewise - its copy with DC's TXI and clamp, its material white, Glow's split kept.
 //
 // The parts are read and placed as the Floating Disk's (..\floatdisk\reader.js and floatdisk.js), through the player's
 // own game and nwn5e-ee's mesh reader; nothing of the game's is kept in the repo. The files are written by its files.js,

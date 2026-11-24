@@ -79,6 +79,15 @@ made of the game's parts) and the textures it generates (`n5p_*`, `n5s_*`), whic
     says `blending additive` (the spectral look). Written beside what names it, as the copies above. A dyed part can be
     White, not Greyscale. `floatdisk.js`'s `partTextures`.
     `{ "model": ["wswss_b_012", "wswss_m_012", "wswss_t_012"], "at": [0, 0, 0], "tint": [0.72, 0.86, 1], "texture": "greyscale", "blend": "additive" }`
+  - A `colour_in` (BK; the owner, 2026-11-24, of a flame texture tinted blue still showing red, and the game's highlight
+    replacing the tint: "is it possible to desaturate the texture, to remove any color information, and then add the
+    tint?" - B): `"texture"` on a Greyscale or White part bakes its `tint` into the copy - each pixel the grey (or white)
+    times the tint, its alpha kept, the colour hashed into the copy's name (the plain white becomes the plain colour) - and
+    leaves its textured meshes' material untinted (an Additive one lit by itself at white), so the colour holds in any
+    light and when the game highlights the mesh. An untextured mesh keeps its tint in its material. The material, the
+    default, isn't written; with Own it does nothing. A dyed part: White with its tint baked in is the plain colour;
+    Greyscale is refused as before. A mesh beat's Tint (the VFX Bench) multiplies over it. `floatdisk.js`'s `bakedColour`.
+    `{ "model": "plc_a03", "at": [0, 0, 0], "tint": [0.376, 0.388, 0.808], "texture": "greyscale", "colour_in": "texture" }`
 
 ## Shapes
 
@@ -93,6 +102,14 @@ A part's `shape` is a shape the generator makes instead of a model - a dome (a h
   (`blending additive`, as the game's own faint globes and shields have): it adds light - faint, glowing, see-through,
   never cut at alpha 0.2, nothing behind hidden. The VFX Bench writes `additive` on every shape it adds; one written
   without it is Normal, as before. A library texture follows its own TXI; `none` has no texture to carry one.
+- `look` (`own`; or `greyscale`, `white` - BK, a library texture's only): its own Texture choice, as a model part's
+  `texture`. Greyscale gives the game a grey copy of the texture (`n5l_`: Rec. 601 luminance, alpha kept), White a white
+  copy keeping its alpha - each with DC's TXI (its lines minus `decal`, its `blending` kept, `clamp 2` where its v stays
+  within one repeat), a moving one's material naming it as texture0; with Soft or None it does nothing.
+- `colour_in` (`material`; or `texture`, BK): with a Greyscale or White look, `texture` bakes its `colour` into the
+  copy (its pixels the grey or white times it) and makes its material white, its Glow's split kept (`selfillumcolor` its
+  `glow`, `ambient` and `diffuse` 1 - `glow`), so it's that colour in any light and highlighted.
+  `{ "type": "cylinder", "radius": 4.5, "texture": "fxpa_flame02", "colour": [0.376, 0.388, 0.808], "look": "greyscale", "colour_in": "texture" }`
 
 ```json
 { "note": "zone", "shape": { "type": "dome", "radius": 4.57, "alpha": 0.1, "blend": "additive" }, "at": [0, 0, 0] }

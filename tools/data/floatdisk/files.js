@@ -273,7 +273,8 @@ function copyTextures(placed, copies = new Map(), sources = {}) {
           if (copies.has(c.name) || made.has(c.name)) continue;
           const pic = picture(c.texture);
           made.set(c.name, Object.assign({ texture: c.texture, clamp: 0, decal: F.txiDecal(pic.txi) }, c.additive ? { additive: true } : {}, c.look ? { look: c.look } : {},
-            c.look ? { ext: ".tga", bytes: F.lookTga(c.look, pixels(c.texture, pic)) } : { ext: pic.ext, bytes: pic.bytes },
+            c.colour ? { colour: c.colour.slice() } : {},
+            c.look ? { ext: ".tga", bytes: F.lookTga(c.look, pixels(c.texture, pic), c.colour || null) } : { ext: pic.ext, bytes: pic.bytes },
             { txi: Buffer.from(F.partCopyTxi(pic.txi, { additive: !!c.additive }), "latin1"), label }));
         }
       } catch (e) {
@@ -284,7 +285,8 @@ function copyTextures(placed, copies = new Map(), sources = {}) {
       for (const w of r.whites) {
         if (copies.has(w.name)) continue;
         const txi = F.whiteTxi(w);
-        copies.set(w.name, Object.assign({ white: true }, w.additive ? { additive: true } : {}, { ext: ".tga", bytes: F.tgaBytes(F.whiteTexture()),
+        copies.set(w.name, Object.assign({ white: true }, w.additive ? { additive: true } : {}, w.colour ? { colour: w.colour.slice() } : {},
+          { ext: ".tga", bytes: F.tgaBytes(F.whiteTexture(w.colour || null)),
           txi: txi ? Buffer.from(txi, "latin1") : null, label }));
       }
       continue;
@@ -299,8 +301,11 @@ function copyTextures(placed, copies = new Map(), sources = {}) {
     for (const c of still.copies) {
       if (copies.has(c.name)) continue;
       const pic = picture(c.texture);
-      copies.set(c.name, { texture: c.texture, clamp: c.clamp, decal: F.txiDecal(pic.txi), ext: pic.ext, bytes: pic.bytes,
-        txi: Buffer.from(F.copiedTxi(pic.txi, c.clamp), "latin1"), label: F.partLabel(x.part) });
+      // (BK: a shape's look - Greyscale or White, floatdisk.js shapeLook - its copy's pixels grey or white, times its Colour
+      // when baked in: floatdisk.js lookTga; its TXI DC's, its own blending kept.)
+      copies.set(c.name, Object.assign({ texture: c.texture, clamp: c.clamp, decal: F.txiDecal(pic.txi) }, c.look ? { look: c.look, shape: true } : {},
+        c.colour ? { colour: c.colour.slice() } : {}, c.look ? { ext: ".tga", bytes: F.lookTga(c.look, pixels(c.texture, pic), c.colour || null) } : { ext: pic.ext, bytes: pic.bytes },
+        { txi: Buffer.from(F.copiedTxi(pic.txi, c.clamp), "latin1"), label: F.partLabel(x.part) }));
     }
   }
   return copies;
@@ -319,10 +324,11 @@ const copyWrites = (copies, dir) => [].concat(...[...copies].map(([name, c]) => 
 // The summary's line a copy: its texture, what's changed in it, and where it goes (AB: an Additive part's, made for added
 // light - its TXI without decal or blending, then blending additive).
 const copyLines = (copies, where) => [...copies].map(([name, c]) => (c.white
-  ? `  texture ${name}: the plain white (${F.WHITE_SIZE} x ${F.WHITE_SIZE}, ours), a White part's${c.additive ? `, additive (${name}.txi: blending additive)` : ""} - written into ${where}`
+  ? `  texture ${name}: the plain ${c.colour ? "colour " + c.colour.join(" ") : "white"} (${F.WHITE_SIZE} x ${F.WHITE_SIZE}, ours), a White part's${c.colour ? ", its Tint baked in" : ""}` +
+    `${c.additive ? `, additive (${name}.txi: blending additive)` : ""} - written into ${where}`
   : c.look
-  ? `  texture ${name}: ${c.texture} ${c.look === "greyscale" ? "in grey (its luminance)" : "in white, its alpha kept"}, a ${c.look === "greyscale" ? "Greyscale" : "White"} ` +
-    `part's${c.additive ? ", for added light" : ""} (${name}.tga, ${name}.txi: its TXI${c.decal || c.additive ? " without " + [c.decal ? "decal" : "", c.additive ? "blending" : ""]
+  ? `  texture ${name}: ${c.texture} ${c.look === "greyscale" ? "in grey (its luminance)" : "in white, its alpha kept"}${c.colour ? " times " + c.colour.join(" ") + " (its colour baked in)" : ""}` +
+    `${c.clamp ? ", clamped in v" : ""}, a ${c.look === "greyscale" ? "Greyscale" : "White"} ${c.shape ? "shape" : "part"}'s${c.additive ? ", for added light" : ""} (${name}.tga, ${name}.txi: its TXI${c.decal || c.additive ? " without " + [c.decal ? "decal" : "", c.additive ? "blending" : ""]
       .filter(Boolean).join(" or ") : ""}${c.additive ? ", and blending additive" : ""}) - written into ${where}`
   : c.additive
   ? `  texture ${name}: ${c.texture} copied for added light, an Additive part's (${name}${c.ext}, ${name}.txi: its TXI without ${c.decal ? "decal or " : ""}` +
@@ -331,8 +337,9 @@ const copyLines = (copies, where) => [...copies].map(([name, c]) => (c.white
     `${c.clamp ? ", clamped in v" : ""} (${name}${c.ext}, ${name}.txi: its TXI${c.decal ? " without decal" : ""}${c.clamp ? `, and clamp ${c.clamp}` : ""}) - written into ${where}`));
 // --json's: [{ copy, texture, clamp (0 or 2), additive (AB: only true, an Additive part's copy), look (TX: a Texture copy's,
 // greyscale | white) }] - the plain white { copy, white: true, additive? } (no texture of its own).
-const copyJson = (copies) => [...copies].map(([copy, c]) => (c.white ? Object.assign({ copy, white: true }, c.additive ? { additive: true } : {})
-  : Object.assign({ copy, texture: c.texture, clamp: c.clamp }, c.additive ? { additive: true } : {}, c.look ? { look: c.look } : {})));
+// BK: a colour baked in, colour: [r, g, b] (a look's copy's, the plain white's).
+const copyJson = (copies) => [...copies].map(([copy, c]) => (c.white ? Object.assign({ copy, white: true }, c.additive ? { additive: true } : {}, c.colour ? { colour: c.colour } : {})
+  : Object.assign({ copy, texture: c.texture, clamp: c.clamp }, c.additive ? { additive: true } : {}, c.look ? { look: c.look } : {}, c.colour ? { colour: c.colour } : {})));
 
 // --- textures ---------------------------------------------------------------------------------------------------------
 // The textures that the placed parts' own files bring and the game doesn't have: each mesh's, looked up in the game,
