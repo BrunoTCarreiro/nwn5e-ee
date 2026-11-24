@@ -716,7 +716,8 @@ std::string WriteVfxModel(const VfxEffect& original, const std::string& model) {
       lines.push_back("  orientation " + turn(n.orientation));
       if (is_target(k)) {
         lines.push_back("  refModel " + (n.ref_model.empty() ? std::string("fx_ref") : n.ref_model));
-        lines.push_back("  reattachable 0");
+        // #186: a beam's target reattachable - the game moves it onto the target - every other effect's not, as before.
+        lines.push_back(effect.beam ? "  reattachable 1" : "  reattachable 0");
       }
       lines.push_back("endnode");
       continue;
@@ -1079,7 +1080,7 @@ std::string WriteVfxModel(const VfxEffect& original, const std::string& model) {
 std::string WriteVfxDraft(const VfxEffect& effect) {
   std::string out = "# nwn5e VFX draft (!vfxedit) - key = value; one [emitter <name>] section per emitter\n";
   out += "name = " + effect.name + "\n";
-  out += std::string("type = ") + (effect.duration ? "D" : "F") + "\n";
+  out += std::string("type = ") + (effect.beam ? "B" : effect.duration ? "D" : "F") + "\n";  // #186: B, a beam
   out += "seconds = " + Num(effect.seconds) + "\n";
   out += "attach = " + effect.attach + "\n";
   out += "lengths = " + Num(effect.lengths[0]) + " " + Num(effect.lengths[1]) + " " + Num(effect.lengths[2]) + "\n";
@@ -1090,6 +1091,8 @@ std::string WriteVfxDraft(const VfxEffect& effect) {
   if (effect.shake_type) {
     out += "shake = " + std::to_string(effect.shake_type) + " " + Num(effect.shake_delay) + " " + Num(effect.shake_duration) + "\n";
   }
+  // #186: a beam's sound only when set - every draft before it keeps its bytes.
+  if (!effect.sound.empty()) out += "sound = " + effect.sound + "\n";
   for (const VfxNode& n : effect.nodes) {
     out += "\n[node " + n.name + "]\n";
     if (!n.parent.empty()) out += "parent = " + n.parent + "\n";
@@ -1308,7 +1311,10 @@ bool ReadVfxDraft(const std::string& text, VfxEffect* effect, std::string* error
     }
     if (emitter < 0) {
       if (key == "name") result.name = value;
-      else if (key == "type") result.duration = Lower(value) != "f";
+      else if (key == "type") {
+        result.duration = Lower(value) != "f";
+        result.beam = Lower(value) == "b";  // #186: a beam lasts as a D does
+      } else if (key == "sound") result.sound = VfxResRef(value, 16);
       else if (key == "seconds") result.seconds = ToFloat(value);
       else if (key == "attach") result.attach = Lower(value);
       else if (key == "lengths") ReadFloats(words, 0, result.lengths, 3);

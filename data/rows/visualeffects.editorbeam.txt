@@ -1,0 +1,6 @@
+# visualeffects.2da - the VFX editor's beam preview row (the dev layer's, nwn5e-tools/dev/vfx_editor.cpp PlayBeam; #186, the
+# owner, 2026-11-24: "build the beam type as you suggested"): a beam (B) naming progfx row 615
+# (data/rows/progfx.editor.txt), whose Param1 the dev layer points at each newly written beam model in the loaded table -
+# and its SoundDuration at the beam's sound - while the game runs. Unused in a build without the dev layer.
+Label Type_FD OrientWithGround ProgFX_Duration
+1601 NWN5E_VFX_EDITOR_BEAM B 0 615

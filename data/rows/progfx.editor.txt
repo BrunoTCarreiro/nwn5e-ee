@@ -1,0 +1,5 @@
+# progfx.2da - the VFX editor's beam preview (#186; data/rows/visualeffects.editorbeam.txt's 1601 names it through
+# ProgFX_Duration): a beam (Type 7) whose model (Param1) the dev layer sets in the loaded table at each Play in game
+# (nwn5e-tools/dev/vfx_editor.cpp PlayBeam). Param2 cast01, as on the game's own beam rows 600-612.
+Label Type Param1 Param2
+615 NWN5E_VfxEditorBeam 7 **** cast01

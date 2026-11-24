@@ -262,6 +262,13 @@ constexpr float kVfxTranstimeMax = 60.0f;
 struct VfxEffect {
   std::string name = "n5_new";
   bool duration = true;         // D: stays while applied; F: plays once
+  // B (#186, the owner, 2026-11-24: "build the beam type as you suggested"): a beam - visualeffects Type_FD B, its model
+  // a progfx Type 7 row's Param1. It lasts while applied as a D does (duration stays true), and its target nodes (a node
+  // under an emitter) are written reattachable 1: the game moves only a reattachable reference onto the target
+  // (Gob::ReattachReference; docs/TOOLS-PLAN.md, "Beam effects"). Every other effect keeps reattachable 0, its bytes.
+  bool beam = false;
+  // #186: the beam's looping sound (its row's SoundDuration; "" none) - a resref, picked on the bench.
+  std::string sound;
   float seconds = 8.0f;         // the preview's length (D), the emission of an always-on emitter (F)
   std::string attach = "root";  // root | head | impact
   // The animations' lengths: impact (0: as long as its emitters need), duration (loops while

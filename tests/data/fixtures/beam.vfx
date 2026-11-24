@@ -1,0 +1,42 @@
+# nwn5e VFX draft (!vfxedit) - key = value; one [emitter <name>] section per emitter
+name = n5_testbeam
+type = B
+seconds = 2
+attach = root
+lengths = 0 2 1
+sound = sim_raylight
+
+[node bolt_t]
+parent = bolt
+position = 0 6 0
+orientation = 0 0 0 0
+ref_model = n5_testend
+
+[emitter bolt]
+update = Lightning
+render = Linked
+blend = Lighten
+texture = fxpa_lbolt2l
+position = 0 0 0
+orientation = 0 0 0 0
+birthrate = 17
+emit_seconds = 0
+life = 1
+velocity = 0
+randvel = 0
+spread = 0
+mass = 0
+size = 0.12 0.08
+color_start = 1 1 1
+color_end = 1 1 1
+alpha = 1 1
+area = 0 0
+grid = 1
+frame_end = 0
+fps = 0
+particle_rot = 0
+blur_length = 0
+bounce_co = 0
+deadspace = 0
+lightning = 0.08 0.15 0.2
+flags = inherit_local
