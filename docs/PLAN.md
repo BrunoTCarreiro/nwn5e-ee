@@ -2366,6 +2366,12 @@ monster AC by CR.
         - *Fixed (the look's notes):* the swing (n5_swp_hit) carries its own blade, so the idle comes off the marker as it
           starts and goes back on 0.6 s later (kForceIdleHiddenSeconds). Row 4181 is left free: the flight is spells.2da 1279's
           projectile model.
+        - *Fixed (found in level 3's build 1a, 2026-11-24):* the marker loaded static. light_sources.cpp's LoadPlaceable
+          hook: a placeable whose blueprint has no Static field and isn't useable (plc_invisobj) loads static -
+          scenery to the client, sent once with the area and never updated - and a static placeable runs no actions.
+          So a marker made after the area was sent may never have reached the client with its idle, and its flight's
+          cast may never have run (the landing then made by its wait). It's now made under CreatingFireLight (not
+          static, not useable, plot), as Magic Mark's and the grenades' invisible objects are.
     - *Decided (owner, 2026-11-22):* the force's look. The owner, after testing the borrowed blade: "weapon appears, but
       doesn't look very "spiritual", is it possible to customize the look and idle animation?" and "I can right click and
       attack the weapon, I cannot walk through it"; then "A, make the draft look": the force an effect of nwn5e's own on

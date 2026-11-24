@@ -5676,7 +5676,13 @@ bool MakeForce(uint32_t self, void* caster, SpiritWeapon& weapon, float facing, 
   Replace(&code, "$Y", Float(weapon.y));
   Replace(&code, "$Z", Float(weapon.z));
   Replace(&code, "$FACING", Float(facing));
+  // light_sources.cpp: plc_invisobj (no Static field, not useable) loads static - scenery to the client, sent once with
+  // the area, no updates - so a marker made after it was sent never reached the client with its idle, and a static
+  // placeable runs no actions (its flight's cast). Loaded as a normal placeable (not static, not useable, plot), as
+  // Magic Mark's and the grenades' invisible objects are.
+  CreatingFireLight(true);
   Run(code, self, "Spiritual Weapon's force");
+  CreatingFireLight(false);
   const std::vector<Entry> made = Entries(caster);
   weapon.force = made.empty() ? 0 : ParseId(made[0].target);
   if (arrives) {
