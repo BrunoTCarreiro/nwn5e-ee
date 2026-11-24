@@ -387,4 +387,19 @@ TEST(SpawnOptionsParse) {
   CHECK_EQ(ParseSpawnOptions("away", &o), true);
   CHECK_EQ(o.counter, false);
   CHECK_EQ(ParseSpawnOptions("counterspell", &o), false);
+  // #39 level 3 build 2: corpse, a body kept for Revivify.
+  CHECK_EQ(ParseSpawnOptions("neutral CORPSE", &o), true);
+  CHECK_EQ(o.corpse && o.neutral && !o.counter, true);
+  CHECK_EQ(ParseSpawnOptions("neutral", &o), true);
+  CHECK_EQ(o.corpse, false);
+  CHECK_EQ(ParseSpawnOptions("corpses", &o), false);
+}
+
+// #39 level 3 build 2: a profile can turn the costly components' house rule off for its session (Revivify's diamond).
+TEST(TestSwitchFreeComponents) {
+  int low = -1, high = -1;
+  CHECK_EQ(TestSwitchRange("free_material_components", &low, &high), true);
+  CHECK_EQ(low, 0);
+  CHECK_EQ(high, 1);
+  CHECK_EQ(TestSwitchRange("free_material_component", &low, &high), false);
 }

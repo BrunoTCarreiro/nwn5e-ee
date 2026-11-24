@@ -1,0 +1,15 @@
+# A !test profile ([debug] test_commands=1): type "!test drainsorcerer" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #39 level 3, build 2: a Sorcerer 5, Charisma 16 - Vampiric Touch on the Sorcerer's list.
+name = Level 3 build 2 (issue 39): human Sorcerer 5, Charisma 16 - Vampiric Touch
+species = human
+swap_class = sorcerer
+class = sorcerer
+level = 5
+abilities = 8 14 14 10 10 16
+items = nw_wdbqs001 equip
+spells = Fire Bolt, Light, Mage Hand, Ray of Frost
+spells = Vampiric Touch, Magic Missile, Shield
+note = your radial - Spells - Sorcerer - Level 3 - Vampiric Touch; !spawn nw_orca an orc to touch

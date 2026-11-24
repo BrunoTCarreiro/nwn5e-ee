@@ -776,7 +776,7 @@ concentration.why_rest | generated | the rest outlasts it
 
 # --- src/core/test_commands.cpp (by hand) ---------------------------------------------------------------------
 # #170: the usage line (moved from the code, "[away]" and its note new) and the spawned line's note for away.
-test_commands.spawn_usage | generated | nwn5e: !spawn <creature blueprint> [ally | neutral] [dr] [away] [counter] - e.g. !spawn nw_gntfrost (Frost Giant, Huge), nw_gnthill (Hill Giant, Large), nw_orcb (Orc); ally: as your henchman; neutral: not hostile (the commoners' faction); dr: damage reduction 10/+5; away: with its back to you (for stealth tests); counter: with three Counterspells of its own.
+test_commands.spawn_usage | generated | nwn5e: !spawn <creature blueprint> [ally | neutral] [dr] [away] [counter] [corpse] - e.g. !spawn nw_gntfrost (Frost Giant, Huge), nw_gnthill (Hill Giant, Large), nw_orcb (Orc); ally: as your henchman; neutral: not hostile (the commoners' faction); dr: damage reduction 10/+5; away: with its back to you (for stealth tests); counter: with three Counterspells of its own; corpse: killed at once, its body kept (for Revivify).
 test_commands.los_usage | generated | nwn5e: !los [tag] - the sight line from the nearest enemy (or the creature with that tag) to your feet, waist, chest, head and shoulders; the detail is in nwn5e.log.
 test_commands.los_none | generated | nwn5e: !los - no {tag} in this area.
 test_commands.los_an_enemy | generated | creature
@@ -893,3 +893,36 @@ radial.counter_always | generated | Always
 radial.counter_never | generated | Never
 radial.counter_by_level | generated | By level
 radial.counter_pick_now | generated | {pick} (now)
+
+# --- #39 level 3, build 2: Call Lightning, Vampiric Touch, Spirit Guardians, Mass Healing Word, Revivify (src/core/rules_spells2024.cpp, test_commands.cpp) ---
+spells2024.call_lightning_cast | generated | nwn5e: Call Lightning - a storm cloud gathers over that point (a 60-foot radius){storm}; each bolt is {dice} Lightning, a Dexterity save for half. While you concentrate (up to 10 minutes), Call Lightning: Again (a Magic action: your quickbar, or beside the spell in the radial) calls another bolt at a creature or a point under the cloud that you can see.
+spells2024.call_lightning_storm | generated | : you are outdoors in a storm, so you take control of it instead - 1d10 more damage
+spells2024.call_lightning_again_no | generated | nwn5e: Call Lightning: Again - no Call Lightning of yours lasts.
+spells2024.call_lightning_again_pick | generated | nwn5e: Call Lightning: Again - pick a creature or a point under your storm cloud.
+spells2024.call_lightning_again_far | generated | nwn5e: Call Lightning: Again - that point isn't under your storm cloud (within 60 feet of its centre).
+spells2024.call_lightning_again_unseen | generated | nwn5e: Call Lightning: Again - you can't see that point.
+spells2024.call_lightning_again_area | generated | nwn5e: Call Lightning: Again - your storm cloud is in another area.
+spells2024.call_lightning_left | generated | nwn5e: Call Lightning ends - you left its storm cloud behind.
+spells2024.vampiric_touch_cast | generated | nwn5e: Vampiric Touch - while you concentrate (up to 1 minute), Vampiric Touch: Again (a Magic action: your quickbar, or beside the spell in the radial) makes the attack again, at the same creature or another one within your reach.
+spells2024.vampiric_touch_drains | generated | nwn5e: Vampiric Touch - {name} takes {damage} Necrotic damage; you regain {healed} Hit Points.
+spells2024.vampiric_touch_again_no | generated | nwn5e: Vampiric Touch: Again - no Vampiric Touch of yours lasts.
+spells2024.vampiric_touch_again_pick | generated | nwn5e: Vampiric Touch: Again - pick a creature within your reach (not yourself).
+spells2024.refuse_vampiric_self | generated | pick a creature within your reach, not yourself.
+spells2024.spirit_guardians_cast | generated | nwn5e: Spirit Guardians - {spirits} spirits flit around you in a 15-foot Emanation while you concentrate (up to 10 minutes). Your enemies' Speed is halved in it, and each makes a Wisdom saving throw as it enters, as the Emanation reaches it, or as it ends its turn there - {dice} {type} damage, half on a success, once a turn. You, your allies and creatures not hostile to you are unaffected.
+spells2024.spirit_guardians_angelic | generated | Angelic
+spells2024.spirit_guardians_fiendish | generated | Fiendish
+spells2024.mass_healing_word_heals | generated | nwn5e: Mass Healing Word - {name} regains {healed} Hit Points.
+spells2024.mass_healing_word_none | generated | nwn5e: Mass Healing Word - no ally you can see within 60 feet is hurt.
+spells2024.revivify_revives | generated | nwn5e: Revivify - {name} revives with 1 Hit Point.
+spells2024.revivify_failed | generated | nwn5e: Revivify - {name} doesn't revive (see nwn5e.log).
+spells2024.refuse_revivify_none | generated | touch a dead creature, or the ground within 5 feet of one.
+spells2024.refuse_revivify_not_dead | generated | that creature isn't dead.
+spells2024.refuse_revivify_not_raiseable | generated | that creature can't be revived (its module keeps it dead).
+spells2024.refuse_revivify_unknown | generated | that creature was already dead when this game was loaded - more than a minute ago.
+spells2024.refuse_revivify_too_late | generated | that creature died more than a minute ago.
+test_commands.spawn_corpse | generated | nwn5e: test - it dies at once, its body kept (it can be revived, and clicked while dead): a body for Revivify.
+test_commands.castat_dead | generated | nwn5e: test - {name} casts {spell} at {body}'s body (!castat ... dead).
+test_commands.castat_dead_none | generated | nwn5e: !castat ... dead - no dead creature within 30 m.
+test_commands.weather_usage | generated | nwn5e: !weather rain | snow | clear | area - this area's weather (area: back to its own); Call Lightning reads it as it's cast.
+test_commands.weather_storm | generated | nwn5e: test - this area's weather is {weather}: outdoors in a storm, for Call Lightning.
+test_commands.weather_no_storm | generated | nwn5e: test - this area's weather reads {weather}: no storm for Call Lightning (an interior or underground area always reads clear).

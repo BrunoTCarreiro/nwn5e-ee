@@ -195,6 +195,7 @@ struct SpawnOptions {
   bool reduction = false;
   bool away = false;
   bool counter = false;
+  bool corpse = false;  // #39 level 3 build 2: killed at once, its body kept (raiseable, selectable): Revivify's
 };
 bool ParseSpawnOptions(const std::string& text, SpawnOptions* options);
 // The degrees a spawned creature's facing is turned from the speaker's: 180 (facing the speaker), 0 away.

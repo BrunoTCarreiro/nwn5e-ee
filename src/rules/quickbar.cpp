@@ -78,6 +78,9 @@ enum Bit {
   kBitFlameBladeEvoke = 46,
   kBitHeatMetalAgain = 47,
   kBitDragonsBreathExhaleFirst = 48,  // 48-52: Acid, Cold, Fire, Lightning, Poison
+  // #39 level 3 build 2: while the spell lasts, its Magic action again.
+  kBitCallLightningAgain = 53,
+  kBitVampiricTouchAgain = 54,
 };
 
 bool IsSecondWind(int value) {
@@ -102,7 +105,8 @@ const std::vector<int>& QuickbarActionFeats2024() {
                                           kFeatSpiritualWeaponStrike, kFeatFlameBladeEvoke, kFeatHeatMetalAgain,
                                           kFeatDragonsBreathExhaleFirst, kFeatDragonsBreathExhaleFirst + 1,
                                           kFeatDragonsBreathExhaleFirst + 2, kFeatDragonsBreathExhaleFirst + 3,
-                                          kFeatDragonsBreathExhaleLast};
+                                          kFeatDragonsBreathExhaleLast, kFeatCallLightningAgain,
+                                          kFeatVampiricTouchAgain};
   return kFeats;
 }
 
@@ -220,6 +224,14 @@ std::vector<QuickbarAction> QuickbarActions2024(const QuickbarFacts& facts) {
     if (has(kFeatDragonsBreathExhaleFirst + i)) {
       actions.push_back({kBitDragonsBreathExhaleFirst + i, kFeatDragonsBreathExhaleFirst + i, kExhales[i]});
     }
+  }
+  // #39 level 3 build 2 (Q4 A; the later-use feats of level 2's build 1b): Call Lightning's bolt and Vampiric Touch's
+  // attack again, each a Magic action while its spell lasts.
+  if (has(kFeatCallLightningAgain)) {
+    actions.push_back({kBitCallLightningAgain, kFeatCallLightningAgain, "Call Lightning: Again"});
+  }
+  if (has(kFeatVampiricTouchAgain)) {
+    actions.push_back({kBitVampiricTouchAgain, kFeatVampiricTouchAgain, "Vampiric Touch: Again"});
   }
   return actions;
 }

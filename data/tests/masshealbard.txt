@@ -1,0 +1,15 @@
+# A !test profile ([debug] test_commands=1): type "!test masshealbard" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #39 level 3, build 2: a Bard 5, Charisma 16 - Mass Healing Word on the Bard's list.
+name = Level 3 build 2 (issue 39): human Bard 5, Charisma 16 - Mass Healing Word
+species = human
+swap_class = bard
+class = bard
+level = 5
+abilities = 8 14 14 10 10 16
+items = nw_wswdg001 equip
+spells = Vicious Mockery, Starry Wisp, True Strike
+spells = Mass Healing Word, Healing Word, Cure Wounds, Heroism
+note = your radial - Spells - Bard - Level 3 - Mass Healing Word; !spawn nw_orcb ally a henchman, !dying hurt 6 henchman to hurt it

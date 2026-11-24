@@ -1,0 +1,10 @@
+# spells.2da - #39 level 3, build 2 (core/rules_spells2024.cpp; "spells2024" is served with spellcasting faithful;
+# owner, 2026-11-24: "you can start building #39"): NWN's rows rewritten as SRD 5.2.1's - Call Lightning 11 (the
+# Druid's; Conjuration; a storm cloud over the point aimed at, a bolt now and again - each creature within 5 feet of
+# its point a Dexterity save for half of 3d10 Lightning; the 5-foot Sphere its targeting shape) and Vampiric Touch 188
+# (the Sorcerer's and the Wizard's; a melee spell attack, 3d6 Necrotic, half regained). Their scripts run in C++; NWN's
+# animations, sounds and icons stay; Call Lightning Long range (NWN's 40 m for the SRD's 120 feet). Their repeats and
+# the new rows: spells.if_spells2024.l3b2new.txt.
+Name School Range VS TargetType ImpactScript Bard Cleric Druid Paladin Ranger Wiz_Sorc Innate Category SpellDesc HostileSetting TargetShape TargetSizeX TargetSizeY TargetFlags
+11 761 C L vs 0x3E n5_s_calllight **** **** 3 **** **** **** 3 11 16000925 1 sphere 1.52 **** 1
+188 938 N T vs 0x0A n5_s_vamptouch **** **** **** **** **** 3 3 3 16000926 1 **** **** **** ****

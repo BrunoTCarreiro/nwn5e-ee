@@ -278,6 +278,16 @@ std::vector<std::string> SpawnCommand(void* creature, const std::string& args) {
   if (!spawned.empty() && options.counter) {
     GiveCounterspellUses(static_cast<uint32_t>(strtoul(spawned.c_str(), nullptr, 16)), 3);
   }
+  // #39 level 3 build 2: a corpse for Revivify - killed now (after the hit point floor), its body kept, raiseable and
+  // selectable when dead (SetIsDestroyable FALSE, TRUE, TRUE: an ordinary NPC body decays in 5 s and can't be clicked).
+  if (!spawned.empty() && options.corpse) {
+    const uint32_t body = static_cast<uint32_t>(strtoul(spawned.c_str(), nullptr, 16));
+    RunScriptChunk("SetIsDestroyable(FALSE, TRUE, TRUE); "
+                   "ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectDeath(), OBJECT_SELF);",
+                   body);
+    Log("spawn: 0x%08X - its spawn 0x%08X killed, its body kept (raiseable, selectable when dead)", id, body);
+    return {PlayerText("test_commands.spawn_corpse")};
+  }
   return {};
 }
 
@@ -800,6 +810,32 @@ std::vector<std::string> CastFromSlotAt(void* creature, int row) {
   return {PlayerText("test_commands.castat_slot", {{"name", by}, {"spell", spell}, {"left", std::to_string(left)}})};
 }
 
+// #39 level 3 build 2: "!castat <row> dead" - the nearest living creature (within 30 m) casts it, known or not (a cheat
+// cast), at the nearest dead one within 30 m of you: an NPC's Revivify on a body (!spawn ... corpse).
+std::vector<std::string> CastAtDead(void* creature, int row) {
+  const uint32_t id = ObjectIdOf(StatsOf(creature));
+  char code[900];
+  sprintf_s(code,
+            "object pc = OBJECT_SELF; SetLocalString(pc, \"n5t_cast_by\", \"\"); SetLocalString(pc, \"n5t_cast_at\", \"\");"
+            " object c = GetNearestCreature(CREATURE_TYPE_IS_ALIVE, TRUE, pc, 1);"
+            " object t = GetNearestCreature(CREATURE_TYPE_IS_ALIVE, FALSE, pc, 1);"
+            " if (!GetIsObjectValid(c) || GetDistanceBetween(pc, c) > 30.0) return;"
+            " SetLocalString(pc, \"n5t_cast_by\", GetName(c));"
+            " if (!GetIsObjectValid(t) || GetDistanceBetween(pc, t) > 30.0) return;"
+            " SetLocalString(pc, \"n5t_cast_at\", GetName(t));"
+            " AssignCommand(c, ClearAllActions(TRUE));"
+            " AssignCommand(c, ActionCastSpellAtObject(%d, t, METAMAGIC_ANY, TRUE, 0, PROJECTILE_PATH_TYPE_DEFAULT, FALSE));",
+            row);
+  RunScriptChunk(code, id);
+  const std::string by = engine::GetLocalString(creature, "n5t_cast_by");
+  const std::string at = engine::GetLocalString(creature, "n5t_cast_at");
+  Log("test: 0x%08X !castat %d dead - %s casts it at %s", id, row, by.empty() ? "no living creature within 30 m" : by.c_str(),
+      at.empty() ? "no dead creature within 30 m" : at.c_str());
+  if (by.empty()) return {PlayerText("test_commands.castat_slot_nobody")};
+  if (at.empty()) return {PlayerText("test_commands.castat_dead_none")};
+  return {PlayerText("test_commands.castat_dead", {{"name", by}, {"spell", SpellNameOf(row)}, {"body", at}})};
+}
+
 std::vector<std::string> CastAtCommand(void* creature, const std::string& args) {
   int row = -1;
   char word[16] = {};
@@ -810,6 +846,7 @@ std::vector<std::string> CastAtCommand(void* creature, const std::string& args) 
   }
   const bool self = read == 2 && std::string(word) == "self";
   if (read == 2 && std::string(word) == "slot") return CastFromSlotAt(creature, row);
+  if (read == 2 && std::string(word) == "dead") return CastAtDead(creature, row);
   // 0.99.30 (L3-8): a smite's cast only arms it - the caster then attacks you, so its hit lands on you, not on a
   // henchman it was fighting.
   const bool smite = !self && rules::IsSmiteSpell(row);
@@ -830,6 +867,34 @@ std::vector<std::string> CastAtCommand(void* creature, const std::string& args) 
   Log("test: 0x%08X !castat %d%s - the nearest creature casts it%s", id, row, self ? " self" : "",
       smite ? ", then attacks you" : "");
   return {};
+}
+
+// #39 level 3 build 2: "!weather rain | snow | clear | area" - your area's weather (SetWeather; area: back to its own
+// chances), and what Call Lightning reads of it: an interior always reads clear (GetWeather).
+std::vector<std::string> WeatherCommand(void* creature, const std::string& args) {
+  const std::string word = Lower(Trim(args));
+  const char* value = word == "rain"    ? "WEATHER_RAIN"
+                      : word == "snow"  ? "WEATHER_SNOW"
+                      : word == "clear" ? "WEATHER_CLEAR"
+                      : word == "area"  ? "WEATHER_USE_AREA_SETTINGS"
+                                        : nullptr;
+  if (!value) return {PlayerText("test_commands.weather_usage")};
+  const uint32_t id = ObjectIdOf(StatsOf(creature));
+  char code[480];
+  sprintf_s(code,
+            "object a = GetArea(OBJECT_SELF); SetWeather(a, %s); SetLocalInt(OBJECT_SELF, \"n5t_weather\", GetWeather(a));"
+            " SetLocalInt(OBJECT_SELF, \"n5t_interior\", GetIsAreaInterior(a));"
+            " SetLocalInt(OBJECT_SELF, \"n5t_above\", GetIsAreaAboveGround(a) == AREA_ABOVEGROUND);",
+            value);
+  RunScriptChunk(code, id);
+  const int weather = engine::GetLocalInt(creature, "n5t_weather");
+  const bool interior = engine::GetLocalInt(creature, "n5t_interior") != 0;
+  const bool above = engine::GetLocalInt(creature, "n5t_above") != 0;
+  const bool storm = rules::OutdoorsInAStorm(interior, above, weather);
+  Log("test: 0x%08X !weather %s - the area's weather now %d (interior %d, above ground %d): %s", id, word.c_str(),
+      weather, interior, above, storm ? "a storm for Call Lightning" : "no storm for Call Lightning");
+  return {PlayerText(storm ? "test_commands.weather_storm" : "test_commands.weather_no_storm",
+                     {{"weather", weather == 1 ? "rain" : weather == 2 ? "snow" : "clear"}})};
 }
 
 // #4 (0.99.40): "!petrify" - the nearest other creature (within 30 m) Petrified for 60 s, no save: to try
@@ -995,6 +1060,10 @@ const SwitchField kSwitchFields[] = {
     // #130: the flask patches' house rule ([house_rules] flask_patches; read at each throw).
     {"flask_patches", [] { return g_config.flask_patches ? 1 : 0; },
      [](int value) { g_config.flask_patches = value != 0; }},
+    // #39 level 3 build 2: the costly components' house rule ([house_rules] free_material_components; read at each
+    // order) - 0 for a test of Revivify's 300 GP diamond, without an ini edit.
+    {"free_material_components", [] { return g_config.free_material_components ? 1 : 0; },
+     [](int value) { g_config.free_material_components = value != 0; }},
     // #11, 0.58.8: the push slides' times (no ini keys: their values here are the built-in ones).
     {"push_slide_delay_ms", [] { return PushSlideTimesForTests().fall_slide_delay_ms; },
      [](int value) { PushSlideTimesForTests().fall_slide_delay_ms = value; }},
@@ -1236,6 +1305,7 @@ void InstallTestCommands() {
   AddChatCommand("!gold", &GoldCommand);
   AddChatCommand("!fear", &FearCommand);
   AddChatCommand("!castat", &CastAtCommand);  // #39 2a build 2c
+  AddChatCommand("!weather", &WeatherCommand);  // #39 level 3 build 2
   AddChatCommand("!petrify", &PetrifyCommand);  // #4
   AddChatCommand("!reflex", &ReflexCommand);
   AddChatCommand("!level", &LevelCommand);
@@ -1245,7 +1315,7 @@ void InstallTestCommands() {
   AddChatCommand("!maskproof", &MaskProofCommand);  // #184's spike (it says so while [debug] mask_proof is off)
   AddChatCommand("!beamproof", &BeamProofCommand);  // #186's spike (it says so while [debug] beam_proof is off)
   Log("config: [debug] test_commands=1 - !test [profile] (data\\tests), !give <blueprint>, !feat add / remove <feat>, "
-      "!export, !spawn <blueprint> [ally | neutral], !prone [s], !save <ability> <dc>, !skill <skill> <dc>, !reflex <dc> <damage>, "
+      "!export, !spawn <blueprint> [ally | neutral] [counter] [corpse], !prone [s], !save <ability> <dc>, !skill <skill> <dc>, !reflex <dc> <damage>, "
       "!level <n> [class], !time [hours], !fear [charm] [s], !go <field | hall | dark | cover_...>, !reset, !los [tag], "
-      "!castat <spell row> [self], !petrify, !maskproof [off] (with mask_proof=1), !beamproof (with beam_proof=1)");
+      "!castat <spell row> [self | slot | dead], !weather <rain | snow | clear | area>, !petrify, !maskproof [off] (with mask_proof=1), !beamproof (with beam_proof=1)");
 }

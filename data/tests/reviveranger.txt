@@ -1,0 +1,14 @@
+# A !test profile ([debug] test_commands=1): type "!test reviveranger" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #39 level 3, build 2: a Ranger 9, Wisdom 16 - Revivify (level 3 slots at Ranger 9).
+name = Level 3 build 2 (issue 39): human Ranger 9, Wisdom 16 - Revivify
+species = human
+swap_class = ranger
+class = ranger
+level = 9
+abilities = 12 16 14 10 16 8
+items = nw_wbwln001 equip, nw_wamar001 x40
+spells = Revivify, Cure Wounds, Hunter's Mark
+note = your radial - Spells - Ranger - Level 3 - Revivify; !spawn nw_orca neutral corpse a body to revive

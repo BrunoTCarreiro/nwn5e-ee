@@ -4265,6 +4265,102 @@ launch; read before it was) showed five faults:
 - Tests ReactionBackWhenNotFighting, CounterspellSkipsAndNoSlotTold; 12 of 12 mutations caught; test.bat 775 ok.
   Tests CS-7b (CS-7's retest), CS-10, CS-11, CS-12.
 
+*Built (level 3's build 2; owner, 2026-11-24: "you can start building #39" - Q4 A, Q8 A, Q5 A):* Call Lightning, Vampiric
+Touch, Spirit Guardians, Mass Healing Word, Revivify, SRD 5.2.1 (data/rows/spells.if_spells2024.l3b2.txt: NWN's rows 11
+and 188 rewritten; spells.if_spells2024.l3b2new.txt: new rows 1281-1286; feat.if_spells2024.l3b2.txt: feats 1578-1580;
+vfx_persistent.if_spells2024.txt 117-119). Faithful only, as the earlier builds; core/rules_spells2024.cpp's "#39 level 3,
+build 2" block, rules/spells2024.h's numbers.
+- **Call Lightning** (row 11, the Druid's; Conjuration; Concentration up to 10 minutes):
+  - The cloud: over the point the cast is aimed at (a creature's place, or a point; NWN's Long range, 40 m for the
+    SRD's 120 feet). An area of effect with no scripts (vfx_persistent 119: the game's Storm of Vengeance clouds and
+    sound, a 60-foot radius), made in the spell's context so Concentration holds it and ends it.
+  - Each bolt: every creature within 5 feet of its point a Dexterity save (the 2024 save, Evasion's too) against the
+    cast's DC for half of one roll of 3d10 Lightning, 1d10 more a slot level above 3. Its lines come from the cloud
+    (ScopedAreaOrigin from the top): only overhead cover leaves a creature out. VFX_IMP_LIGHTNING_M at the point,
+    VFX_IMP_LIGHTNING_S on each creature hit.
+  - Outdoors in a storm (how it's read): as the spell is cast, the caster's area is not an interior
+    (GetIsAreaInterior), is above ground (GetIsAreaAboveGround) and its weather (GetWeather) is rain or snow - then
+    1d10 more for the whole spell (rules::OutdoorsInAStorm; the cloud is still drawn - "control over that storm" has
+    no look of its own). `!weather rain | snow | clear | area` sets the area's weather for a test.
+  - Again: Call Lightning: Again (feat 1578, row 1281; a Magic action, no slot; the quickbar - bit 53 - and beside the
+    spell in the radial, rules::SpellActionLeafOf) - at a creature or a point within 60 feet of the cloud's centre (in
+    the plane; a creature's half-width more) that the caster sees (engine::Sees, else the engine's line of sight to a
+    metre over the point), in the cloud's area. Refused before the action is spent otherwise (the feat's guard,
+    rules::CallLightningAgainNow). The caster leaving the cloud's area ends the spell (its mark off; Spiritual Weapon's
+    way).
+- **Vampiric Touch** (row 188, the Sorcerer's and the Wizard's; Concentration up to 1 minute): a melee spell attack at
+  the creature touched (NWN's touch cast walks there; the 2024 spell attack through the touch attack's hook, the class's
+  bonus kept for later attacks - CastAs). A hit: 3d6 Necrotic (twice the dice on a Critical Hit; 1d6 more a slot level
+  above 3) and the caster regains half the damage the target took, rounded down (the engine's damage result, else its
+  hit points before and after: Resistance and immunity count; rules::VampiricTouchHealing). Vampiric Touch: Again (feat
+  1579, row 1282; a Magic action, no slot; quickbar bit 54 and the radial) attacks again, a creature within reach (not
+  yourself: refused before the action, and the cast at yourself refused before the slot).
+- **Spirit Guardians** (row 1283, the Cleric's; Self; Concentration up to 10 minutes): an area of effect on the caster,
+  moving with it (vfx_persistent 117, or 118 for an evil caster; a 15-foot Emanation beyond the caster's own square:
+  5.33 m). Damage 3d8 Radiant, Necrotic if the caster is evil (GetAlignmentGoodEvil), 1d8 more a slot level above 3.
+  - **Who it affects** (SRD 5.2.1: "you can designate creatures to be unaffected"): nwn5e's default, put to the owner
+    below - the caster's enemies (GetIsEnemy). You, your allies and creatures not hostile to you are unaffected.
+  - An affected creature in it: Speed halved (a movement rate adjuster, after Difficult Terrain's); a Wisdom save
+    against the cast's DC as it enters or as the moving Emanation reaches it, and at the area's 6-second beat (the end
+    of its turn there) - half on a success, once a turn each (rules::SameTurn on its own rounds). One behind Total Cover
+    from the caster's eyes is out of it (neither slowed nor saving).
+  - The Emanation appearing round a creature isn't its entering: those in it as it's cast are slowed at once and save
+    first at the end of their turn there (the spell has no "when it appears", as Cloud of Daggers has).
+- **Mass Healing Word** (row 1284, the Bard's and the Cleric's; a Bonus Action spell - feat 1580 casts 1285, Healing
+  Word's way: one Bonus Action a round, one spell with a slot a turn): cast on yourself; Q8 A's six chosen for you -
+  of you and your allies within 60 feet (the dying among them, not the dead), those you see with Hit Points missing,
+  the most missing first (ties: the smaller share of the maximum left, then you; rules::MassHealingWordTargetsOf). Each
+  regains 2d4 + the class's spellcasting modifier (its own roll; 1d4 more a slot level above 3; the Life Domain's
+  Disciple of Life sees the slot). No one hurt: a line, the slot spent.
+- **Revivify** (row 1286, the Cleric's, Druid's, Paladin's and Ranger's; Touch; its diamond, 300 GP, consumed - #38's
+  table): at the dead creature, or the ground within 5 feet of its body (the nearest dead one there; TargetType 0x2E).
+  It must be dead (CNWSObject::GetDead - a dying player is healed, not revived), raiseable (a module's SetIsDestroyable
+  can forbid it) and dead for a minute of game time or less (rules::RevivifyNow): EffectResurrection, 1 Hit Point.
+  Refused before anything is spent otherwise (the order's guard: no slot, no gold).
+  - **When it died:** every creature's update notes the first moment it's found dead (players, henchmen and NPCs
+    alike), cleared when it lives again; one found dead in the first 3 s of a game (a loaded save's bodies) is marked
+    long dead.
+  - **What works:** a dead player (another player's cast; in a single-player game an NPC's - `!castat 1286` while the
+    death panel shows: UNSURE that chat works then), a dead henchman whose module keeps its body selectable (the OC's
+    henchmen), and a test body (`!spawn <blueprint> corpse`: killed at once, its body kept, raiseable and selectable).
+  - **What doesn't, yet:** an ordinary NPC's body decays 5 s after its death and can't be clicked (the corpse
+    investigation above, part 1); with the kept bodies of its design (build 6, C1-C8: kept until the area empties) the
+    ground cast reaches them. nwn5e's own henchmen seldom die (they lie down at 1 HP: healing, not Revivify).
+- **NPC casters:** the engine's AI casts them (rows 11 and 188 keep their AI categories; Spirit Guardians 12, Mass
+  Healing Word 4, Revivify 7), and `!castat <row>` (`!castat 1283 self`, `!castat 1286 dead`: at the nearest body).
+  Their repeats - Call Lightning: Again at the creature it fights under its cloud, Vampiric Touch: Again within reach -
+  happen by chance each round they could (level 2 build 1b's rule, rules::NpcBonusRepeatChance: 50% + 10% a point of
+  its Intelligence or Wisdom modifier), each its action that round.
+- **Every cast path** (HE-1's lesson): the five are the engine's casts (Counterspell at the broadcast, the Verbal cast
+  out of hiding), Mass Healing Word through its feat (Counterspell at its order, OwnFeatCastFromHiding). The repeats are
+  later uses (rules::SpellRowIsALaterUse): no Counterspell, no Verbal cast, and not a spell with a slot (OrderGuard's
+  one-slot-a-turn check passes them over - Heat Metal: Again and Dragon's Breath's exhales too).
+- **Test helpers:** `!spawn <blueprint> corpse`; `!castat <row> dead`; `!weather rain | snow | clear | area`; the
+  `!test` switch free_material_components (a profile's session without the house rule: Revivify's diamond asked and
+  taken).
+- **Profiles:** stormdruid (Druid 7: Call Lightning, Revivify), drainwizard (Wizard 7: Vampiric Touch), guardiancleric
+  (Cleric 7: Spirit Guardians, Mass Healing Word, Revivify; free_material_components=0), and the list checks
+  masshealbard (Bard 5), drainsorcerer (Sorcerer 5), revivepaladin (Paladin 9), reviveranger (Ranger 9).
+- **Text:** the five descriptions SRD 5.2.1 verbatim with a generated note; the two repeats' names and descriptions and
+  the chat lines generated, for review (docs/TEXT-REVIEW.md).
+- **For a look pass:** Call Lightning's cloud (Storm of Vengeance's area clouds on the ground; a cloud overhead and a bolt
+  from it wanted), Spirit Guardians' spirits (only the game's holy or negative-energy ground aura and a pulse; angelic,
+  fey or fiendish spirits flitting round wanted), Vampiric Touch's drain (NWN's negative-energy hit and a heal), Mass
+  Healing Word (each its healing flash), Revivify (VFX_IMP_RAISE_DEAD); the new rows' icons (nwn5e's placeholder).
+- Tests Level3Build2Table, Level3Build2CallLightning, Level3Build2VampiricTouchAndGuardians, Level3Build2MassHealingWord,
+  Level3Build2Revivify, Level3Build2Quickbar, TestSwitchFreeComponents (and the table's, Concentration's and the
+  components' counts); 38 of 38 mutations caught; test.bat 794 ok.
+- *Asked (each explained first; the recommendation last):*
+  - **B2-1 Spirit Guardians' unaffected creatures.** The SRD lets you designate them at the cast; NWN has no picking
+    step for a Self spell. Built: your enemies are affected; you, your allies and creatures not hostile to you aren't.
+    A: as built. B: a pick at the cast (the target window, #171's), the enemies pre-picked. C: as built, neutral
+    creatures affected too. Recommended: A.
+  - **B2-2 Revivify on NPC bodies.** Ordinary NPC bodies decay in 5 s and can't be clicked, so today Revivify reaches
+    players, henchmen whose module keeps the body, and test bodies. A: wait for build 6's kept bodies (the corpse
+    design, C1-C8). B: build the body-keeping now, ahead of build 6. Recommended: A.
+  - **B2-3 Call Lightning's cloud.** Built over the first point aimed at (within 120 feet), later bolts within 60 feet
+    of it. A: as built. B: the cloud over the caster (every bolt within 60 feet of where it stood). Recommended: A.
+
 ## Open decisions (owner)
 
 Still open (2026-10-29) - 2, 6 and 7, tracked as issues #22, #38 and #51. 1, 3,

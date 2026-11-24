@@ -677,3 +677,15 @@
 16000922 srd:Lightning Bolt+note
 16000923 srd:Counterspell
 16000924 srd:Counterspell+note
+16000925 srd:Call Lightning+note
+16000926 srd:Vampiric Touch+note
+16000927 generated
+16000928 generated
+16000929 generated
+16000930 generated
+16000931 srd:Spirit Guardians
+16000932 srd:Spirit Guardians+note
+16000933 srd:Mass Healing Word
+16000934 srd:Mass Healing Word+note
+16000935 srd:Revivify
+16000936 srd:Revivify+note

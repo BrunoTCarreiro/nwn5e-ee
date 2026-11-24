@@ -1,0 +1,14 @@
+# A !test profile ([debug] test_commands=1): type "!test revivepaladin" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #39 level 3, build 2: a Paladin 9, Charisma 16 - Revivify (level 3 slots at Paladin 9).
+name = Level 3 build 2 (issue 39): human Paladin 9, Charisma 16 - Revivify
+species = human
+swap_class = paladin
+class = paladin
+level = 9
+abilities = 16 10 14 8 10 16
+items = nw_wswls001 equip
+spells = Revivify, Cure Wounds, Bless
+note = your radial - Spells - Paladin - Level 3 - Revivify; !spawn nw_orca neutral corpse a body to revive

@@ -1,0 +1,8 @@
+# feat.2da - #39 level 3, build 2 (core/rules_spells2024.cpp; "spells2024" is served with spellcasting faithful): the
+# actions two spells give while they last - Call Lightning: Again 1578 and Vampiric Touch: Again 1579 (each a Magic
+# action - ReqAction 1; nwn5e grants and takes them; the quickbar places them, rules/quickbar.h) - and Mass Healing
+# Word's Bonus Action, 1580 (its order becomes the feat's use, Healing Word's way; bonus_actions.cpp makes it instant).
+LABEL FEAT DESCRIPTION ICON GAINMULTIPLE EFFECTSSTACK ALLCLASSESCANUSE CATEGORY MAXCR SPELLID CRValue USESPERDAY TARGETSELF Constant TOOLSCATEGORIES PreReqEpic ReqAction
+1578 NWN5E_CALL_LIGHTNING_AGAIN 16000927 16000928 n5_is_new 0 0 0 7 1 1281 0.5 **** 0 FEAT_NWN5E_CALL_LIGHTNING_AGAIN 6 0 1
+1579 NWN5E_VAMPIRIC_TOUCH_AGAIN 16000929 16000930 n5_is_new 0 0 0 7 1 1282 0.5 **** 0 FEAT_NWN5E_VAMPIRIC_TOUCH_AGAIN 6 0 1
+1580 NWN5E_MASS_HEALING_WORD 16000933 16000740 n5_is_new 0 0 0 7 1 1285 0.5 **** 1 FEAT_NWN5E_MASS_HEALING_WORD 6 0 1

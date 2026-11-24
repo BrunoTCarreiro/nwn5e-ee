@@ -45,6 +45,7 @@ enum class SpellShape2024 {
   kSphere,          // a Sphere centred on the point aimed at, `feet` its radius (Sleep)
   kSquare,          // a square on the ground centred on the point aimed at, `feet` on a side (a Cube's: its floor)
   kLine,            // a Line from the caster toward the point aimed at, `feet` long (level 3's Lightning Bolt)
+  kEmanation,       // an Emanation round the caster, `feet` from it, moving with it (level 3's Spirit Guardians)
 };
 
 struct Spell2024 {
@@ -805,5 +806,78 @@ bool InLine(float along, float side, float length, float width, float slack);
 // The Line's length: its full `full` metres, or less where the first Total Cover meets it (`blocked_at` metres from
 // its origin; 0 or less: nothing in the way).
 float LineLength(float full, float blocked_at);
+
+// ===== #39 level 3, build 2 (owner, 2026-11-24: "you can start building #39"; Q4 A - the spells NWN lacks too; Q8 A -
+// Mass Healing Word's six chosen for you), SRD 5.2.1:
+// - Call Lightning (NWN's row 11, rewritten; Druid; Concentration up to 10 minutes): a storm cloud, a 60-foot-radius
+//   Cylinder over a point within 120 feet; a bolt at a point under it - each creature within 5 feet of the point a
+//   Dexterity save, 3d10 Lightning or half; again as a Magic action while it lasts (Call Lightning: Again, feat 1578);
+//   1d10 more outdoors in a storm and for each slot level above 3.
+// - Vampiric Touch (NWN's row 188, rewritten; Sorcerer, Wizard; Concentration up to 1 minute): a melee spell attack,
+//   3d6 Necrotic on a hit and half of the damage dealt regained as Hit Points; again on each of your turns as a Magic
+//   action (Vampiric Touch: Again, feat 1579); 1d6 more for each slot level above 3.
+// - Spirit Guardians (new; Cleric; Concentration up to 10 minutes): a 15-foot Emanation; the creatures it affects have
+//   their Speed halved in it and make a Wisdom save - 3d8 Radiant (Necrotic if you're evil) or half - when it enters
+//   their space, when they enter it or end their turn there, once a turn each; 1d8 more for each slot level above 3.
+// - Mass Healing Word (new; Bard, Cleric; a Bonus Action, Verbal only): up to six creatures within 60 feet regain 2d4
+//   + your spellcasting ability modifier; 1d4 more for each slot level above 3.
+// - Revivify (new; Cleric, Druid, Paladin, Ranger; Touch; a diamond worth 300+ GP, consumed): a creature that died
+//   within the last minute revives with 1 Hit Point.
+constexpr int kCallLightning = 11;         // NWN's Call Lightning, rewritten
+constexpr int kVampiricTouch = 188;        // NWN's Vampiric Touch, rewritten
+constexpr int kCallLightningAgain = 1281;  // its bolt again (feat 1578: a Magic action, no slot)
+constexpr int kVampiricTouchAgain = 1282;  // its attack again (feat 1579: a Magic action, no slot)
+constexpr int kSpiritGuardians = 1283;
+constexpr int kMassHealingWord = 1284;
+constexpr int kMassHealingWordBonus = 1285;  // its Bonus Action: the row its feat casts (no class lists)
+constexpr int kRevivify = 1286;
+constexpr int kFeatCallLightningAgain = 1578;
+constexpr int kFeatVampiricTouchAgain = 1579;
+constexpr int kFeatMassHealingWord = 1580;
+constexpr int kCallLightningRangeFeet = 120;
+constexpr int kCallLightningCloudFeet = 60;  // the cloud's radius: a bolt's point is under it
+constexpr int kCallLightningBoltFeet = 5;    // each creature within 5 feet of the point
+constexpr int kCallLightningMinutes = 10;
+constexpr int kVampiricTouchMinutes = 1;
+constexpr int kSpiritGuardiansFeet = 15;
+constexpr int kSpiritGuardiansMinutes = 10;
+constexpr int kMassHealingWordFeet = 60;
+constexpr int kMassHealingWordTargets = 6;
+constexpr int kRevivifySeconds = 60;  // "a creature that has died within the last minute"
+// Call Lightning: 3d10, 1d10 more for each slot level above 3, and 1d10 more cast outdoors in a storm.
+int CallLightningDice(int slot_level, bool storm);
+// "If you're outdoors in a storm when you cast this spell" - nwn5e: the caster's area is above ground and not an
+// interior, and its weather (NWN's GetWeather: 0 clear, 1 rain, 2 snow) is rain or snow.
+bool OutdoorsInAStorm(bool interior, bool above_ground, int nwn_weather);
+// A bolt's point is under the cloud: within its 60-foot radius of the cloud's centre, in the plane (`slack`: a
+// creature aimed at - its own half-width).
+bool UnderTheCloud(float metres_from_centre, float slack);
+// Call Lightning: Again - while the spell lasts, at a point under the cloud the caster can see, in the cloud's area.
+enum class BoltAgain { kOk, kOtherArea, kNotUnder, kNotSeen };
+BoltAgain CallLightningAgainNow(bool same_area, float metres_from_centre, float slack, bool seen);
+// Vampiric Touch: "you regain Hit Points equal to half the amount of Necrotic damage dealt" (rounded down).
+int VampiricTouchHealing(int damage_dealt);
+// Spirit Guardians' damage: Radiant, or Necrotic if the caster is evil.
+uint32_t SpiritGuardiansDamageType(bool caster_evil);
+// "you can designate creatures to be unaffected by it" - nwn5e's default (2026-11-24, put to the owner): the caster,
+// its allies and creatures not hostile to it are unaffected; its enemies are affected.
+bool SpiritGuardiansAffects(bool is_caster, bool enemy);
+// Its Speed in the Emanation: halved, for a creature it affects (`inside`).
+float SpiritGuardiansSpeedFactor(float factor, bool inside);
+// Mass Healing Word's six (Q8 A: "the six most hurt allies within 60 feet you can see"): of those within range, the
+// caster and its allies it can see who have Hit Points missing - the most missing first (ties: the smaller share of
+// their maximum left, then the caster); six at most.
+struct HealCandidate {
+  uint32_t id = 0;
+  int missing = 0;  // its maximum Hit Points less its current ones
+  int maximum = 1;
+  bool ally = false;  // the caster, or a creature friendly to it
+  bool seen = false;  // the caster sees it (itself: always)
+};
+std::vector<uint32_t> MassHealingWordTargetsOf(uint32_t caster, std::vector<HealCandidate> candidates);
+// Revivify: a dead creature (not one dying), raiseable (a module's SetIsDestroyable can forbid it), dead for no more
+// than a minute of game time (`ms_since_death`; -1: not known - it died before this game was loaded).
+enum class Revive { kOk, kNotDead, kNotRaiseable, kUnknown, kTooLate };
+Revive RevivifyNow(bool dead, bool raiseable, long long ms_since_death);
 
 }  // namespace rules

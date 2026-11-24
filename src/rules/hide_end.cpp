@@ -32,7 +32,8 @@ bool SpellRowIsALaterUse(int row) {
          (row >= kDragonsBreathExhaleFirst && row <= kDragonsBreathExhaleLast) ||
          // HE-1's follow-up (2026-11-23): the spells' own actions while they last
          row == kSilentImageMove || row == kProduceFlameHurl || row == kDancingLightsMove || row == kFamiliarDismiss ||
-         row == kFamiliarRecall;
+         row == kFamiliarRecall ||
+         row == kCallLightningAgain || row == kVampiricTouchAgain;  // #39 level 3 build 2: their Magic actions
 }
 
 bool HasSupremeSneak(int rogue_level) { return rogue_level >= 9; }

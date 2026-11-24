@@ -120,6 +120,7 @@ bool TestSwitchRange(const std::string& name, int* low, int* high) {
                                   {"creature_hp_multiplier", 0, 100},
                                   {"creature_min_hp", 0, 30000},
                                   {"flask_patches", 0, 1},
+                                  {"free_material_components", 0, 1},  // #39 level 3 build 2: Revivify's diamond
                                   {"push_slide_delay_ms", 0, 500},
                                   {"push_slide_ms", 100, 1500},
                                   {"rest_clock", 0, 1},
@@ -208,6 +209,8 @@ bool ParseSpawnOptions(const std::string& text, SpawnOptions* options) {
       read.away = true;
     } else if (word == "counter") {
       read.counter = true;
+    } else if (word == "corpse") {
+      read.corpse = true;
     } else {
       return false;
     }

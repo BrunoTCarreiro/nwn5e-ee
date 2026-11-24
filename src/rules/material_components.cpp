@@ -70,6 +70,7 @@ const std::vector<Entry> kCosts = {
     {1159,  50,    0},  // nwn5e_Chromatic_Orb_Thunder - Chromatic Orb (a variant)
     {1198,  10,   10},  // nwn5e_Illusory_Script - Illusory Script: ink, consumed (#39 build 4a)
     {1216,  10,   10},  // nwn5e_Find_Familiar - Find Familiar: burning incense, consumed (#39 build 4c; its forms' rows: Find)
+    {1286, 300,  300},  // nwn5e_Revivify - Revivify: a diamond worth 300+ GP, consumed (#39 level 3 build 2)
 };
 
 const Entry* Find(int spell) {

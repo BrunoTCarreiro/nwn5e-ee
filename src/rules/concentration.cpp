@@ -165,6 +165,8 @@ const std::vector<int> kSpells = {
     1276,  // nwn5e_Heat_Metal_Weapon - Heat Metal (its menu's objects)
     1277,  // nwn5e_Heat_Metal_Shield - Heat Metal
     1278,  // nwn5e_Heat_Metal_Armour - Heat Metal
+    1283,  // nwn5e_Spirit_Guardians - Spirit Guardians (#39 level 3 build 2; Call Lightning 11 and Vampiric Touch 188
+           // above - not their Again rows, 1281 and 1282)
 };
 
 }  // namespace

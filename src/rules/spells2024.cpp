@@ -96,7 +96,7 @@ std::vector<Spell2024> Build() {
   for (const BonusActionSpell& bonus : BonusActionSpells()) {
     // Build 2a's buffs (not Healing Word, nor level 2's Bonus Action spells: build 1b's, below).
     if (bonus.spell == kHealingWord || bonus.spell == kSpiritualWeapon || bonus.spell == kFlameBlade ||
-        bonus.spell == kDragonsBreath) {
+        bonus.spell == kDragonsBreath || bonus.spell == kMassHealingWord) {  // level 3 build 2: Mass Healing Word's
       continue;
     }
     const char* script = bonus.spell == kShieldOfFaith ? "n5_s_shieldfaith"
@@ -231,6 +231,22 @@ std::vector<Spell2024> Build() {
                                  SpellShape2024::kLine, kLightningBoltFeet)));
     // Build 1b: Counterspell - a Reaction (its cast from the spells refused; rules/counterspell.h).
     spells.push_back(level3(Damage(kCounterspell, "Counterspell", "n5_s_counter", E::kReaction, 0, 0, 0, 0)));
+    // Build 2: Call Lightning (each bolt a 5-foot Sphere at its point, from the cloud above), Vampiric Touch (a melee
+    // spell attack), Spirit Guardians (a 15-foot Emanation), Mass Healing Word (a Bonus Action), Revivify.
+    spells.push_back(level3(Area(Saved(Damage(kCallLightning, "Call Lightning", "n5_s_calllight", E::kSave, 3, 10, 1,
+                                              kDamageTypeLightning),
+                                       Ability::kDexterity, true),
+                                 SpellShape2024::kSphere, kCallLightningBoltFeet)));
+    spells.push_back(level3(Touch(Damage(kVampiricTouch, "Vampiric Touch", "n5_s_vamptouch", E::kSpellAttack, 3, 6, 1,
+                                         kDamageTypeNecrotic))));
+    spells.push_back(level3(Area(Saved(Damage(kSpiritGuardians, "Spirit Guardians", "n5_s_spiritguard", E::kSave, 3, 8,
+                                              1, kDamageTypeRadiant),
+                                       Ability::kWisdom, true),
+                                 SpellShape2024::kEmanation, kSpiritGuardiansFeet)));
+    Spell2024 mass = level3(Damage(kMassHealingWord, "Mass Healing Word", "n5_s_masshealwd", E::kHealing, 2, 4, 1, 0));
+    mass.bonus_action = true;
+    spells.push_back(mass);
+    spells.push_back(level3(Touch(Damage(kRevivify, "Revivify", "n5_s_revivify", E::kUtility, 0, 0, 0, 0))));
   }
   std::sort(spells.begin(), spells.end(), [](const Spell2024& a, const Spell2024& b) { return a.row < b.row; });
   return spells;
@@ -303,6 +319,8 @@ const std::vector<BonusActionSpell>& BonusActionSpells() {
       {kSpiritualWeapon, kSpiritualWeaponBonus, kFeatSpiritualWeapon, kSpiritualWeaponFeet, "Spiritual Weapon"},
       {kFlameBlade, kFlameBladeBonus, kFeatFlameBlade, 0, "Flame Blade"},
       {kDragonsBreath, kDragonsBreathBonus, kFeatDragonsBreath, kDragonsBreathTouchFeet, "Dragon's Breath"},
+      // #39 level 3 build 2: cast on yourself - its six picked from those within 60 feet (Q8 A).
+      {kMassHealingWord, kMassHealingWordBonus, kFeatMassHealingWord, 0, "Mass Healing Word"},
   };
   return spells;
 }
@@ -1009,6 +1027,9 @@ const SpellActionLeaf* SpellActionLeafOf(int spell) {
       {kHuntersMark, kFeatHuntersMarkMove, "Hunter's Mark", "Hunter's Mark: Move"},
       {kSpiritualWeapon, kFeatSpiritualWeaponStrike, "Spiritual Weapon", "Spiritual Weapon: Strike"},
       {kFlameBlade, kFeatFlameBladeEvoke, "Flame Blade", "Flame Blade: Evoke"},
+      // #39 level 3 build 2: the Magic actions they give while they last.
+      {kCallLightning, kFeatCallLightningAgain, "Call Lightning", "Call Lightning: Again"},
+      {kVampiricTouch, kFeatVampiricTouchAgain, "Vampiric Touch", "Vampiric Touch: Again"},
   };
   for (const SpellActionLeaf& leaf : kLeaves) {
     if (leaf.spell == spell) return &leaf;
@@ -1029,6 +1050,66 @@ bool FlameBladePutsBack(bool had_old_weapon, bool hand_holds_blade, bool hand_em
 bool IsBonusActionSpellOrder(int row) {
   const BonusActionSpell* bonus = BonusActionSpellOf(row);
   return bonus && row != bonus->bonus_row;
+}
+
+// --- #39 level 3, build 2 ---
+
+int CallLightningDice(int slot_level, bool storm) { return DiceAtSlot(3, 1, 3, slot_level) + (storm ? 1 : 0); }
+
+bool OutdoorsInAStorm(bool interior, bool above_ground, int nwn_weather) {
+  return !interior && above_ground && (nwn_weather == 1 || nwn_weather == 2);  // WEATHER_RAIN, WEATHER_SNOW
+}
+
+bool UnderTheCloud(float metres_from_centre, float slack) {
+  return metres_from_centre <= FeetToMetres(kCallLightningCloudFeet) + slack;
+}
+
+BoltAgain CallLightningAgainNow(bool same_area, float metres_from_centre, float slack, bool seen) {
+  if (!same_area) return BoltAgain::kOtherArea;
+  if (!UnderTheCloud(metres_from_centre, slack)) return BoltAgain::kNotUnder;
+  if (!seen) return BoltAgain::kNotSeen;
+  return BoltAgain::kOk;
+}
+
+int VampiricTouchHealing(int damage_dealt) { return damage_dealt > 0 ? damage_dealt / 2 : 0; }
+
+uint32_t SpiritGuardiansDamageType(bool caster_evil) {
+  return caster_evil ? kDamageTypeNecrotic : kDamageTypeRadiant;
+}
+
+bool SpiritGuardiansAffects(bool is_caster, bool enemy) { return !is_caster && enemy; }
+
+float SpiritGuardiansSpeedFactor(float factor, bool inside) { return inside ? factor * 0.5f : factor; }
+
+std::vector<uint32_t> MassHealingWordTargetsOf(uint32_t caster, std::vector<HealCandidate> candidates) {
+  candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                                  [caster](const HealCandidate& c) {
+                                    const bool self = c.id == caster;
+                                    return c.missing <= 0 || !(self || (c.ally && c.seen));
+                                  }),
+                   candidates.end());
+  std::stable_sort(candidates.begin(), candidates.end(), [caster](const HealCandidate& a, const HealCandidate& b) {
+    if (a.missing != b.missing) return a.missing > b.missing;
+    // The smaller share of its maximum left: (max - missing) / max, compared without dividing.
+    const long long left_a = static_cast<long long>(std::max(1, a.maximum) - a.missing) * std::max(1, b.maximum);
+    const long long left_b = static_cast<long long>(std::max(1, b.maximum) - b.missing) * std::max(1, a.maximum);
+    if (left_a != left_b) return left_a < left_b;
+    return a.id == caster && b.id != caster;
+  });
+  std::vector<uint32_t> picked;
+  for (const HealCandidate& c : candidates) {
+    if (static_cast<int>(picked.size()) >= kMassHealingWordTargets) break;
+    if (std::find(picked.begin(), picked.end(), c.id) == picked.end()) picked.push_back(c.id);
+  }
+  return picked;
+}
+
+Revive RevivifyNow(bool dead, bool raiseable, long long ms_since_death) {
+  if (!dead) return Revive::kNotDead;
+  if (!raiseable) return Revive::kNotRaiseable;
+  if (ms_since_death < 0) return Revive::kUnknown;
+  if (ms_since_death > static_cast<long long>(kRevivifySeconds) * 1000) return Revive::kTooLate;
+  return Revive::kOk;
 }
 
 }  // namespace rules

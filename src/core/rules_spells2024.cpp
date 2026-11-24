@@ -1141,6 +1141,8 @@ bool Level2FeatGuard(void* creature, uint32_t id, int feat);                // l
 bool SpiritualWeaponAtSpot(void* creature, uint32_t id, const SpellOrder& order);  // level 2 build 1b (C), below
 void NoteCastOrder(uint32_t id, const SpellOrder& order);                          // level 3 build 1b, below
 bool CounteredOwnCast(void* creature, uint32_t id, const SpellOrder& order, int impact_row, const char* name);
+bool Level3Order(void* creature, uint32_t id, const SpellOrder& order);  // level 3 build 2, below
+bool Level3FeatGuard(void* creature, uint32_t id, int feat);            // level 3 build 2, below
 bool TouchWalk(void* creature, uint32_t id, const SpellOrder& order, const rules::BonusActionSpell& bonus,
                float metres);  // level 2 build 1b (answer 3), below
 
@@ -1188,6 +1190,8 @@ bool OrderGuard(void* creature, const SpellOrder& order) {
   }
   // #39 level 2 build 1b (Q4 A): Heat Metal at a creature with no metal weapon and no metal armour - nothing to heat.
   if (HeatMetalOrder(creature, id, order)) return true;
+  // #39 level 3 build 2: Revivify with no creature it can bring back there; Vampiric Touch at yourself.
+  if (Level3Order(creature, id, order)) return true;
   if (target && target != creature && engine::IsEnemy(creature, order.target) &&
       !SanctuaryLetsThrough(creature, target, "cast a spell at")) {
     return true;  // told
@@ -1196,7 +1200,9 @@ bool OrderGuard(void* creature, const SpellOrder& order) {
   const rules::BonusActionSpell* bonus = rules::BonusActionSpellOf(spell);
   if (!bonus || !rules::IsBonusActionSpellOrder(spell)) {  // level 2 build 1b: a menu's row too (Dragon's Breath's)
     bool spent_bonus = false;
-    if (InnateLevel(order.spell) >= 1 && SpentThisTurn(id, &spent_bonus) && spent_bonus) {
+    // #39 level 3 build 2: a spell's later use (Call Lightning: Again ...) spends no slot - not a slot spell.
+    if (InnateLevel(order.spell) >= 1 && !rules::SpellRowIsALaterUse(spell) && SpentThisTurn(id, &spent_bonus) &&
+        spent_bonus) {
       TellPlayer(id, PlayerText("spells2024.you_cast_a_bonus_action"));
       if (LogSlot()) Log("spells2024: 0x%08X spell %u refused - a Bonus Action spell spent a slot this turn", id, order.spell);
       return true;
@@ -1998,7 +2004,7 @@ bool BuffFeatGuard(void* creature, int feat) {
     }
     at->second.armed = 0;  // moved by hand: an armed one is done with
   }
-  return Level2FeatGuard(creature, id, feat);  // #39 level 2 build 1b
+  return Level2FeatGuard(creature, id, feat) && Level3FeatGuard(creature, id, feat);  // #39 level 2 1b, level 3 2
 }
 
 // The attacker's Wisdom save against the target's Sanctuary (true: it goes on).
@@ -7954,6 +7960,979 @@ void GiveCounterspellUses(uint32_t creature_id, int uses) {
       "a level 5 caster's)", creature_id, uses, kCounterTestDc);
 }
 
+// ===== #39 level 3, build 2 (owner, 2026-11-24: "you can start building #39"; Q4 A - the spells NWN lacks too, each
+// its 2024 effect where NWN can do it; Q8 A - Mass Healing Word's six chosen for you; Q5 A - the SRD's lists), SRD
+// 5.2.1 (rules/spells2024.h's numbers):
+// - Call Lightning (NWN's row 11, rewritten; Druid): a storm cloud over the point aimed at (its area of effect, row 119
+//   of vfx_persistent.if_spells2024.txt - the game's Storm of Vengeance clouds), Concentration up to 10 minutes. Each
+//   bolt strikes a point under it: every creature within 5 feet of the point a Dexterity save (Evasion's too) for half
+//   of 3d10 Lightning, 1d10 more a slot level above 3 and 1d10 more when cast outdoors in a storm (the area's weather -
+//   rain or snow - above ground and not an interior: rules::OutdoorsInAStorm). The bolt comes from the cloud: only
+//   overhead cover leaves a creature out (ScopedAreaOrigin from the top). Again: Call Lightning: Again (feat 1578, row
+//   1281), a Magic action while it lasts - at a creature or a point under the cloud (within 60 feet of its centre)
+//   that the caster sees, in the cloud's area; refused before the action is spent otherwise.
+// - Vampiric Touch (NWN's row 188, rewritten; Sorcerer, Wizard): a melee spell attack (the 2024 spell attack: NWN's
+//   touch attack hooked), 3d6 Necrotic on a hit (twice the dice on a Critical Hit) - the caster regains half the
+//   damage the target took (the engine's damage result, else its hit points before and after). Concentration up to 1
+//   minute; Vampiric Touch: Again (feat 1579, row 1282), a Magic action on each of your turns.
+// - Spirit Guardians (row 1283; Cleric): an area of effect on the caster (vfx_persistent 117 good or neutral, 118
+//   evil - the game's holy and negative-energy auras), moving with it, Concentration up to 10 minutes. A creature it
+//   affects (the caster's enemies - nwn5e's default for "you can designate creatures to be unaffected", put to the
+//   owner) has its Speed halved inside (a movement rate adjuster) and makes a Wisdom save as it enters (or the
+//   Emanation reaches it) and at each of the area's 6-second beats (the end of its turn there) - 3d8 Radiant, or
+//   Necrotic for an evil caster, half on a success, once a turn each (rules::SameTurn on its own rounds); 1d8 more a
+//   slot level above 3. A creature behind Total Cover from the caster is out of it.
+// - Mass Healing Word (row 1284; Bard, Cleric): a Bonus Action spell (Healing Word's way: feat 1580 casts 1285), cast
+//   on yourself - up to six (Q8 A: rules::MassHealingWordTargetsOf, the most hurt allies you can see within 60 feet)
+//   regain 2d4 + the class's spellcasting modifier each, 1d4 more a slot level above 3.
+// - Revivify (row 1286; Cleric, Druid, Paladin, Ranger): touch a dead creature - or the ground within 5 feet of one -
+//   that died within the last minute of game time (rules::RevivifyNow): EffectResurrection, 1 Hit Point. Its diamond
+//   (300 GP, consumed) is #38's table. When a creature died: the first creature update that finds it dead (a player's,
+//   a henchman's or an NPC's alike); one already dead as a game is loaded counts as long dead.
+// The repeats of an NPC caster (Call Lightning's, Vampiric Touch's) happen by chance each round it could (build 1b's
+// rule, rules::NpcBonusRepeatChance: its Intelligence or Wisdom) - a Magic action, its action that round.
+
+namespace {
+
+constexpr const char* kTagCallLightning = "n5s_calllight";
+constexpr const char* kTagVampiricTouch = "n5s_vamptouch";
+constexpr const char* kCloudLabel = "NWN5E_CALL_LIGHTNING";  // its area of effect's tag: the vfx_persistent row's label
+constexpr int kAreaSpiritGuardians = 117;      // vfx_persistent.if_spells2024.txt
+constexpr int kAreaSpiritGuardiansEvil = 118;
+constexpr int kAreaCallLightning = 119;
+constexpr uint64_t kDeadBeforeGameMs = 3000;   // found dead this soon after a game's start: dead before it was loaded
+using DeadFn = int (*)(void* object);
+
+// --- When each creature died (Revivify) ---
+
+std::unordered_map<uint32_t, uint64_t> g_died;  // creature -> game ms first found dead (0: before this game)
+uint64_t g_level3b_started = 0;
+int g_died_logged = 0;
+
+bool IsDead(void* creature) {  // dead, not dying (CNWSObject::GetDead; GetIsDead counts a dying player too)
+  static const auto dead = reinterpret_cast<DeadFn>(EngineExport(ee::kGetDead));
+  return creature && dead && dead(creature) != 0;
+}
+
+void DeathWatch(void* creature, uint32_t id, uint64_t now) {
+  if (!IsDead(creature)) {
+    if (!g_died.empty()) g_died.erase(id);
+    return;
+  }
+  if (g_died.count(id)) return;
+  if (g_died.size() > 2048) g_died.clear();
+  const bool before = now < g_level3b_started + kDeadBeforeGameMs;
+  g_died[id] = before ? 0 : now;
+  if (g_died_logged < 200) {
+    ++g_died_logged;
+    Log("spells2024: 0x%08X found dead %s (Revivify's minute)", id,
+        before ? "as the game began - dead before it was loaded: its time unknown" : "now");
+  }
+}
+
+long long MsSinceDeath(uint32_t id, uint64_t now) {
+  const auto it = g_died.find(id);
+  if (it == g_died.end() || it->second == 0) return -1;
+  return static_cast<long long>(now) - static_cast<long long>(it->second);
+}
+
+// --- An NPC caster's repeat (a Magic action): by chance, as build 1b's Bonus Action repeats ---
+
+bool NpcRepeatsMagic(void* creature, uint32_t id, const char* what) {
+  void* stats = StatsOf(creature);
+  const int intelligence = stats ? engine::AbilityScore(stats, 3) : 10;
+  const int wisdom = stats ? engine::AbilityScore(stats, 4) : 10;
+  const int chance = rules::NpcBonusRepeatChance(intelligence, wisdom, g_config.npc_bonus_repeat_base,
+                                                 g_config.npc_bonus_repeat_per_mod);
+  const int d100 = RollEngineDice(1, 100);
+  const bool repeats = rules::NpcBonusRepeats(chance, d100);
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X %s by chance (Intelligence %d, Wisdom %d: %d%%): d100 %d - %s", id, what, intelligence,
+        wisdom, chance, d100, repeats ? "used, its action this round" : "not this round");
+  }
+  return repeats;
+}
+
+// Its repeat row cast at its foe, as the feat would (its action): Dragon's Breath's AI cast.
+const char* const kNpcRepeatCast = R"nss(
+object a = StringToObject("$AIM");
+AssignCommand(OBJECT_SELF, ClearAllActions());
+AssignCommand(OBJECT_SELF, ActionCastSpellAtObject($ROW, a, METAMAGIC_ANY, TRUE, 0, PROJECTILE_PATH_TYPE_DEFAULT, FALSE));
+)nss";
+
+void NpcRepeatCast(uint32_t id, uint32_t foe, int row, const char* what) {
+  std::string code = kNpcRepeatCast;
+  Replace(&code, "$AIM", Hex(foe));
+  Replace(&code, "$ROW", std::to_string(row));
+  Run(code, id, what);
+}
+
+// The point a cast or a repeat is aimed at: its creature's place (and the creature), else the spell's location.
+struct AimPoint {
+  uint32_t target = 0;  // a creature aimed at (0: a point)
+  float x = 0.0f, y = 0.0f, z = 0.0f;
+  bool ok = false;
+};
+
+AimPoint AimOfSpell(uint32_t self, void* caster, const rules::Spell2024& spell) {
+  AimPoint aim;
+  const std::vector<Entry> one = OneTarget(self, spell, "0", -1, Look());
+  void* creature = one.empty() ? nullptr : CreatureById(ParseId(one[0].target));
+  if (creature) {
+    aim.target = ParseId(one[0].target);
+    aim.x = Field<float>(creature, ee::kObjectPositionX);
+    aim.y = Field<float>(creature, ee::kObjectPositionY);
+    aim.z = Field<float>(creature, ee::kObjectPositionZ);
+    aim.ok = true;
+    return aim;
+  }
+  aim.ok = SpotOfSpell(self, caster, &aim.x, &aim.y, &aim.z);
+  return aim;
+}
+
+// The caster sees the point (its eyes to a metre over it, the engine's line of sight).
+const char* const kPointSeen = R"nss(
+vector e = GetPosition(OBJECT_SELF); e.z += $EYE;
+SetLocalInt(OBJECT_SELF, "n5s_sees", LineOfSightVector(e, Vector($X, $Y, $Z + 1.0)));
+)nss";
+
+bool PointSeen(uint32_t self, void* caster, float x, float y, float z) {
+  std::string code = kPointSeen;
+  Replace(&code, "$EYE", Float(rules::EyeHeight(Field<int32_t>(caster, ee::kCreatureSize))));
+  Replace(&code, "$X", Float(x));
+  Replace(&code, "$Y", Float(y));
+  Replace(&code, "$Z", Float(z));
+  Run(code, self, "a point's sight");
+  return engine::GetLocalInt(caster, "n5s_sees") != 0;
+}
+
+// --- Call Lightning: a storm cloud, a bolt now and again ---
+
+struct Storm {
+  int row = rules::kCallLightning;  // the row its mark carries (the one cast: Concentration's)
+  int slot = 3;
+  int dice = 3;
+  int dc = 10;
+  bool storm = false;  // cast outdoors in a storm: 1d10 more
+  void* area = nullptr;  // the cloud's area (the caster's at the cast)
+  float x = 0.0f, y = 0.0f, z = 0.0f;  // the cloud's centre, on the ground under it
+  uint32_t npc_rounds = 0;  // an NPC caster's round it last called a bolt in
+  int bolts = 0;
+};
+std::unordered_map<uint32_t, Storm> g_storms;  // by caster
+
+// The caster's area: an interior, above ground, its weather now (WEATHER_*: 0 clear, 1 rain, 2 snow).
+const char* const kStormHere = R"nss(
+object a = GetArea(OBJECT_SELF);
+SetLocalInt(OBJECT_SELF, "n5s_interior", GetIsAreaInterior(a));
+SetLocalInt(OBJECT_SELF, "n5s_above", GetIsAreaAboveGround(a) == AREA_ABOVEGROUND);
+SetLocalInt(OBJECT_SELF, "n5s_weather", GetWeather(a));
+)nss";
+
+// The cloud: an area of effect with no scripts at its centre (the cast's, so Concentration holds it and ends it).
+const char* const kCloudMake = R"nss(
+location l = Location(GetArea(OBJECT_SELF), Vector($X, $Y, $Z), 0.0);
+ApplyEffectAtLocation(DURATION_TYPE_TEMPORARY, SetEffectSpellId(EffectAreaOfEffect($AREA, "", "", ""), $ROW), l, $SECONDS);
+)nss";
+
+// Every cloud of the caster's, wherever it is (its spell over, or left in another area).
+const char* const kCloudGone = R"nss(
+int n = 0; object a = GetObjectByTag("$LABEL", n);
+while (GetIsObjectValid(a)) {
+  if (GetAreaOfEffectCreator(a) == OBJECT_SELF) DestroyObject(a);
+  n++; a = GetObjectByTag("$LABEL", n);
+}
+)nss";
+
+// A bolt: its flash at the point, and the creatures within 5 feet of it.
+const char* const kBolt = R"nss(
+location l = Location(GetArea(OBJECT_SELF), Vector($X, $Y, $Z), 0.0);
+ApplyEffectAtLocation(DURATION_TYPE_INSTANT, EffectVisualEffect(VFX_IMP_LIGHTNING_M), l);
+string r = "";
+object t = GetFirstObjectInShape(SHAPE_SPHERE, $RADIUS, l, FALSE, OBJECT_TYPE_CREATURE);
+while (GetIsObjectValid(t)) {
+  if (!GetIsDead(t)) r += ObjectToString(t) + ":0;";
+  t = GetNextObjectInShape(SHAPE_SPHERE, $RADIUS, l, FALSE, OBJECT_TYPE_CREATURE);
+}
+SetLocalString(OBJECT_SELF, "n5s_hits", r);
+)nss";
+
+float PlaneMetres(float ax, float ay, float bx, float by) {
+  const float dx = ax - bx;
+  const float dy = ay - by;
+  return std::sqrt(dx * dx + dy * dy);
+}
+
+void CloudGone(uint32_t self) {
+  std::string code = kCloudGone;
+  Replace(&code, "$LABEL", kCloudLabel);
+  Run(code, self, "Call Lightning's cloud");
+}
+
+// Each creature within 5 feet of the point: a Dexterity save against the cast's DC for half of one roll.
+void Bolt(uint32_t self, void* caster, const rules::Spell2024& spell, Storm& storm, float x, float y, float z,
+          const char* how) {
+  const float ground[3] = {x, y, z};
+  ScopedAreaOrigin origin(ground, rules::AreaOrigin::kTop, rules::kCylinderHeightFeet);  // from the cloud above
+  std::string code = kBolt;
+  Replace(&code, "$X", Float(x));
+  Replace(&code, "$Y", Float(y));
+  Replace(&code, "$Z", Float(z));
+  Replace(&code, "$RADIUS", Float(rules::FeetToMetres(rules::kCallLightningBoltFeet) + kSlack));
+  Run(code, self, spell.script);
+  const int full = RollEngineDice(storm.dice, spell.die);
+  ++storm.bolts;
+  std::string log;
+  int inside = 0;
+  for (const Entry& one : Entries(caster)) {
+    if (LeftOutOfArea(caster, spell.row, ParseId(one.target))) {  // #166: overhead cover from the cloud
+      log += "; 0x" + one.target + " behind Total Cover - left out";
+      continue;
+    }
+    const int dealt = ReflexHalfAgainst(self, spell.script, storm.row, one.target, full, storm.dc);
+    if (dealt < 0) continue;
+    ++inside;
+    const bool landed = Damage(self, spell, one.target, dealt, rules::kDamageTypeLightning, "VFX_IMP_LIGHTNING_S", Look());
+    log += "; 0x" + one.target + " " + std::to_string(dealt) + (dealt == full ? "" : " (saved)") + (landed ? "" : " - immune");
+  }
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Call Lightning's bolt %d (%s; a level %d slot%s, DC %d) at %.1f, %.1f (%.1f m from the "
+        "cloud's centre): %s = %d Lightning, Dexterity save for half - %d within 5 feet%s",
+        self, storm.bolts, how, storm.slot, storm.storm ? ", outdoors in a storm: 1d10 more" : "", storm.dc, x, y,
+        PlaneMetres(x, y, storm.x, storm.y), Dice(storm.dice, spell.die).c_str(), full, inside,
+        log.empty() ? "" : log.c_str());
+  }
+}
+
+const char* BoltRefusalKey(rules::BoltAgain now) {
+  switch (now) {
+    case rules::BoltAgain::kOtherArea: return "spells2024.call_lightning_again_area";
+    case rules::BoltAgain::kNotUnder: return "spells2024.call_lightning_again_far";
+    case rules::BoltAgain::kNotSeen: return "spells2024.call_lightning_again_unseen";
+    default: return "";
+  }
+}
+
+const char* BoltRefusalWords(rules::BoltAgain now) {
+  switch (now) {
+    case rules::BoltAgain::kOtherArea: return "the cloud is in another area";
+    case rules::BoltAgain::kNotUnder: return "not under the cloud (60 feet from its centre)";
+    case rules::BoltAgain::kNotSeen: return "the caster can't see the point";
+    default: return "fine";
+  }
+}
+
+// Whether a bolt may strike at the point (a creature's, `creature` it): under the cloud, seen, in its area.
+rules::BoltAgain BoltAgainAt(uint32_t self, void* caster, const Storm& storm, void* creature, float x, float y, float z,
+                             float* metres) {
+  *metres = PlaneMetres(x, y, storm.x, storm.y);
+  const uint32_t aimed = creature ? Field<uint32_t>(creature, ee::kObjectId) : 0;
+  const bool same = engine::AreaOf(caster) == storm.area;
+  const bool seen = same && (creature == caster || (creature && engine::Sees(caster, aimed)) ||
+                             PointSeen(self, caster, x, y, z));
+  return rules::CallLightningAgainNow(same, *metres, creature ? kSlack : 0.0f, seen);
+}
+
+void CallLightningAgain(uint32_t self, void* caster, const rules::Spell2024& spell) {
+  const auto it = g_storms.find(self);
+  if (it == g_storms.end() || !HasSpellEffect(caster, it->second.row, -1, self)) {
+    TellPlayer(self, PlayerText("spells2024.call_lightning_again_no"));
+    return;
+  }
+  const AimPoint aim = AimOfSpell(self, caster, spell);
+  if (!aim.ok) {
+    TellPlayer(self, PlayerText("spells2024.call_lightning_again_pick"));
+    return;
+  }
+  float metres = 0.0f;
+  const rules::BoltAgain now = BoltAgainAt(self, caster, it->second, aim.target ? CreatureById(aim.target) : nullptr,
+                                           aim.x, aim.y, aim.z, &metres);
+  if (now != rules::BoltAgain::kOk) {  // a cast the feat's guard didn't see (a script's)
+    TellPlayer(self, PlayerText(BoltRefusalKey(now)));
+    if (LogSlot()) Log("spells2024: 0x%08X Call Lightning: Again - %s (%.1f m)", self, BoltRefusalWords(now), metres);
+    return;
+  }
+  Bolt(self, caster, spell, it->second, aim.x, aim.y, aim.z, "Call Lightning: Again, a Magic action");
+}
+
+void CallLightning(uint32_t self, void* caster, const rules::Spell2024& spell) {
+  const int row = Field<int32_t>(caster, ee::kObjectLastSpellId);
+  if (row == rules::kCallLightningAgain) {
+    CallLightningAgain(self, caster, spell);
+    return;
+  }
+  const AimPoint aim = AimOfSpell(self, caster, spell);
+  if (!aim.ok) {
+    if (LogSlot()) Log("spells2024: 0x%08X Call Lightning - no point to cast it at", self);
+    return;
+  }
+  Run(kStormHere, self, "Call Lightning's weather");
+  const int interior = engine::GetLocalInt(caster, "n5s_interior");
+  const int above = engine::GetLocalInt(caster, "n5s_above");
+  const int weather = engine::GetLocalInt(caster, "n5s_weather");
+  const auto before = g_storms.find(self);
+  if (before != g_storms.end()) {  // a new cast's cloud in place of the last one's (its Concentration is over)
+    CloudGone(self);
+    g_storms.erase(before);
+  }
+  Storm storm;
+  storm.row = row;
+  storm.slot = SlotLevelOf(caster, spell);
+  storm.storm = rules::OutdoorsInAStorm(interior != 0, above != 0, weather);
+  storm.dice = rules::CallLightningDice(storm.slot, storm.storm);
+  storm.dc = SpellSaveDcForClassSlot(caster, -1);
+  storm.area = engine::AreaOf(caster);
+  storm.x = aim.x;
+  storm.y = aim.y;
+  storm.z = aim.z;
+  storm.npc_rounds = CombatRoundsEnded(self);
+  std::string cloud = kCloudMake;
+  Replace(&cloud, "$X", Float(aim.x));
+  Replace(&cloud, "$Y", Float(aim.y));
+  Replace(&cloud, "$Z", Float(aim.z));
+  Replace(&cloud, "$AREA", std::to_string(kAreaCallLightning));
+  Replace(&cloud, "$ROW", std::to_string(row));
+  Replace(&cloud, "$SECONDS", SecondsScript(rules::kCallLightningMinutes));
+  Run(cloud, self, spell.script);
+  Mark(self, spell, Hex(self), row,
+       MarkLook{kTagCallLightning, "EffectIcon(EFFECT_ICON_DAMAGE_INCREASE)",
+                SecondsScript(rules::kCallLightningMinutes), "VFX_IMP_HEAD_ELECTRICITY"});
+  GrantFeat(caster, rules::kFeatCallLightningAgain);
+  if (g_storms.size() > 256) g_storms.clear();
+  Storm& kept = g_storms[self] = storm;
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Call Lightning (a level %d slot, Dexterity DC %d) - the cloud over %.1f, %.1f (a 60-foot "
+        "radius), Concentration up to 10 minutes; the area: interior %d, above ground %d, weather %d - %s; Call "
+        "Lightning: Again (feat %d) granted", self, kept.slot, kept.dc, aim.x, aim.y, interior, above, weather,
+        kept.storm ? "outdoors in a storm (1d10 more)" : "no storm", rules::kFeatCallLightningAgain);
+  }
+  Bolt(self, caster, spell, kept, aim.x, aim.y, aim.z, "the cast");
+  TellPlayer(self, PlayerText("spells2024.call_lightning_cast",
+                              {{"dice", Dice(kept.dice, spell.die)},
+                               {"storm", kept.storm ? PlayerText("spells2024.call_lightning_storm") : std::string()}}));
+}
+
+// --- Vampiric Touch: a melee spell attack that heals the caster ---
+
+struct Drain {
+  int row = rules::kVampiricTouch;  // the row its mark carries
+  int slot = 3;
+  int class_slot = -1;  // the class it was cast from (its later attacks' bonus)
+  uint32_t npc_rounds = 0;
+};
+std::unordered_map<uint32_t, Drain> g_drains;  // by caster
+
+struct DrainDamage {
+  uint32_t target = 0;
+  int heard = -1;
+};
+DrainDamage g_drain_damage;
+
+void DrainDamageHeard(uint32_t /*creator*/, void* target, int damage) {
+  if (!g_drain_damage.target || !target || Field<uint32_t>(target, ee::kObjectId) != g_drain_damage.target) return;
+  g_drain_damage.heard = std::max(0, g_drain_damage.heard) + std::max(0, damage);
+}
+
+void DrainTouch(uint32_t self, void* caster, const rules::Spell2024& spell, const Drain& drain, uint32_t target,
+                const char* how) {
+  void* victim = CreatureById(target);
+  if (!victim || victim == caster) {
+    TellPlayer(self, PlayerText("spells2024.vampiric_touch_again_pick"));
+    return;
+  }
+  std::string code = kSpiritAttack;  // the spell's event and a melee spell attack: "id:result;"
+  Replace(&code, "$TARGET", Hex(target));
+  Replace(&code, "$ROW", std::to_string(rules::kVampiricTouch));
+  {
+    CastAs as(caster, rules::kVampiricTouch, drain.class_slot);
+    Run(code, self, spell.script);
+  }
+  const std::vector<Entry> hits = Entries(caster);
+  if (hits.empty()) return;  // gone, or down already
+  const int result = hits[0].value;
+  std::string log = result == 2 ? "a Critical Hit" : result == 1 ? "a hit" : "a miss";
+  if (result > 0) {
+    const int dice = rules::CriticalDice(rules::SpellDiceAt(spell, drain.slot), result == 2);
+    const int amount = RollEngineDice(dice, spell.die);
+    const int before = HitPointsWithTemporary(victim);
+    g_drain_damage = DrainDamage{target, -1};
+    const bool landed = Damage(self, spell, Hex(target), amount, rules::kDamageTypeNecrotic, "VFX_IMP_NEGATIVE_ENERGY",
+                               Look());
+    const int heard = g_drain_damage.heard;
+    g_drain_damage = DrainDamage();
+    victim = CreatureById(target);
+    const int lost = victim ? before - HitPointsWithTemporary(victim) : 0;
+    const int dealt = landed ? rules::DamageTakenOf(heard, lost) : 0;
+    const int healed = rules::VampiricTouchHealing(dealt);
+    if (landed) HuntersMarkSpellHit(self, target, result == 2);  // build 2a
+    if (healed > 0) {
+      std::string heal = kHeal;
+      Replace(&heal, "$TARGET", Hex(self));
+      Replace(&heal, "$AMOUNT", std::to_string(healed));
+      Replace(&heal, "$ROW", std::to_string(rules::kVampiricTouch));
+      Run(heal, self, spell.script);
+    }
+    TellPlayer(self, PlayerText("spells2024.vampiric_touch_drains", {{"damage", std::to_string(dealt)},
+                                                                     {"name", NameOfId(self, target)},
+                                                                     {"healed", std::to_string(healed)}}));
+    const char* measured = !landed      ? "immune"
+                           : heard >= 0 ? "the engine's damage result"
+                                        : "its hit points before and after";
+    log += ": " + Dice(dice, spell.die) + " = " + std::to_string(amount) + " Necrotic, " + std::to_string(dealt) +
+           " taken (" + measured + "); the caster regains " + std::to_string(healed) + " (half)";
+  }
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Vampiric Touch (a level %d slot, %s) at 0x%08X: %s", self, drain.slot, how, target,
+        log.c_str());
+  }
+}
+
+void VampiricTouchAgain(uint32_t self, void* caster, const rules::Spell2024& spell) {
+  const auto it = g_drains.find(self);
+  if (it == g_drains.end() || !HasSpellEffect(caster, it->second.row, -1, self)) {
+    TellPlayer(self, PlayerText("spells2024.vampiric_touch_again_no"));
+    return;
+  }
+  const std::vector<Entry> one = OneTarget(self, spell, "0", -1, Look());
+  const uint32_t target = one.empty() ? 0 : ParseId(one[0].target);
+  DrainTouch(self, caster, spell, it->second, target, "Vampiric Touch: Again, a Magic action");
+}
+
+void VampiricTouch(uint32_t self, void* caster, const rules::Spell2024& spell) {
+  const int row = Field<int32_t>(caster, ee::kObjectLastSpellId);
+  if (row == rules::kVampiricTouchAgain) {
+    VampiricTouchAgain(self, caster, spell);
+    return;
+  }
+  const uint8_t casting_slot = Field<uint8_t>(caster, ee::kCreatureCastingSlot);
+  const bool from_item = Field<int32_t>(caster, ee::kCreatureCastingFromItem) != 0;
+  Drain drain;
+  drain.row = row;
+  drain.slot = SlotLevelOf(caster, spell);
+  drain.class_slot = !from_item && casting_slot <= 7 ? casting_slot : -1;
+  drain.npc_rounds = CombatRoundsEnded(self);
+  Mark(self, spell, Hex(self), row,
+       MarkLook{kTagVampiricTouch, "EffectIcon(EFFECT_ICON_DAMAGE_INCREASE)",
+                SecondsScript(rules::kVampiricTouchMinutes), "VFX_IMP_HEAD_EVIL"});
+  GrantFeat(caster, rules::kFeatVampiricTouchAgain);
+  if (g_drains.size() > 256) g_drains.clear();
+  const Drain& kept = g_drains[self] = drain;
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Vampiric Touch (a level %d slot, class slot %d) - Concentration up to 1 minute; Vampiric "
+        "Touch: Again (feat %d) granted", self, kept.slot, kept.class_slot, rules::kFeatVampiricTouchAgain);
+  }
+  const std::vector<Entry> one = OneTarget(self, spell, "0", -1, Look());
+  DrainTouch(self, caster, spell, kept, one.empty() ? 0 : ParseId(one[0].target), "the cast");
+  TellPlayer(self, PlayerText("spells2024.vampiric_touch_cast"));
+}
+
+// --- Spirit Guardians: an Emanation that moves with you ---
+
+struct Guardians {
+  int row = rules::kSpiritGuardians;
+  int slot = 3;
+  int dice = 3;
+  int dc = 10;
+  uint32_t type = rules::kDamageTypeRadiant;
+  uint64_t made = 0;  // game ms: cast - the area's own first entries are the creatures already in it
+};
+// The Emanation appearing round a creature isn't its entering that creature's space (no "when it appears" in the
+// spell, as Cloud of Daggers has): those in it as it's cast are slowed now and save at the end of their turn there.
+constexpr uint64_t kGuardiansAppearMs = 1000;
+std::unordered_map<uint32_t, Guardians> g_guardians;  // by caster
+std::unordered_map<uint32_t, std::unordered_set<uint32_t>> g_guarded;  // creature -> the Spirit Guardians it's slowed in
+struct GuardianSave {
+  uint32_t rounds = 0;
+  uint64_t at = 0;
+};
+std::unordered_map<uint64_t, GuardianSave> g_guardian_saves;  // (caster, creature) -> its last save: once a turn
+
+const char* const kGuardiansMake = R"nss(
+ApplyEffectToObject(DURATION_TYPE_TEMPORARY, SetEffectSpellId(EffectAreaOfEffect($AREA, "n5_s_spiritga", "n5_s_spiritgc",
+                    "n5_s_spiritgb"), $ROW), OBJECT_SELF, $SECONDS);
+ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectVisualEffect($VIS), OBJECT_SELF);
+)nss";
+
+// A Wisdom save against the cast's DC, the spell's (hostile) event first: 0 failed, 1 succeeded, -1 gone.
+const char* const kGuardianSave = R"nss(
+object t = StringToObject("$TARGET"); int s = -1;
+if (GetIsObjectValid(t) && !GetIsDead(t)) {
+  SignalEvent(t, EventSpellCastAt(OBJECT_SELF, $ROW, TRUE));
+  s = WillSave(t, $DC, SAVING_THROW_TYPE_NONE, OBJECT_SELF);
+}
+SetLocalInt(OBJECT_SELF, "n5s_save", s);
+)nss";
+
+void GuardianTouch(uint32_t area, uint32_t id, const char* when, bool entering) {
+  const uint32_t caster_id = AreaCreator(area);
+  const auto it = g_guardians.find(caster_id);
+  void* caster = CreatureById(caster_id);
+  void* creature = CreatureById(id);
+  if (it == g_guardians.end() || !caster || !creature || id == caster_id || engine::IsDeadOrDying(creature)) return;
+  if (!rules::SpiritGuardiansAffects(false, engine::IsEnemy(caster, id))) return;  // you, your allies, the neutral
+  if (LeftOutOfArea(caster, rules::kSpiritGuardians, id)) return;  // #166: Total Cover from you - not in it
+  if (g_guarded.size() > 512) g_guarded.clear();
+  g_guarded[id].insert(area);  // Speed halved while it's in it
+  const uint64_t now = GameMs();
+  if (entering && now < it->second.made + kGuardiansAppearMs) {
+    if (LogSlot()) {
+      Log("spells2024: 0x%08X's Spirit Guardians appears round 0x%08X - slowed, no save until the end of its turn",
+          caster_id, id);
+    }
+    return;
+  }
+  const uint64_t key = CastKey(caster_id, static_cast<int>(id));
+  const uint32_t rounds = CombatRoundsEnded(id);
+  const auto last = g_guardian_saves.find(key);
+  if (last != g_guardian_saves.end() &&
+      rules::SameTurn(last->second.rounds, rounds,
+                      static_cast<long long>(now) - static_cast<long long>(last->second.at))) {
+    return;  // "A creature makes this save only once per turn."
+  }
+  if (g_guardian_saves.size() > 1024) g_guardian_saves.clear();
+  g_guardian_saves[key] = GuardianSave{rounds, now};
+  const Guardians& guardians = it->second;
+  const rules::Spell2024* spell = rules::Spell2024Of(rules::kSpiritGuardians);
+  if (!spell) return;
+  std::string code = kGuardianSave;
+  Replace(&code, "$TARGET", Hex(id));
+  Replace(&code, "$ROW", std::to_string(guardians.row));
+  Replace(&code, "$DC", std::to_string(guardians.dc));
+  RememberSaveDc2024(caster_id, guardians.dc);
+  Run(code, caster_id, spell->script);
+  const int save = engine::GetLocalInt(caster, kVarSave);
+  if (save < 0) return;
+  const int full = RollEngineDice(guardians.dice, spell->die);
+  const int dealt = rules::DamageAfterSave(full, save != 0, true);
+  const bool radiant = guardians.type == rules::kDamageTypeRadiant;
+  const bool landed = Damage(caster_id, *spell, Hex(id), dealt, guardians.type,
+                             radiant ? "VFX_IMP_SUNSTRIKE" : "VFX_IMP_NEGATIVE_ENERGY", Look());
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X's Spirit Guardians (a level %d slot) on 0x%08X (%s): Wisdom save DC %d %s - %s = %d, "
+        "%d %s%s", caster_id, guardians.slot, id, when, guardians.dc, SaveWord(save).c_str(),
+        Dice(guardians.dice, spell->die).c_str(), full, dealt, radiant ? "Radiant" : "Necrotic",
+        landed ? "" : " - immune");
+  }
+}
+
+void GuardiansEnter(uint32_t area) {
+  for (uint32_t id : AreaCreatures(area, kEntering)) {
+    GuardianTouch(area, id, "it entered, or the Emanation reached it", true);
+  }
+}
+
+void GuardiansRound(uint32_t area) {
+  for (uint32_t id : AreaCreatures(area, kInside)) GuardianTouch(area, id, "the end of its turn there", false);
+}
+
+void GuardiansExit(uint32_t area) {
+  for (uint32_t id : AreaCreatures(area, kExiting)) {
+    const auto it = g_guarded.find(id);
+    if (it == g_guarded.end()) continue;
+    it->second.erase(area);
+    if (it->second.empty()) g_guarded.erase(it);
+  }
+}
+
+// "Any other creature's Speed is halved in the Emanation" (after Dash's, Longstrider's and Difficult Terrain's).
+float GuardianSpeed(void* creature, float factor) {
+  if (g_guarded.empty() || !creature || !Faithful()) return factor;
+  const auto it = g_guarded.find(Field<uint32_t>(creature, ee::kObjectId));
+  if (it == g_guarded.end()) return factor;
+  for (uint32_t area : it->second) {
+    if (GameObjectById(area)) return rules::SpiritGuardiansSpeedFactor(factor, true);
+  }
+  return factor;
+}
+
+void SpiritGuardians(uint32_t self, void* caster, const rules::Spell2024& spell) {
+  const int row = Field<int32_t>(caster, ee::kObjectLastSpellId);
+  Run("SetLocalInt(OBJECT_SELF, \"n5s_evil\", GetAlignmentGoodEvil(OBJECT_SELF) == ALIGNMENT_EVIL);", self,
+      "Spirit Guardians' alignment");
+  const bool evil = engine::GetLocalInt(caster, "n5s_evil") != 0;
+  Guardians guardians;
+  guardians.row = row;
+  guardians.slot = SlotLevelOf(caster, spell);
+  guardians.dice = rules::SpellDiceAt(spell, guardians.slot);
+  guardians.dc = SpellSaveDcForClassSlot(caster, -1);
+  guardians.type = rules::SpiritGuardiansDamageType(evil);
+  guardians.made = GameMs();
+  if (g_guardians.size() > 256) g_guardians.clear();
+  g_guardians[self] = guardians;  // before the area: its first creatures enter as it's made
+  std::string code = kGuardiansMake;
+  Replace(&code, "$AREA", std::to_string(evil ? kAreaSpiritGuardiansEvil : kAreaSpiritGuardians));
+  Replace(&code, "$ROW", std::to_string(row));
+  Replace(&code, "$SECONDS", SecondsScript(rules::kSpiritGuardiansMinutes));
+  Replace(&code, "$VIS", evil ? "VFX_IMP_PULSE_NEGATIVE" : "VFX_IMP_PULSE_HOLY");
+  Run(code, self, spell.script);
+  TellPlayer(self, PlayerText("spells2024.spirit_guardians_cast",
+                              {{"spirits", PlayerText(evil ? "spells2024.spirit_guardians_fiendish"
+                                                           : "spells2024.spirit_guardians_angelic")},
+                               {"dice", Dice(guardians.dice, spell.die)},
+                               {"type", evil ? "Necrotic" : "Radiant"}}));
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Spirit Guardians (a level %d slot, Wisdom DC %d, %s %s) - a 15-foot Emanation on it, "
+        "Concentration up to 10 minutes; its enemies affected (Speed halved, a save once a turn)", self, guardians.slot,
+        guardians.dc, Dice(guardians.dice, spell.die).c_str(), evil ? "Necrotic (evil)" : "Radiant");
+  }
+}
+
+// --- Mass Healing Word: six chosen for you (Q8 A) ---
+
+// The caster and its allies within 60 feet, dying ones too (not the dead): "id:missing:maximum;".
+const char* const kMassHealGather = R"nss(
+location here = GetLocation(OBJECT_SELF);
+int mine = GetMaxHitPoints(OBJECT_SELF);
+string r = ObjectToString(OBJECT_SELF) + ":" + IntToString(mine - GetCurrentHitPoints(OBJECT_SELF)) + ":" +
+           IntToString(mine) + ";";
+object t = GetFirstObjectInShape(SHAPE_SPHERE, $REACH, here, FALSE, OBJECT_TYPE_CREATURE);
+while (GetIsObjectValid(t)) {
+  int hp = GetCurrentHitPoints(t);
+  if (t != OBJECT_SELF && hp > -10 && (GetIsPC(t) || !GetIsDead(t)) &&
+      (GetIsFriend(t, OBJECT_SELF) || GetFactionEqual(t, OBJECT_SELF) || GetMaster(t) == OBJECT_SELF ||
+       GetMaster(OBJECT_SELF) == t)) {
+    r += ObjectToString(t) + ":" + IntToString(GetMaxHitPoints(t) - hp) + ":" + IntToString(GetMaxHitPoints(t)) + ";";
+  }
+  t = GetNextObjectInShape(SHAPE_SPHERE, $REACH, here, FALSE, OBJECT_TYPE_CREATURE);
+}
+SetLocalString(OBJECT_SELF, "n5s_hits", r);
+)nss";
+
+void MassHealingWord(uint32_t self, void* caster, const rules::Spell2024& spell) {
+  const int row = Field<int32_t>(caster, ee::kObjectLastSpellId);
+  const CastInfo cast = CastInfoOf(self, caster, spell.level, spell.name);
+  if (!cast.ok) return;
+  const int modifier =
+      cast.bonus ? CastingModifierOfClassSlot(caster, cast.class_slot) : SpellcastingModifier2024(caster);
+  std::string code = kMassHealGather;
+  Replace(&code, "$REACH", Float(rules::FeetToMetres(rules::kMassHealingWordFeet) + 2.0f * kSlack));
+  Run(code, self, spell.script);
+  std::vector<rules::HealCandidate> candidates;
+  for (const Entry& one : Entries(caster)) {
+    rules::HealCandidate candidate;
+    candidate.id = ParseId(one.target);
+    candidate.missing = one.value;
+    candidate.maximum = static_cast<int>(one.side);
+    candidate.ally = true;  // the gather's: the caster and its allies
+    candidate.seen = candidate.id == self || engine::Sees(caster, candidate.id);
+    candidates.push_back(candidate);
+  }
+  const std::vector<uint32_t> picked = rules::MassHealingWordTargetsOf(self, candidates);
+  if (picked.empty()) {
+    TellPlayer(self, PlayerText("spells2024.mass_healing_word_none"));
+    if (LogSlot()) Log("spells2024: 0x%08X Mass Healing Word - no ally it sees within 60 feet is hurt (%zu looked at)",
+                       self, candidates.size());
+    return;
+  }
+  const int dice = rules::SpellDiceAt(spell, cast.slot);
+  std::string log;
+  for (uint32_t id : picked) {
+    const int roll = RollEngineDice(dice, spell.die);
+    const int amount = roll + modifier > 0 ? roll + modifier : 0;
+    std::string heal = kHeal;
+    Replace(&heal, "$TARGET", Hex(id));
+    Replace(&heal, "$AMOUNT", std::to_string(amount));
+    Replace(&heal, "$ROW", std::to_string(row));
+    // The slot's level where the Life Domain's Disciple of Life reads a cast's (GetLastSpellLevel), as Healing Word's.
+    const uint8_t before = Field<uint8_t>(caster, kCreatureLastSpellLevel);
+    SetField<uint8_t>(caster, kCreatureLastSpellLevel, static_cast<uint8_t>(cast.slot));
+    Run(heal, self, spell.script);
+    SetField<uint8_t>(caster, kCreatureLastSpellLevel, before);
+    TellPlayer(self, PlayerText("spells2024.mass_healing_word_heals",
+                                {{"name", NameOfId(self, id)}, {"healed", std::to_string(amount)}}));
+    int missing = 0;
+    for (const rules::HealCandidate& c : candidates) {
+      if (c.id == id) missing = c.missing;
+    }
+    log += "; 0x" + Hex(id) + " (" + std::to_string(missing) + " missing) " + Dice(dice, spell.die) + " = " +
+           std::to_string(roll) + " " + Signed(modifier) + " = " + std::to_string(amount);
+  }
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Mass Healing Word (a level %d slot%s) - %zu of %zu allies within 60 feet it sees, the most "
+        "hurt first%s", self, cast.slot, cast.bonus ? ", a Bonus Action" : "", picked.size(), candidates.size(),
+        log.c_str());
+  }
+}
+
+// --- Revivify: a creature dead within the last minute ---
+
+// The creature touched (`$TARGET`, a creature), else the nearest dead one within 5 feet of the point: "id:raiseable;".
+const char* const kReviveTarget = R"nss(
+object t = StringToObject("$TARGET"); string r = "";
+if (!GetIsObjectValid(t) || GetObjectType(t) != OBJECT_TYPE_CREATURE) {
+  t = OBJECT_INVALID;
+  location l = Location(GetArea(OBJECT_SELF), Vector($X, $Y, $Z), 0.0);
+  float best = 99.0;
+  object o = GetFirstObjectInShape(SHAPE_SPHERE, $RADIUS, l, FALSE, OBJECT_TYPE_CREATURE);
+  while (GetIsObjectValid(o)) {
+    if (o != OBJECT_SELF && GetIsDead(o)) {
+      float d = GetDistanceBetweenLocations(GetLocation(o), l);
+      if (d < best) { best = d; t = o; }
+    }
+    o = GetNextObjectInShape(SHAPE_SPHERE, $RADIUS, l, FALSE, OBJECT_TYPE_CREATURE);
+  }
+}
+if (GetIsObjectValid(t)) r = ObjectToString(t) + ":" + IntToString(GetIsRaiseable(t)) + ";";
+SetLocalString(OBJECT_SELF, "n5s_hits", r);
+)nss";
+
+const char* const kRevive = R"nss(
+object t = StringToObject("$TARGET");
+if (!GetIsObjectValid(t)) return;
+ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectResurrection(), t);
+ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectVisualEffect(VFX_IMP_RAISE_DEAD), t);
+)nss";
+
+struct ReviveTarget {
+  uint32_t id = 0;  // 0: none found
+  rules::Revive now = rules::Revive::kNotDead;
+  long long ms = -1;
+};
+
+ReviveTarget FindReviveTarget(uint32_t self, void* caster, uint32_t target, float x, float y, float z) {
+  ReviveTarget found;
+  std::string code = kReviveTarget;
+  Replace(&code, "$TARGET", ObjectHex(target));
+  Replace(&code, "$X", Float(x));
+  Replace(&code, "$Y", Float(y));
+  Replace(&code, "$Z", Float(z));
+  Replace(&code, "$RADIUS", Float(rules::FeetToMetres(5) + kSlack));
+  Run(code, self, "Revivify's creature");
+  const std::vector<Entry> one = Entries(caster);
+  if (one.empty()) return found;
+  found.id = ParseId(one[0].target);
+  void* creature = CreatureById(found.id);
+  found.ms = MsSinceDeath(found.id, GameMs());
+  found.now = rules::RevivifyNow(IsDead(creature), one[0].value != 0, found.ms);
+  return found;
+}
+
+const char* ReviveRefusalKey(rules::Revive now) {
+  switch (now) {
+    case rules::Revive::kNotDead: return "spells2024.refuse_revivify_not_dead";
+    case rules::Revive::kNotRaiseable: return "spells2024.refuse_revivify_not_raiseable";
+    case rules::Revive::kUnknown: return "spells2024.refuse_revivify_unknown";
+    case rules::Revive::kTooLate: return "spells2024.refuse_revivify_too_late";
+    default: return "spells2024.refuse_revivify_none";
+  }
+}
+
+const char* ReviveWords(rules::Revive now) {
+  switch (now) {
+    case rules::Revive::kOk: return "dead within the last minute";
+    case rules::Revive::kNotDead: return "not dead";
+    case rules::Revive::kNotRaiseable: return "not raiseable (its module's)";
+    case rules::Revive::kUnknown: return "dead since before this game was loaded";
+    case rules::Revive::kTooLate: return "dead more than a minute";
+  }
+  return "?";
+}
+
+void Revivify(uint32_t self, void* caster, const rules::Spell2024& spell) {
+  const std::vector<Entry> one = OneTarget(self, spell, "0", -1, Look());
+  float x = 0.0f, y = 0.0f, z = 0.0f;
+  SpotOfSpell(self, caster, &x, &y, &z);
+  const ReviveTarget found = FindReviveTarget(self, caster, one.empty() ? 0 : ParseId(one[0].target), x, y, z);
+  if (!found.id || found.now != rules::Revive::kOk) {  // a cast with no order (the order's refused before)
+    TellPlayer(self, PlayerText("spells2024.refused",
+                                {{"name", std::string(spell.name)},
+                                 {"why", PlayerText(found.id ? ReviveRefusalKey(found.now)
+                                                             : "spells2024.refuse_revivify_none")}}));
+    if (LogSlot()) Log("spells2024: 0x%08X Revivify at 0x%08X - %s (%lld ms since its death)", self, found.id,
+                       found.id ? ReviveWords(found.now) : "no dead creature there", found.ms);
+    return;
+  }
+  std::string code = kRevive;
+  Replace(&code, "$TARGET", Hex(found.id));
+  Run(code, self, spell.script);
+  void* revived = CreatureById(found.id);
+  const bool back = revived && !IsDead(revived);
+  if (back) g_died.erase(found.id);
+  const std::string line = PlayerText(back ? "spells2024.revivify_revives" : "spells2024.revivify_failed",
+                                      {{"name", NameOfId(self, found.id)}});
+  TellPlayer(self, line);
+  if (found.id != self) TellPlayer(found.id, line);
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Revivify on 0x%08X (dead %.1f s of game time) - %s, %d HP", self, found.id,
+        found.ms / 1000.0, back ? "revived" : "STILL DEAD after EffectResurrection",
+        revived ? Field<int16_t>(revived, ee::kObjectCurrentHitPoints) : 0);
+  }
+}
+
+// The order (OrderGuard's): refused before anything is spent - no dead creature there, or one Revivify can't bring
+// back. Vampiric Touch at yourself: "one creature within reach", not you.
+bool Level3Order(void* creature, uint32_t id, const SpellOrder& order) {
+  const int spell = static_cast<int>(order.spell);
+  if (spell == rules::kVampiricTouch && order.target == id) {
+    return Refuse(id, SpellNameOf(spell), PlayerText("spells2024.refuse_vampiric_self"), order.target);
+  }
+  if (spell != rules::kRevivify) return false;
+  const ReviveTarget found = FindReviveTarget(id, creature, order.target, order.x, order.y, order.z);
+  if (found.id && found.now == rules::Revive::kOk) return false;
+  if (LogSlot()) Log("spells2024: 0x%08X Revivify at 0x%08X refused - %s (%lld ms since its death)", id, found.id,
+                     found.id ? ReviveWords(found.now) : "no dead creature there", found.ms);
+  return Refuse(id, SpellNameOf(spell),
+                PlayerText(found.id ? ReviveRefusalKey(found.now) : "spells2024.refuse_revivify_none"), order.target);
+}
+
+// --- The feats' guard: refused before the action is spent ---
+
+bool Level3FeatGuard(void* creature, uint32_t id, int feat) {
+  if (feat == rules::kFeatCallLightningAgain) {
+    const auto it = g_storms.find(id);
+    if (it == g_storms.end() || !HasSpellEffect(creature, it->second.row, -1, id)) {
+      TellPlayer(id, PlayerText("spells2024.call_lightning_again_no"));
+      TakeFeat(creature, feat);
+      return false;
+    }
+    const uint32_t picked = CurrentFeatUseTarget();
+    void* target = picked != ee::kObjectInvalid ? CreatureById(picked) : nullptr;
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    if (target) {
+      x = Field<float>(target, ee::kObjectPositionX);
+      y = Field<float>(target, ee::kObjectPositionY);
+      z = Field<float>(target, ee::kObjectPositionZ);
+    } else if (picked != ee::kObjectInvalid || !CurrentFeatUseLocation(&x, &y, &z)) {
+      TellPlayer(id, PlayerText("spells2024.call_lightning_again_pick"));
+      return false;
+    }
+    float metres = 0.0f;
+    const rules::BoltAgain now = BoltAgainAt(id, creature, it->second, target, x, y, z, &metres);
+    if (now != rules::BoltAgain::kOk) {
+      TellPlayer(id, PlayerText(BoltRefusalKey(now)));
+      if (LogSlot()) Log("spells2024: 0x%08X Call Lightning: Again refused - %s (%.1f m from the cloud's centre)", id,
+                         BoltRefusalWords(now), metres);
+      return false;
+    }
+    return true;
+  }
+  if (feat == rules::kFeatVampiricTouchAgain) {
+    const auto it = g_drains.find(id);
+    if (it == g_drains.end() || !HasSpellEffect(creature, it->second.row, -1, id)) {
+      TellPlayer(id, PlayerText("spells2024.vampiric_touch_again_no"));
+      TakeFeat(creature, feat);
+      return false;
+    }
+    const uint32_t picked = CurrentFeatUseTarget();
+    void* target = picked != ee::kObjectInvalid ? CreatureById(picked) : nullptr;
+    if (!target || target == creature || engine::IsDeadOrDying(target)) {
+      TellPlayer(id, PlayerText("spells2024.vampiric_touch_again_pick"));
+      return false;
+    }
+    return true;
+  }
+  return true;
+}
+
+// --- Each creature update: deaths noted, the spells' ends, an NPC's repeats ---
+
+void StormUpdate(void* creature, uint32_t id) {
+  const auto it = g_storms.find(id);
+  if (it == g_storms.end()) return;
+  Storm& storm = it->second;
+  const bool lasts = !engine::IsDeadOrDying(creature) && HasSpellEffect(creature, storm.row, -1, id);
+  const bool left = engine::AreaOf(creature) != storm.area;
+  if (!lasts || left) {
+    if (lasts) {  // its cloud left in another area: the spell ends - its mark off, so Concentration ends
+      std::string code = kUnmark;
+      Replace(&code, "$TAG", kTagCallLightning);
+      Run(code, id, "Call Lightning's end");
+      TellPlayer(id, PlayerText("spells2024.call_lightning_left"));
+    }
+    CloudGone(id);
+    TakeFeat(creature, rules::kFeatCallLightningAgain);
+    if (LogSlot()) Log("spells2024: 0x%08X Call Lightning ends - %s (%d bolt(s))", id,
+                       lasts ? "its cloud left in another area" : "the storm clears", storm.bolts);
+    g_storms.erase(it);
+    return;
+  }
+  if (IsPlayerCreature(creature) || !Field<int32_t>(creature, ee::kCreatureInCombat)) return;
+  const uint32_t rounds = CombatRoundsEnded(id);
+  if (rounds == storm.npc_rounds) return;
+  storm.npc_rounds = rounds;  // an NPC's round: a bolt at the creature it fights, under the cloud and seen
+  const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
+  void* target = foe != ee::kObjectInvalid ? CreatureById(foe) : nullptr;
+  if (!target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe)) return;
+  float metres = 0.0f;
+  if (BoltAgainAt(id, creature, storm, target, Field<float>(target, ee::kObjectPositionX),
+                  Field<float>(target, ee::kObjectPositionY), Field<float>(target, ee::kObjectPositionZ),
+                  &metres) != rules::BoltAgain::kOk) {
+    return;
+  }
+  if (!NpcRepeatsMagic(creature, id, "Call Lightning: Again")) return;
+  NpcRepeatCast(id, foe, rules::kCallLightningAgain, "Call Lightning: Again (its AI)");
+}
+
+void DrainUpdate(void* creature, uint32_t id) {
+  const auto it = g_drains.find(id);
+  if (it == g_drains.end()) return;
+  Drain& drain = it->second;
+  if (engine::IsDeadOrDying(creature) || !HasSpellEffect(creature, drain.row, -1, id)) {
+    TakeFeat(creature, rules::kFeatVampiricTouchAgain);
+    g_drains.erase(it);
+    if (LogSlot()) Log("spells2024: 0x%08X Vampiric Touch ends", id);
+    return;
+  }
+  if (IsPlayerCreature(creature) || !Field<int32_t>(creature, ee::kCreatureInCombat)) return;
+  const uint32_t rounds = CombatRoundsEnded(id);
+  if (rounds == drain.npc_rounds) return;
+  drain.npc_rounds = rounds;  // an NPC's round: the attack again at the creature it fights, within reach
+  const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
+  void* target = foe != ee::kObjectInvalid ? CreatureById(foe) : nullptr;
+  if (!target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe) ||
+      engine::EdgeDistance(creature, target) > rules::FeetToMetres(5) + kSlack) {
+    return;
+  }
+  if (!NpcRepeatsMagic(creature, id, "Vampiric Touch: Again")) return;
+  NpcRepeatCast(id, foe, rules::kVampiricTouchAgain, "Vampiric Touch: Again (its AI)");
+}
+
+void GuardiansUpdate(void* creature, uint32_t id) {
+  const auto it = g_guardians.find(id);
+  if (it == g_guardians.end()) return;
+  if (!engine::IsDeadOrDying(creature) && HasSpellEffect(creature, it->second.row, -1, id)) return;
+  g_guardians.erase(it);
+  if (LogSlot()) Log("spells2024: 0x%08X Spirit Guardians ends - the spirits go", id);
+}
+
+void Level3bUpdate(void* creature) {
+  if (!creature || !Faithful()) return;
+  const uint32_t id = Field<uint32_t>(creature, ee::kObjectId);
+  DeathWatch(creature, id, GameMs());
+  if (!g_storms.empty()) StormUpdate(creature, id);
+  if (!g_drains.empty()) DrainUpdate(creature, id);
+  if (!g_guardians.empty()) GuardiansUpdate(creature, id);
+  if (!g_guarded.empty()) {
+    const auto it = g_guarded.find(id);
+    if (it != g_guarded.end()) {
+      for (auto area = it->second.begin(); area != it->second.end();) {
+        area = GameObjectById(*area) ? std::next(area) : it->second.erase(area);
+      }
+      if (it->second.empty()) g_guarded.erase(it);
+    }
+  }
+}
+
+void Level3bGameStarted() {
+  g_died.clear();
+  g_level3b_started = GameMs();
+  g_storms.clear();
+  g_drains.clear();
+  g_drain_damage = DrainDamage();
+  g_guardians.clear();
+  g_guarded.clear();
+  g_guardian_saves.clear();
+}
+
+bool InstallLevel3b() {
+  return AddScriptHandler("n5_s_spiritga", &GuardiansEnter) && AddScriptHandler("n5_s_spiritgc", &GuardiansRound) &&
+         AddScriptHandler("n5_s_spiritgb", &GuardiansExit) && AddMovementRateAdjuster(&GuardianSpeed) &&
+         AddDamageListener(&DrainDamageHeard) && AddCreatureUpdateListener(&Level3bUpdate) &&
+         AddGameStartListener(&Level3bGameStarted);
+}
+
+}  // namespace
+
 namespace {
 
 void Cast(uint32_t self, int row) {
@@ -7965,6 +8944,12 @@ void Cast(uint32_t self, int row) {
     case rules::kFlameBlade: FlameBlade(self, caster, *spell); return;
     case rules::kDragonsBreath: DragonsBreath(self, caster, *spell); return;
     case rules::kHeatMetal: HeatMetal(self, caster, *spell); return;
+    // #39 level 3 build 2: their slots the cast's (Mass Healing Word's the order's, a Bonus Action); their repeats.
+    case rules::kCallLightning: CallLightning(self, caster, *spell); return;
+    case rules::kVampiricTouch: VampiricTouch(self, caster, *spell); return;
+    case rules::kSpiritGuardians: SpiritGuardians(self, caster, *spell); return;
+    case rules::kMassHealingWord: MassHealingWord(self, caster, *spell); return;
+    case rules::kRevivify: Revivify(self, caster, *spell); return;
   }
   if (row == rules::kHealingWord) {
     HealingWord(self, caster, *spell);  // its slot: the order's (a Bonus Action) or the cast's
@@ -8118,6 +9103,11 @@ ScriptHandler HandlerOf(int row) {
     case rules::kHeatMetal: return &SpellScript<rules::kHeatMetal>;
     case rules::kFireball: return &SpellScript<rules::kFireball>;  // level 3 build 1a
     case rules::kLightningBolt: return &SpellScript<rules::kLightningBolt>;
+    case rules::kCallLightning: return &SpellScript<rules::kCallLightning>;  // level 3 build 2
+    case rules::kVampiricTouch: return &SpellScript<rules::kVampiricTouch>;
+    case rules::kSpiritGuardians: return &SpellScript<rules::kSpiritGuardians>;
+    case rules::kMassHealingWord: return &SpellScript<rules::kMassHealingWord>;
+    case rules::kRevivify: return &SpellScript<rules::kRevivify>;
   }
   return nullptr;
 }
@@ -8428,6 +9418,7 @@ void InstallSpells2024() {
                       AddScriptHandler("n5_s_spiritland", &SpiritLandScript) &&    // 1b's option C, its flight
                       AddScriptHandler("n5_s_touchwalk", &TouchWalkEnd) &&         // 1b's answer 3
                       AddDamageListener(&HeatDamageHeard);                          // 1b's answer 4
+  const bool level3 = InstallLevel3b();  // level 3 build 2: Spirit Guardians' area, deaths, the repeats
   if (reactions) {  // #162 G
     AddHudPool(&SmiteHudPool);
     AddHudClick("smite", &SmitePanelClicked);
@@ -8436,10 +9427,11 @@ void InstallSpells2024() {
       "healing, Chromatic Orb, Heroism, the buffs, the conditions on creatures, the areas, Shield and the smites, "
       "detection and utility, Disguise Self and Silent Image, Find Familiar, Floating Disk; Acid Arrow, Shatter, Mind "
       "Spike, Shining Smite, Prayer of Healing, Scorching Ray; level 2's build 1b: Spiritual Weapon, Flame Blade, "
-      "Dragon's Breath, Heat Metal; level 3's builds 1a and 1b: Fireball, Lightning Bolt, Counterspell; Rituals out of "
-      "combat; %zu Bonus Action spells; one spell with a slot a turn (#39 Part 2)%s",
+      "Dragon's Breath, Heat Metal; level 3's builds 1a, 1b and 2: Fireball, Lightning Bolt, Counterspell, Call "
+      "Lightning, Vampiric Touch, Spirit Guardians, Mass Healing Word, Revivify; Rituals out of combat; %zu Bonus "
+      "Action spells; one spell with a slot a turn (#39 Part 2)%s",
       rules::Spells2024().size(), rules::BonusActionSpells().size(),
-      scripts && update && guard && buffs && conditions && areas && reactions && utility && level2
+      scripts && update && guard && buffs && conditions && areas && reactions && utility && level2 && level3
           ? ""
           : " - SOME hooks missing");
 }

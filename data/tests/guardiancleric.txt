@@ -1,0 +1,18 @@
+# A !test profile ([debug] test_commands=1): type "!test guardiancleric" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #39 level 3, build 2: a Cleric 7, Wisdom 16 (save DC 14) - Spirit Guardians, Mass Healing Word, Revivify. The
+# costly components' house rule off for this session (Revivify's 300 GP diamond is asked and taken): !gold 300.
+name = Level 3 build 2 (issue 39): human Cleric 7, Wisdom 16 - Spirit Guardians, Mass Healing Word, Revivify
+species = human
+swap_class = cleric
+class = cleric
+level = 7
+abilities = 14 10 14 10 16 12
+items = nw_wblml001 equip
+switches = free_material_components=0
+spells = Sacred Flame, Guidance, Light, Thaumaturgy
+spells = Spirit Guardians, Mass Healing Word, Revivify, Healing Word, Cure Wounds, Bless
+note = your radial - Spells - Cleric - Level 3: Spirit Guardians, Mass Healing Word, Revivify; !gold 300 for Revivify's diamond
+note = !spawn nw_orca an orc; !spawn nw_orcb ally a henchman; !dying hurt 6 henchman and !reflex 30 30 to be hurt; !spawn nw_orca neutral corpse a body

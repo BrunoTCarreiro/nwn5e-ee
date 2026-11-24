@@ -1,0 +1,16 @@
+# A !test profile ([debug] test_commands=1): type "!test drainwizard" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #39 level 3, build 2: a Wizard 7, Intelligence 16 - Vampiric Touch (level 3 and level 4 slots: Level 4 upcasts).
+name = Level 3 build 2 (issue 39): human Wizard 7, Intelligence 16 - Vampiric Touch
+species = human
+swap_class = wizard
+class = wizard
+level = 7
+abilities = 8 14 14 16 12 10
+items = nw_wdbqs001 equip, nw_cloth001 equip
+spells = Fire Bolt, Light, Mage Hand, Ray of Frost
+spells = Vampiric Touch, Fireball, Magic Missile, Mage Armor, Burning Hands, Fog Cloud
+note = Vampiric Touch: your radial - Spells - Wizard - Level 3 - Vampiric Touch (its levels, then Vampiric Touch: Again while it lasts)
+note = !spawn nw_orca an orc to touch (spawn two); !reflex 30 30 to lose Hit Points first, to see the healing

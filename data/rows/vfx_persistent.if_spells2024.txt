@@ -16,3 +16,10 @@ LABEL SHAPE RADIUS WIDTH LENGTH OrientWithGround DurationVFX MODEL01 MODEL02 MOD
 115 NWN5E_FOG_CLOUD_9 C 54.86 **** **** 0 **** vps_fogmind vps_fogmind vps_fogmind 12 12 12 3400 1100 1900 0 0 0.25 **** sps_fog_loop **** sps_fog 0.3 vps_fogmind_L vps_fogmind_L vps_fogmind_L
 # 116: build 4a, Alarm's ward - a 20-foot square, no look (its scripts named by rules_spells2024.cpp).
 116 NWN5E_ALARM R **** 6.1 6.1 0 **** **** **** **** 0 0 0 0 0 0 0 0 0 **** **** **** **** **** **** **** ****
+# 117-119: #39 level 3, build 2 - Spirit Guardians' Emanation on its caster (117 good or neutral, 118 evil: the game's
+# holy and negative-energy auras under it, VFX_DUR_AURA_HOLY 273 / VFX_DUR_AURA_NEGATIVE_ENERGY 276), its radius 15
+# feet beyond the caster's own square (17.5 feet), its scripts named by rules_spells2024.cpp; Call Lightning's storm
+# cloud (119: a 60-foot radius, the game's Storm of Vengeance clouds and sound - placeholders until a look pass).
+117 NWN5E_SPIRIT_GUARDIANS C 5.33 **** **** 0 273 **** **** **** 0 0 0 0 0 0 0 0 0 **** **** **** **** **** **** **** ****
+118 NWN5E_SPIRIT_GUARDIANS_EVIL C 5.33 **** **** 0 276 **** **** **** 0 0 0 0 0 0 0 0 0 **** **** **** **** **** **** **** ****
+119 NWN5E_CALL_LIGHTNING C 18.29 **** **** 0 **** vps_storm vps_storm vps_storm 25 25 25 3400 1100 1900 0 0 0.25 **** sps_storm **** **** **** vps_storm_L vps_storm_L vps_storm_L
