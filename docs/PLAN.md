@@ -3620,6 +3620,11 @@ The builds, and why each goes where it does:
   - *Decided (owner, 2026-11-24), on build 2's questions:* "Call Lightning go with A" - the cloud over the first point
     aimed at, later bolts within 60 feet of it (as built). Spirit Guardians' unaffected creatures and Revivify on NPC
     bodies: explained, open.
+  - *Decided (owner, 2026-11-24):* "Spirit guardians: A by default, B should be toggleable in the options. Revivify: B".
+    Spirit Guardians: enemies affected, you, your allies and neutrals not (as built), by default; an option in Combat
+    configuration turns on a picker at the cast (the #171 target window, enemies preselected) to designate the
+    unaffected as the SRD says. Revivify: the corpse investigation's body-keeping built now (C1 A, C2 every body, 40 an
+    area) so NPC bodies stay within Revivify's minute; Animate Dead and Speak with Dead stay with build 6.
   - **Call Lightning** (row 11, NW_S0_CallLghtn; Druid 3)
     - NWN: 1d6 a level (10d6 at most) Electrical to the enemies in a 20-foot sphere, once.
     - 2024: a storm cloud for Concentration up to 10 minutes. A bolt at a point under it, each creature within 5
