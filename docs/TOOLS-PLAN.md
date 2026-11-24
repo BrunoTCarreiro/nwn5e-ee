@@ -170,6 +170,10 @@ quoted here, as in PLAN.md.
 - **Faster checks** (the owner, 2026-11-23: "is there anyway to make the checks faster?", then "yes, do 1 to 3 after
   the install"): test.bat and build.bat compile only what changed, build_derived.js caches each generator's output,
   scripts\check_all.py runs the checks side by side - the section "Faster checks (2026-11-23)" at the end.
+- **Save over a shipped name** (the owner's saved n5_swp_idle and n5_swp_hit drafts in buildfxedit\saved, served above
+  datailes by the dev layer, drew the old blade over the shipped sword - moved to saved_backup\ on 2026-11-23).
+  *Decided (owner, 2026-11-24: "Go with your picks", on five recommendations):* Save warns when the name is one nwn5e ships, and offers
+  a copy name (n5_swp_idle_2, say).
 
 ## Handoff, 2026-11-21 (the animation session -> the mechanics session)
 

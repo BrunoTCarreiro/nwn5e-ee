@@ -3447,6 +3447,12 @@ close, then attacked).
 ### Phase 9 — Balance and polish
 - Play-through of OC chapter 1, SoU, HotU openers; tuning tables.
 
+## Level 3 spells (#39): next after cover (owner, 2026-11-24)
+
+*Decided (owner, 2026-11-24: "Go with your picks", on five recommendations):* level 3 spells next once cover settles, their 2024 versions (SRD 5.2),
+starting with the area spells cover and the masks now serve - Fireball, Lightning Bolt - and Counterspell. A plan with
+the owner's questions comes first; nothing is built before the owner's go.
+
 ## Open decisions (owner)
 
 Still open (2026-10-29) - 2, 6 and 7, tracked as issues #22, #38 and #51. 1, 3,
@@ -7089,6 +7095,8 @@ hit an obstacle, like the vision cones, right?", then "leave it for the look pas
 with Total Cover out of a cone's or line's area. The picture's flames still pass through obstacles, since NWN's particles
 collide only with the ground plane. Sliced looks, sub-cones with pre-built reaches picked at cast time as the vision cones
 do, wait for the look pass on the cone and line spells: #184.
+*Decided (owner, 2026-11-24: "Go with your picks", on five recommendations):* the sliced looks are dropped - the particle mask below cuts the
+pictures at obstacles instead; #184 stays open for the rest of the look pass only.
 
 **#184, the particle mask.** The research spike (owner, 2026-11-23: "is there a way to make a "mask" effect? an effect
 that makes particles from other effects disappear", then "run the research spike now") found a mask in place of the
@@ -7267,6 +7275,9 @@ slightly wider"; at station 3, "it's a column connected to the wall by an arch" 
   can be turned off alone; the launch line gives the boxes, the tile models and the table's summary.
 - **Known:** a footprint with a cage or bars standing on it (a jail cell's) becomes a solid box as tall as the bars -
   sight through bars is lost there (The Cells' tic01_o06_01 has one, 4.9 x 5 m, 7 m: look at it).
+*Decided (owner, 2026-11-24: "Go with your picks", on five recommendations):* the see-through check (A): how much of each tile box's
+  sides the tile model's own triangles fill is measured; a box that is mostly gaps (bars, railings, grates, an open
+  fence) is dropped, a solid one (a column, a plank fence) kept. Counted first, then built.
 
 
 The last open Phase 1 item. Phase 1b (B1) already turned NWN's attack terms
