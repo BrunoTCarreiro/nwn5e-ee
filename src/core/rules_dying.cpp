@@ -78,6 +78,7 @@
 #include "effects.h"
 #include "engine.h"
 #include "hooks.h"
+#include "kept_bodies.h"
 #include "log.h"
 #include "data_serving.h"
 #include "records.h"
@@ -116,6 +117,7 @@ constexpr const char* kTagDownMarker = "nwn5e_down_marker";
 using DoDamageFn = void (*)(void* creature, int damage);
 using OnApplyDeathFn = int (*)(void* handler, void* object, void* effect, int load_game);
 OnApplyDeathFn g_on_apply_death = nullptr;
+bool g_dying_on = false;  // the dying rules installed (DoDamage hooked): OnApplyDeath's henchman part
 using RunEventScriptFn = int (*)(void* module, int script, void* name);
 using AssociateIdFn = uint32_t (*)(void* creature, uint16_t type, int nth);
 using MaxHitPointsFn = int16_t (*)(void* creature, int include_temporary);
@@ -893,8 +895,11 @@ void HenchmanDamaged(void* henchman) {
 
 // Death magic from an enemy on a player's henchman: down at 1 HP, as damage
 // would leave it; the handler's own immortal path returns 1 (done, no death).
+// #39 level 3 (owner, 2026-11-24: "Revivify: B"): any other death goes round the
+// kept bodies (kept_bodies.h, faithful spellcasting) - an ordinary NPC's decay
+// put off for the engine's call, what its OnDeath did (run inside it) seen after.
 int OnApplyDeath(void* handler, void* object, void* effect, int load_game) {
-  if (Faithful() && object && effect && !load_game) {
+  if (g_dying_on && Faithful() && object && effect && !load_game) {
     void* creature = CreatureById(IdOf(object));
     if (creature && !engine::IsDeadOrDying(creature) && PlayerMasterOf(creature)) {
       const uint32_t creator = effects::Creator(effect);
@@ -905,7 +910,10 @@ int OnApplyDeath(void* handler, void* object, void* effect, int load_game) {
       }
     }
   }
-  return g_on_apply_death(handler, object, effect, load_game);
+  const KeptDeath kept = KeptBodyBeforeDeath(object, effect, load_game);
+  const int result = g_on_apply_death(handler, object, effect, load_game);
+  KeptBodyAfterDeath(object, effect, kept);
+  return result;
 }
 
 void DoDamage(void* creature, int damage) {
@@ -1205,9 +1213,20 @@ bool DownHenchmanGuard(void* object, uint32_t action, uint32_t, const void*) {
   return RefusesActions(object, action);
 }
 
+// The one hook on OnApplyDeath (a function is hooked once): dying's death magic
+// on a henchman, and #39's kept bodies.
+bool HookApplyDeath() {
+  if (g_on_apply_death) return true;
+  return HookExport("CNWSEffectListHandler::OnApplyDeath (dying: death magic lays a henchman down; #39: kept bodies)",
+                    ee::kOnApplyDeath, reinterpret_cast<void*>(&OnApplyDeath),
+                    reinterpret_cast<void**>(&g_on_apply_death));
+}
+
 }  // namespace
 
 void InstallDyingRules() {
+  // #39 level 3 (Revivify B): the kept bodies follow spellcasting's mode, whatever dying's.
+  if (InstallKeptBodies() && !HookApplyDeath()) Log("kept bodies: OnApplyDeath not hooked - NWN's decay stays");
   if (!Faithful()) return;
   RegisterRecords({kVarExhaustion});
   g_associate_id = reinterpret_cast<AssociateIdFn>(EngineExport(ee::kGetAssociateId));
@@ -1227,13 +1246,11 @@ void InstallDyingRules() {
     Log("SKIP dying: CNWSCreature::DoDamage not hooked - NWN's dying stays");
     return;
   }
+  g_dying_on = true;
   if (!AddActionGuard(&DownHenchmanGuard)) {
     Log("dying: the action queue is not hooked - a down henchman's AI can still act (potions)");
   }
-  if (!HookExport("CNWSEffectListHandler::OnApplyDeath (dying: death magic lays a henchman down)", ee::kOnApplyDeath,
-                  reinterpret_cast<void*>(&OnApplyDeath), reinterpret_cast<void**>(&g_on_apply_death))) {
-    Log("dying: OnApplyDeath not hooked - death magic still kills henchmen");
-  }
+  if (!HookApplyDeath()) Log("dying: OnApplyDeath not hooked - death magic still kills henchmen");
   if (!HookExport("CNWSModule::RunEventScript (dying: OnPlayerDying, OnPlayerRespawn)", ee::kModuleRunEventScript,
                   reinterpret_cast<void*>(&RunEventScript), reinterpret_cast<void**>(&g_run_event_script))) {
     Log("dying: CNWSModule::RunEventScript not hooked - a down player would also get the module's OnPlayerDying");

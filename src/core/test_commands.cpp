@@ -202,7 +202,10 @@ std::string ScriptLiteral(const std::string& text) {
 // !spawn <blueprint> [ally | neutral] [dr] [away] [counter] (rules::ParseSpawnOptions) - neutral: the commoners'
 // faction, not hostile (0.97.4); dr: damage reduction 10/+5 (Monk part 1: Empowered Strikes gets through it, a Monk
 // 5's fists don't); away (#170): the same spot 5 m ahead, its back to you - a stealth test starts outside its vision
-// cone; counter (#39 level 3 build 1b): three Counterspells of its own.
+// cone; counter (#39 level 3 build 1b): three Counterspells of its own. #39 level 3's kept bodies (Revivify B): loot -
+// 25 GP, a Potion of Cure Light Wounds and a longsword it holds, all droppable, so its Remains bag has something in
+// it; dies - an ordinary death 2 s after it appears (its body kept like any NPC's); gone - its OnDeath is n5_kb_gone
+// (rules_body_keeping.cpp), which destroys its body as it dies, a module's own clean-up.
 std::vector<std::string> SpawnCommand(void* creature, const std::string& args) {
   std::string blueprint = args, rest;
   const size_t space = args.find(' ');
@@ -248,6 +251,15 @@ std::vector<std::string> SpawnCommand(void* creature, const std::string& args) {
     join += "ApplyEffectToObject(DURATION_TYPE_PERMANENT, SupernaturalEffect(EffectDamageReduction(10, "
             "DAMAGE_POWER_PLUS_FIVE)), o); ";
   }
+  if (options.loot) {
+    join += "GiveGoldToCreature(o, 25); object kp = CreateItemOnObject(\"nw_it_mpotion001\", o); "
+            "SetDroppableFlag(kp, TRUE); object kw = CreateItemOnObject(\"nw_wswls001\", o); SetDroppableFlag(kw, TRUE); "
+            "AssignCommand(o, ActionEquipItem(kw, INVENTORY_SLOT_RIGHTHAND)); ";
+  }
+  if (options.gone) join += "SetEventScript(o, 5010, \"n5_kb_gone\"); ";
+  if (options.dies && !options.corpse) {
+    join += "AssignCommand(o, DelayCommand(2.0, ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectDeath(), o))); ";
+  }
   const std::string code =
       "DeleteLocalString(OBJECT_SELF, \"nwn5e_spawned\"); "
       "float f = GetFacing(OBJECT_SELF); vector p = GetPosition(OBJECT_SELF) + AngleToVector(f) * 5.0; "
@@ -264,12 +276,17 @@ std::vector<std::string> SpawnCommand(void* creature, const std::string& args) {
       (reduction ? ", damage reduction 10/+5" : "") +
       (options.away ? ScriptLiteral(PlayerText("test_commands.spawn_away")) : std::string()) +
       (options.counter ? ScriptLiteral(PlayerText("test_commands.spawn_counter")) : std::string()) +
+      (options.loot ? ScriptLiteral(PlayerText("test_commands.spawn_loot")) : std::string()) +
+      (options.gone ? ScriptLiteral(PlayerText("test_commands.spawn_gone")) : std::string()) +
+      (options.dies && !options.corpse ? ScriptLiteral(PlayerText("test_commands.spawn_dies")) : std::string()) +
       ".\"); } else SendMessageToPC(OBJECT_SELF, \"nwn5e: no creature blueprint \\\"" + blueprint + "\\\".\");";
   if (ally) engine::SetLocalInt(creature, "nwn5e_test_joined", -1);
   RunScriptChunk(code.c_str(), id);
   const int joined = ally ? engine::GetLocalInt(creature, "nwn5e_test_joined") : -1;
-  Log("spawn: 0x%08X asked for %s%s%s%s%s", id, blueprint.c_str(), ally ? " (ally)" : neutral ? " (neutral)" : "",
+  Log("spawn: 0x%08X asked for %s%s%s%s%s%s%s%s", id, blueprint.c_str(), ally ? " (ally)" : neutral ? " (neutral)" : "",
       reduction ? " (DR 10/+5)" : "", options.away ? " (away: its back to you)" : "",
+      options.loot ? " (loot: 25 GP, a potion, a longsword)" : "", options.gone ? " (gone: its OnDeath destroys it)" : "",
+      options.dies && !options.corpse ? " (dies in 2 s)" : "",
       joined == 1 ? " - joined as a henchman" : joined == 0 ? " - could not join (removed)" : "");
   // 0.72.1: the spawned creature gets the test hit point floor at once ([debug] creature_min_hp) - a grenade's patch
   // makes neither an attack roll nor a save; 0.73.1: an ally too.

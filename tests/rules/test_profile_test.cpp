@@ -393,6 +393,13 @@ TEST(SpawnOptionsParse) {
   CHECK_EQ(ParseSpawnOptions("neutral", &o), true);
   CHECK_EQ(o.corpse, false);
   CHECK_EQ(ParseSpawnOptions("corpses", &o), false);
+  // #39 level 3, the kept bodies: loot, dies, gone.
+  CHECK_EQ(ParseSpawnOptions("LOOT dies", &o), true);
+  CHECK_EQ(o.loot && o.dies && !o.gone && !o.corpse, true);
+  CHECK_EQ(ParseSpawnOptions("gone", &o), true);
+  CHECK_EQ(o.gone && !o.loot && !o.dies, true);
+  CHECK_EQ(ParseSpawnOptions("died", &o), false);
+  CHECK_EQ(ParseSpawnOptions("looted", &o), false);
 }
 
 // #39 level 3 build 2: a profile can turn the costly components' house rule off for its session (Revivify's diamond).

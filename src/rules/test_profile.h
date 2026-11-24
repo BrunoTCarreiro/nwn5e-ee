@@ -196,6 +196,12 @@ struct SpawnOptions {
   bool away = false;
   bool counter = false;
   bool corpse = false;  // #39 level 3 build 2: killed at once, its body kept (raiseable, selectable): Revivify's
+  // #39 level 3, the kept bodies (Revivify B): loot - 25 GP, a potion and a longsword it holds, all droppable (its
+  // Remains bag has something in it); dies - an ordinary death a moment after it appears (nwn5e keeps its body);
+  // gone - its OnDeath destroys its body, as a module's own clean-up does.
+  bool loot = false;
+  bool dies = false;
+  bool gone = false;
 };
 bool ParseSpawnOptions(const std::string& text, SpawnOptions* options);
 // The degrees a spawned creature's facing is turned from the speaker's: 180 (facing the speaker), 0 away.

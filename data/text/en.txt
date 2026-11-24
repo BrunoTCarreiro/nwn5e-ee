@@ -780,7 +780,7 @@ concentration.why_rest | generated | the rest outlasts it
 
 # --- src/core/test_commands.cpp (by hand) ---------------------------------------------------------------------
 # #170: the usage line (moved from the code, "[away]" and its note new) and the spawned line's note for away.
-test_commands.spawn_usage | generated | nwn5e: !spawn <creature blueprint> [ally | neutral] [dr] [away] [counter] [corpse] - e.g. !spawn nw_gntfrost (Frost Giant, Huge), nw_gnthill (Hill Giant, Large), nw_orcb (Orc); ally: as your henchman; neutral: not hostile (the commoners' faction); dr: damage reduction 10/+5; away: with its back to you (for stealth tests); counter: with three Counterspells of its own; corpse: killed at once, its body kept (for Revivify).
+test_commands.spawn_usage | generated | nwn5e: !spawn <creature blueprint> [ally | neutral] [dr] [away] [counter] [corpse] [loot] [dies] [gone] - e.g. !spawn nw_gntfrost (Frost Giant, Huge), nw_gnthill (Hill Giant, Large), nw_orcb (Orc); ally: as your henchman; neutral: not hostile (the commoners' faction); dr: damage reduction 10/+5; away: with its back to you (for stealth tests); counter: with three Counterspells of its own; corpse: killed at once, its body kept (for Revivify); loot: carrying 25 GP, a potion and a longsword, all droppable; dies: an ordinary death 2 seconds after it appears; gone: its OnDeath destroys its body.
 test_commands.los_usage | generated | nwn5e: !los [tag] - the sight line from the nearest enemy (or the creature with that tag) to your feet, waist, chest, head and shoulders; the detail is in nwn5e.log.
 test_commands.los_none | generated | nwn5e: !los - no {tag} in this area.
 test_commands.los_an_enemy | generated | creature
@@ -908,6 +908,15 @@ radial.counter_always | generated | Always
 radial.counter_never | generated | Never
 radial.counter_by_level | generated | By level
 radial.counter_pick_now | generated | {pick} (now)
+
+# --- #39 level 3, the kept bodies (Revivify B; src/core/rules_body_keeping.cpp, test_commands.cpp) ---------------------
+kept_bodies.status | generated | nwn5e: bodies kept where they fell - {here} in this area (at most {cap}: past that the oldest goes), {all} in all. A kept body goes once no player character is left in its area; its Remains bag stays.
+kept_bodies.cap_set | generated | nwn5e: test - at most {cap} kept bodies an area this session (!bodies cap alone: {default} again).
+kept_bodies.usage | generated | nwn5e: !bodies - the bodies kept in this area; with [debug] test_commands, !bodies cap <1-40> - fewer an area this session.
+kept_bodies.off | generated | nwn5e: bodies aren't kept - NWN's decay (spellcasting is in NWN mode).
+test_commands.spawn_loot | generated | , carrying 25 GP, a potion and a longsword it holds (all droppable: they go in its Remains bag)
+test_commands.spawn_dies | generated | , dying in 2 seconds (an ordinary death)
+test_commands.spawn_gone | generated | , its OnDeath destroying its body (a module's own clean-up)
 
 # --- #39 level 3, build 2: Call Lightning, Vampiric Touch, Spirit Guardians, Mass Healing Word, Revivify (src/core/rules_spells2024.cpp, test_commands.cpp) ---
 spells2024.call_lightning_cast | generated | nwn5e: Call Lightning - a storm cloud gathers over that point (a 60-foot radius){storm}; each bolt is {dice} Lightning, a Dexterity save for half. While you concentrate (up to 10 minutes), Call Lightning: Again (a Magic action: your quickbar, or beside the spell in the radial) calls another bolt at a creature or a point under the cloud that you can see.

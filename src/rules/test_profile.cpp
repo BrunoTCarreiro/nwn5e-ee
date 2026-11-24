@@ -211,6 +211,12 @@ bool ParseSpawnOptions(const std::string& text, SpawnOptions* options) {
       read.counter = true;
     } else if (word == "corpse") {
       read.corpse = true;
+    } else if (word == "loot") {
+      read.loot = true;
+    } else if (word == "dies") {
+      read.dies = true;
+    } else if (word == "gone") {
+      read.gone = true;
     } else {
       return false;
     }
