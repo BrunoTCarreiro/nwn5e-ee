@@ -215,6 +215,21 @@ std::vector<Spell2024> Build() {
     spells.push_back(level2(Saved(Damage(kHeatMetal, "Heat Metal", "n5_s_heatmetal", E::kSave, 2, 8, 1, kDamageTypeFire),
                                   Ability::kConstitution, false)));
   }
+  // #39 level 3, build 1a: Fireball and Lightning Bolt.
+  {
+    const auto level3 = [](Spell2024 spell) {
+      spell.level = 3;
+      return spell;
+    };
+    spells.push_back(level3(Area(Saved(Damage(kFireball, "Fireball", "n5_s_fireball", E::kSave, 8, 6, 1,
+                                              kDamageTypeFire),
+                                       Ability::kDexterity, true),
+                                 SpellShape2024::kSphere, kFireballFeet)));
+    spells.push_back(level3(Area(Saved(Damage(kLightningBolt, "Lightning Bolt", "n5_s_lghtnbolt", E::kSave, 8, 6, 1,
+                                              kDamageTypeLightning),
+                                       Ability::kDexterity, true),
+                                 SpellShape2024::kLine, kLightningBoltFeet)));
+  }
   std::sort(spells.begin(), spells.end(), [](const Spell2024& a, const Spell2024& b) { return a.row < b.row; });
   return spells;
 }
@@ -711,6 +726,16 @@ bool InCone(float along, float side, float length, float slack) {
 bool InCubeFromCaster(float along, float side, float edge, float slack) {
   if (along < -slack || along > edge + slack) return false;
   return std::fabs(side) <= edge / 2.0f + slack;
+}
+
+bool InLine(float along, float side, float length, float width, float slack) {
+  if (along < -slack || along > length + slack) return false;
+  return std::fabs(side) <= width / 2.0f + slack;
+}
+
+float LineLength(float full, float blocked_at) {
+  if (!(blocked_at > 0.0f)) return full;
+  return blocked_at < full ? blocked_at : full;
 }
 
 // #39 Part 2, level 2, build 1a.

@@ -44,6 +44,7 @@ enum class SpellShape2024 {
   kCubeFromCaster,  // a Cube with one face on the caster, toward the point aimed at, `feet` on a side
   kSphere,          // a Sphere centred on the point aimed at, `feet` its radius (Sleep)
   kSquare,          // a square on the ground centred on the point aimed at, `feet` on a side (a Cube's: its floor)
+  kLine,            // a Line from the caster toward the point aimed at, `feet` long (level 3's Lightning Bolt)
 };
 
 struct Spell2024 {
@@ -742,5 +743,26 @@ BladeHand FlameBladeHand(bool in_hand, bool seen_held, uint64_t ms_since_made, u
 bool FlameBladePutsBack(bool had_old_weapon, bool hand_holds_blade, bool hand_empty);
 // A Bonus Action spell's order: its row, or one of its menu's (Dragon's Breath's types) - cast through its feat.
 bool IsBonusActionSpellOrder(int row);
+
+// ===== #39 level 3, build 1a (owner, 2026-11-24: "Take your recommendations for the rest"; SRD 5.2.1). NWN's rows
+// rewritten, the Sorcerer's and the Wizard's:
+// - Fireball (58): every creature in a 20-foot-radius Sphere at a point within 150 feet, a Dexterity save for half of
+//   8d6 Fire; 1d6 more a slot level above 3; flammable objects in it not worn or carried start burning (Q3,
+//   rules/burning.h).
+// - Lightning Bolt (101): every creature in a 100-foot-long, 5-foot-wide Line from the caster toward the point aimed
+//   at, a Dexterity save for half of 8d6 Lightning; 1d6 more a slot level above 3. Q2 A: the Line stops at the first
+//   Total Cover on its way (a wall, a shut door, a placeable's or a tile's box: nwn5e's own sight test), its beam drawn
+//   only to there.
+constexpr int kFireball = 58;
+constexpr int kLightningBolt = 101;
+constexpr int kFireballFeet = 20;
+constexpr int kLightningBoltFeet = 100;
+constexpr int kLightningBoltWidthFeet = 5;
+// A creature `along` metres ahead of the caster toward the point and `side` metres to the side is in a Line `length`
+// long and `width` wide when part of it is (`slack`: its own half-width) - not behind the caster.
+bool InLine(float along, float side, float length, float width, float slack);
+// The Line's length: its full `full` metres, or less where the first Total Cover meets it (`blocked_at` metres from
+// its origin; 0 or less: nothing in the way).
+float LineLength(float full, float blocked_at);
 
 }  // namespace rules

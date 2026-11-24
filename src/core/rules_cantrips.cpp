@@ -74,6 +74,7 @@
 #include "player_text.h"
 #include "rules/cantrips.h"
 #include "rules/skills.h"
+#include "burning_objects.h"
 
 int StabilizeDownPlayer(uint32_t id);        // rules_dying.cpp: 1 made Stable, 2 already, 0 not a down player
 bool IsDownHenchmanUnderRules(uint32_t id);  // rules_dying.cpp
@@ -330,6 +331,9 @@ void Cast(uint32_t self, int spell) {
     if (cantrip->roll == rules::CantripRoll::kRangedSpellAttack || cantrip->roll == rules::CantripRoll::kMeleeSpellAttack) {
       HuntersMarkSpellHit(self, id, critical);  // #39 2a build 2a: an attack roll's hit on the quarry
     }
+    // #39 level 3 build 1a (Q3; SRD 5.2.1: "A flammable object hit by this spell starts burning if it isn't being worn
+    // or carried"): Fire Bolt's hit on an object sets it burning, or lights it (burning_objects.cpp).
+    if (spell == 1050) SpellFireAt(self, id, "Fire Bolt");
     if (spell == 1051) g_no_healing[id] = now + kUntilEndOfNextTurnMs;
     if (spell == 1052) g_no_reactions[id] = now + kUntilYourNextTurnMs;
     if (spell == 1056) g_mocked[id] = now + kUntilEndOfNextTurnMs;

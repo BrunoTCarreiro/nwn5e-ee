@@ -60,6 +60,7 @@
         {"template": "x2_plc_bcrate1", "x": 46, "y": 21, "bearing": 45, "plot": 1},
         {"template": "x2_plc_bcrate1", "x": 45, "y": 17.5, "bearing": 75, "plot": 1},
         {"template": "plc_bookshelf", "x": 38.25, "y": 20, "bearing": 90, "plot": 0},
+        {"template": "plc_freetorch", "x": 39.5, "y": 24, "bearing": 0},
         {"template": "plc_brazier", "x": 36, "y": 23, "bearing": 0},
         {"template": "plc_statue1", "x": 10.25, "y": 44, "bearing": 0, "plot": 1},
         {"template": "plc_brazier", "x": 10.25, "y": 47, "bearing": 0},
@@ -102,6 +103,7 @@
         {"tag": "n5test_cast_cover_crate", "name": "Cover mark: crate", "x": 28, "y": 77, "facing": 0},
         {"tag": "n5test_cast_cover_barrel", "name": "Cover mark: barrel", "x": 48, "y": 77, "facing": 0},
         {"tag": "n5test_cast_cover_breakable", "name": "Cover mark: breakable bookcase", "x": 36, "y": 20, "facing": 0},
+        {"tag": "n5test_cast_fire", "name": "Fire mark: the breakable bookcase", "x": 30, "y": 24, "facing": 334},
         {"tag": "n5test_cast_cover_tile3", "name": "Cover mark: the west wall's column", "x": 6, "y": 12.75, "facing": 90}
       ]
     },

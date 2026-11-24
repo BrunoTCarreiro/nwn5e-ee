@@ -1,0 +1,9 @@
+# spells.2da - #39 level 3, build 1a (core/rules_spells2024.cpp; "spells2024" is served with spellcasting faithful;
+# owner, 2026-11-24: "Take your recommendations for the rest"): NWN's rows rewritten as SRD 5.2.1's - Fireball 58 (a
+# 20-foot-radius Sphere at a point within 150 feet, a Dexterity save for half of 8d6 Fire; flammable objects in it
+# start burning) and Lightning Bolt 101 (a 100-foot, 5-foot-wide Line from you, a Dexterity save for half of 8d6
+# Lightning; it stops at the first Total Cover, Q2 A; aimed at a creature or a point: TargetType 0x3E). The Sorcerer's
+# and the Wizard's; their scripts run in C++; NWN's projectiles, animations, sounds and icons stay; both Long range.
+Name School Range VS TargetType ImpactScript Bard Cleric Druid Paladin Ranger Wiz_Sorc Innate Category SpellDesc HostileSetting TargetShape TargetSizeX TargetSizeY TargetFlags
+58 808 V L vs 0x3E n5_s_fireball **** **** **** **** **** 3 3 11 16000921 1 sphere 6.10 **** 3
+101 851 V L vs 0x3E n5_s_lghtnbolt **** **** **** **** **** 3 3 11 16000922 1 rectangle 30.48 1.52 19

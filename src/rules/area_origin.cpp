@@ -20,6 +20,7 @@ AreaOrigin OriginOf2024(SpellShape2024 shape) {
     case SpellShape2024::kSphere: return AreaOrigin::kCentre;
     case SpellShape2024::kSquare: return AreaOrigin::kTop;
     case SpellShape2024::kCone:
+    case SpellShape2024::kLine:  // #39 level 3 build 1a: from the caster's eyes, as a Cone
     case SpellShape2024::kOne: break;
   }
   return AreaOrigin::kCaster;

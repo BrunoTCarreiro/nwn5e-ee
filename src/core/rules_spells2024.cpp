@@ -126,6 +126,7 @@
 #include "action_guard.h"
 #include "anim_look_player.h"
 #include "attack_roll.h"
+#include "burning_objects.h"
 #include "bonus_actions.h"
 #include "chat.h"
 #include "config.h"
@@ -541,6 +542,12 @@ Look LookOf(int row) {
     case rules::kShatter:
       look.vis = "VFX_IMP_SONIC";
       break;
+    case rules::kFireball:  // #39 level 3 build 1a
+      look.vis = "VFX_IMP_FLAME_M";
+      break;
+    case rules::kLightningBolt:
+      look.vis = "VFX_IMP_LIGHTNING_S";
+      break;
     case rules::kMindSpike:
       look.vis = "VFX_IMP_HEAD_MIND";
       break;
@@ -632,6 +639,8 @@ std::string SaveWord(int save) { return save == 0 ? "failed" : save == 1 ? "succ
 // --- The spells ----------------------------------------------------------------------------------------------------
 
 // Burning Hands, Thunderwave: every creature in the area from the caster; one damage roll.
+int BurningHandsObjects(uint32_t self, void* caster, float edge);  // #39 level 3 build 1a (Q3), below
+
 void FromCaster(uint32_t self, void* caster, const rules::Spell2024& spell, int slot) {
   const float edge = rules::FeetToMetres(spell.feet);
   std::string code = kGather;
@@ -677,11 +686,16 @@ void FromCaster(uint32_t self, void* caster, const rules::Spell2024& spell, int 
       log += why.empty() ? ", pushed " + Float(pushed) + " m" : ", not pushed (" + why + ")";
     }
   }
+  // #39 level 3 build 1a (Q3; SRD 5.2.1: "Flammable objects in the Cone that aren't being worn or carried start
+  // burning"): Burning Hands' fire on the objects in its Cone.
+  const int burning = spell.row == rules::kBurningHands ? BurningHandsObjects(self, caster, edge) : 0;
   if (LogSlot()) {
-    Log("spells2024: 0x%08X %s (a level %d slot): %s = %d %s, %s save%s - %d in the %d-foot %s%s", self, spell.name,
+    Log("spells2024: 0x%08X %s (a level %d slot): %s = %d %s, %s save%s - %d in the %d-foot %s%s%s", self, spell.name,
         slot, Dice(dice, spell.die).c_str(), full, TypeName(spell.damage_type), AbilityName(spell.save),
         spell.half_on_save ? " for half" : "", inside, spell.feet,
-        spell.shape == rules::SpellShape2024::kCone ? "Cone" : "Cube", log.c_str());
+        spell.shape == rules::SpellShape2024::kCone ? "Cone" : "Cube", log.c_str(),
+        spell.row == rules::kBurningHands ? ("; " + std::to_string(burning) + " object(s) set burning or lit").c_str()
+                                          : "");
   }
 }
 
@@ -4261,7 +4275,15 @@ void WaterSpell(uint32_t self, const rules::Spell2024& spell, int row, int slot)
   Replace(&code, "$HALF", Float(rules::FeetToMetres(feet) / 2.0f));
   Replace(&code, "$FEET", std::to_string(feet));
   Run(code, self, spell.script);
-  if (LogSlot()) Log("spells2024: 0x%08X %s, a %d-foot Cube", self, mode == rules::WaterMode::kDestroy ? "Destroy Water" : "Create Water", feet);
+  // #39 level 3 build 1a (Q3; SRD 5.2.1's Burning: "The fire also goes out if it is doused"): the rain puts burning
+  // objects out.
+  const int doused = mode == rules::WaterMode::kDestroy
+                         ? 0
+                         : DouseBurningObjects(self, rules::FeetToMetres(feet) / 2.0f);
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X %s, a %d-foot Cube%s", self, mode == rules::WaterMode::kDestroy ? "Destroy Water" : "Create Water",
+        feet, doused > 0 ? (" - " + std::to_string(doused) + " burning object(s) put out").c_str() : "");
+  }
 }
 
 // Goodberry: ten berries in the caster's pack (one stack - a potion's, so eating one is a Bonus Action), gone after 24
@@ -4853,6 +4875,234 @@ void MindSpikeKnow(uint32_t self, const rules::Spell2024& spell, const std::stri
   if (g_spiked.size() > 256) g_spiked.clear();
   g_spiked[id] = self;
   TellPlayer(self, PlayerText("spells2024.mind_spike_you_know", {{"name", NameOfId(self, id)}}));
+}
+
+// --- #39 level 3, build 1a: Fireball and Lightning Bolt (SRD 5.2.1) ---
+
+// The placeables a spell's fire reaches, for its burning (rules/burning.h; burning_objects.cpp): in sight of the area's
+// origin by their near side (Shatter's way - a pew's footprint is in the walk mesh, so a line to its centre crosses it),
+// not nwn5e's own flames or markers. "id:along:side;" from the caster toward the point (a Sphere's: from its centre).
+const char* const kFireObjects = R"nss(
+vector o = $ORIGIN;
+vector up = Vector(0.0, 0.0, 1.0);
+vector d = GetPositionFromLocation(GetSpellTargetLocation()) - GetPosition(OBJECT_SELF);
+d.z = 0.0;
+if (VectorMagnitude(d) < 0.1) d = AngleToVector(GetFacing(OBJECT_SELF)); else d = VectorNormalize(d);
+string r = "";
+object t = GetFirstObjectInShape(SHAPE_SPHERE, $REACH, Location(GetArea(OBJECT_SELF), o, 0.0), FALSE, OBJECT_TYPE_PLACEABLE);
+while (GetIsObjectValid(t)) {
+  string g = GetTag(t);
+  if (g != "n5s_objfire" && g != "n5s_spiritforce") {
+    vector p = GetPosition(t);
+    vector b = Vector(o.x - p.x, o.y - p.y, 0.0);
+    float m = VectorMagnitude(b);
+    vector side = Vector(o.x, o.y, p.z);
+    if (m > $NEAR) side = p + VectorNormalize(b) * $NEAR;
+    if (LineOfSightVector(o + up, side + up)) {
+      vector v = p - GetPosition(OBJECT_SELF);
+      r += ObjectToString(t) + ":" + FloatToString(v.x * d.x + v.y * d.y, 0, 3) + ":" +
+           FloatToString(fabs(v.x * d.y - v.y * d.x), 0, 3) + ";";
+    }
+  }
+  t = GetNextObjectInShape(SHAPE_SPHERE, $REACH, Location(GetArea(OBJECT_SELF), o, 0.0), FALSE, OBJECT_TYPE_PLACEABLE);
+}
+SetLocalString(OBJECT_SELF, "n5s_hits", r);
+)nss";
+constexpr float kFireNearSideMetres = 1.2f;  // Shatter's kShatterNearSideMetres
+
+// The placeables within `reach` of `origin` (a script vector) the fire reaches; `in` decides by along / side.
+template <typename In>
+int SetFireObjects(uint32_t self, void* caster, const char* what, const std::string& origin, float reach, In in) {
+  std::string code = kFireObjects;
+  Replace(&code, "$ORIGIN", origin);
+  Replace(&code, "$REACH", Float(reach));
+  Replace(&code, "$NEAR", Float(kFireNearSideMetres));
+  Run(code, self, what);
+  int burning = 0;
+  for (const Entry& one : Entries(caster)) {
+    if (!in(one.along, one.side)) continue;
+    if (SpellFireAt(self, ParseId(one.target), what) > 0) ++burning;
+  }
+  return burning;
+}
+
+// Fireball (row 58, NWN's rewritten): its burst at the point (NWN's projectile flew there first: the row's), every
+// creature in the 20-foot-radius Sphere a Dexterity save for half of one 8d6 Fire roll - one behind Total Cover from
+// its centre left out (LeftOutOfArea: the burst doesn't go round corners) - and the flammable objects in it set
+// burning, the lights lit (Q3). The burst's look is the game's VFX_FNF_FIREBALL, masked (spell_masks.cpp row 58).
+const char* const kFireballGather = R"nss(
+object c = GetSpellTargetObject();
+location l = GetSpellTargetLocation();
+if (GetIsObjectValid(c)) l = GetLocation(c);
+ApplyEffectAtLocation(DURATION_TYPE_INSTANT, EffectVisualEffect(VFX_FNF_FIREBALL), l);
+vector at = GetPositionFromLocation(l);
+SetLocalString(OBJECT_SELF, "n5s_xyz", FloatToString(at.x, 0, 3) + " " + FloatToString(at.y, 0, 3) + " " +
+               FloatToString(at.z, 0, 3));
+string r = "";
+object t = GetFirstObjectInShape(SHAPE_SPHERE, $RADIUS, l, TRUE, OBJECT_TYPE_CREATURE);
+while (GetIsObjectValid(t)) {
+  if (!GetIsDead(t)) r += ObjectToString(t) + ":0;";
+  t = GetNextObjectInShape(SHAPE_SPHERE, $RADIUS, l, TRUE, OBJECT_TYPE_CREATURE);
+}
+SetLocalString(OBJECT_SELF, "n5s_hits", r);
+)nss";
+
+void Fireball(uint32_t self, void* caster, const rules::Spell2024& spell, int slot) {
+  const float radius = rules::FeetToMetres(spell.feet);
+  std::string code = kFireballGather;
+  Replace(&code, "$RADIUS", Float(radius + kSlack));
+  Run(code, self, spell.script);
+  const std::vector<Entry> creatures = Entries(caster);
+  float x = 0.0f, y = 0.0f, z = 0.0f;
+  const bool spot = sscanf_s(engine::GetLocalString(caster, "n5s_xyz").c_str(), "%f %f %f", &x, &y, &z) == 3;
+  const Look look = LookOf(spell.row);
+  const int dice = rules::SpellDiceAt(spell, slot);
+  const int full = RollEngineDice(dice, spell.die);
+  std::string log;
+  int inside = 0;
+  for (const Entry& one : creatures) {
+    if (LeftOutOfArea(caster, spell.row, ParseId(one.target))) {  // #166: Total Cover from the Sphere's centre
+      log += "; 0x" + one.target + " behind Total Cover - left out";
+      continue;
+    }
+    const int dealt = ReflexHalf(self, spell, one.target, full);
+    if (dealt < 0) continue;
+    ++inside;
+    Damage(self, spell, one.target, dealt, spell.damage_type, look.vis, look);
+    log += "; 0x" + one.target + " " + std::to_string(dealt) + (dealt == full ? "" : " (saved)");
+  }
+  int burning = 0;
+  if (spot) {
+    char origin[96];  // its lines from the burst's centre, kSphereCentreHeight over the point (the chunk's `up`)
+    snprintf(origin, sizeof origin, "Vector(%.3f, %.3f, %.3f)", x, y, z);
+    burning = SetFireObjects(self, caster, "Fireball", origin, radius + kSlack, [](float, float) { return true; });
+  }
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Fireball (a level %d slot): %s = %d Fire, a Dexterity save for half - %d creature(s) in the "
+        "20-foot Sphere%s; %d object(s) set burning or lit", self, slot, Dice(dice, spell.die).c_str(), full, inside,
+        log.c_str(), burning);
+  }
+}
+
+// Lightning Bolt (row 101, NWN's rewritten): a Line from the caster's eyes toward the point (or creature) aimed at,
+// 100 feet, 5 wide - Q2 A: it stops at the first Total Cover on its way (the engine's sight line: the tileset's walls
+// and shut doors; ObjectsBlockLine: a placeable's or a tile's box - the cover's own test), its beam drawn only to
+// there. Every creature in it a Dexterity save for half of one 8d6 Lightning roll; one behind Total Cover from the
+// caster left out.
+struct LineVec {
+  float x, y, z;
+};
+using ClearLineOfSightFn = int (*)(void* area, LineVec from, LineVec to, LineVec* hit, uint32_t* hit_object,
+                                   uint32_t from_id, uint32_t to_id, int flag);
+
+// Where it's aimed: the creature or object cast at, else the point; at your own feet, the way you face.
+const char* const kLineAim = R"nss(
+object t = GetSpellTargetObject();
+vector v = GetPositionFromLocation(GetSpellTargetLocation());
+if (GetIsObjectValid(t) && t != OBJECT_SELF) v = GetPosition(t);
+vector o = GetPosition(OBJECT_SELF);
+vector d = Vector(v.x - o.x, v.y - o.y, 0.0);
+if (VectorMagnitude(d) < 0.1) v = o + AngleToVector(GetFacing(OBJECT_SELF)) * 10.0;
+SetLocalString(OBJECT_SELF, "n5s_xyz", FloatToString(v.x, 0, 3) + " " + FloatToString(v.y, 0, 3) + " " +
+               FloatToString(v.z, 0, 3));
+)nss";
+
+// The beam to where the Line ends (an invisible object there for a moment, the beam's end), the stroke's flash there.
+const char* const kLineBeam = R"nss(
+location e = Location(GetArea(OBJECT_SELF), Vector($X, $Y, $Z), 0.0);
+object m = CreateObject(OBJECT_TYPE_PLACEABLE, "plc_invisobj", e, FALSE, "n5s_boltend");
+if (GetIsObjectValid(m)) {
+  ApplyEffectToObject(DURATION_TYPE_TEMPORARY, EffectBeam(VFX_BEAM_LIGHTNING, OBJECT_SELF, BODY_NODE_HAND), m, 1.2);
+  DestroyObject(m, 2.0);
+}
+ApplyEffectAtLocation(DURATION_TYPE_INSTANT, EffectVisualEffect(VFX_IMP_LIGHTNING_S), e);
+)nss";
+
+void LightningBolt(uint32_t self, void* caster, const rules::Spell2024& spell, int slot) {
+  const float full = rules::FeetToMetres(spell.feet);
+  const float width = rules::FeetToMetres(rules::kLightningBoltWidthFeet);
+  Run(kLineAim, self, spell.script);
+  const float cx = Field<float>(caster, ee::kObjectPositionX), cy = Field<float>(caster, ee::kObjectPositionY),
+              cz = Field<float>(caster, ee::kObjectPositionZ);
+  float tx = cx, ty = cy, tz = cz;
+  sscanf_s(engine::GetLocalString(caster, "n5s_xyz").c_str(), "%f %f %f", &tx, &ty, &tz);
+  float dx = tx - cx, dy = ty - cy;
+  const float flat = std::sqrt(dx * dx + dy * dy);
+  dx = flat > 0.01f ? dx / flat : 1.0f;
+  dy = flat > 0.01f ? dy / flat : 0.0f;
+  const float eye = rules::EyeHeight(Field<int32_t>(caster, ee::kCreatureSize));
+  const float from[3] = {cx, cy, cz + eye};
+  const float to[3] = {cx + dx * full, cy + dy * full, cz + eye};
+  void* area = engine::AreaOf(caster);
+  // The first Total Cover on the way: the engine's line (walls, shut doors), a placeable's or a tile's box.
+  float wall_at = 0.0f, box_at = 0.0f;
+  std::string by;
+  static const auto clear_line = reinterpret_cast<ClearLineOfSightFn>(EngineExport(ee::kClearLineOfSight));
+  if (area && clear_line) {
+    LineVec hit{to[0], to[1], to[2]};
+    uint32_t hit_object = ee::kObjectInvalid;
+    if (clear_line(area, LineVec{from[0], from[1], from[2]}, LineVec{to[0], to[1], to[2]}, &hit, &hit_object, self,
+                   ee::kObjectInvalid, 1) != 1) {
+      const float hx = hit.x - from[0], hy = hit.y - from[1];
+      wall_at = std::sqrt(hx * hx + hy * hy);
+      if (wall_at < 0.05f) wall_at = 0.05f;
+    }
+  }
+  uint32_t blocker = ee::kObjectInvalid;
+  float t = 0.0f;
+  if (area && ObjectsBlockLine(area, self, from, to, &blocker, &t)) box_at = t * full;
+  float blocked_at = wall_at;
+  if (box_at > 0.0f && (blocked_at <= 0.0f || box_at < blocked_at)) {
+    blocked_at = box_at;
+    by = IsTileBox(blocker) ? TileFeatureWords(blocker) : "a placeable (" + ObjectName(blocker) + ")";
+  } else if (wall_at > 0.0f) {
+    by = "the tileset's wall or a shut door";
+  }
+  const float length = rules::LineLength(full, blocked_at);
+  // The creatures within its reach, from the caster toward the point (the Cones' gather), then the Line's own test.
+  std::string code = kGather;
+  Replace(&code, "$REACH", Float(length + width + kSlack));
+  Replace(&code, "$LOOK", "");
+  Run(code, self, spell.script);
+  const std::vector<Entry> reached = Entries(caster);
+  char beam_end[3][16];
+  snprintf(beam_end[0], sizeof beam_end[0], "%.3f", cx + dx * length);
+  snprintf(beam_end[1], sizeof beam_end[1], "%.3f", cy + dy * length);
+  snprintf(beam_end[2], sizeof beam_end[2], "%.3f", cz + eye);
+  std::string beam = kLineBeam;
+  Replace(&beam, "$X", beam_end[0]);
+  Replace(&beam, "$Y", beam_end[1]);
+  Replace(&beam, "$Z", beam_end[2]);
+  CreatingFireLight(true);  // light_sources.cpp: the beam's end a normal placeable, so the client draws the beam to it
+  Run(beam, self, spell.script);
+  CreatingFireLight(false);
+  const Look look = LookOf(spell.row);
+  const int dice = rules::SpellDiceAt(spell, slot);
+  const int damage = RollEngineDice(dice, spell.die);
+  std::string log;
+  int inside = 0;
+  for (const Entry& one : reached) {
+    if (!rules::InLine(one.along, one.side, length, width, kSlack)) continue;
+    if (LeftOutOfArea(caster, spell.row, ParseId(one.target))) {  // #166: Total Cover from the caster
+      log += "; 0x" + one.target + " behind Total Cover - left out";
+      continue;
+    }
+    const int dealt = ReflexHalf(self, spell, one.target, damage);
+    if (dealt < 0) continue;
+    ++inside;
+    Damage(self, spell, one.target, dealt, spell.damage_type, look.vis, look);
+    log += "; 0x" + one.target + " " + std::to_string(dealt) + (dealt == damage ? "" : " (saved)");
+  }
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Lightning Bolt (a level %d slot): %s = %d Lightning, a Dexterity save for half - the Line "
+        "%.1f of %.1f m%s%s; %d creature(s) in it%s", self, slot, Dice(dice, spell.die).c_str(), damage, length, full,
+        length < full ? ", stopped by " : "", length < full ? by.c_str() : "", inside, log.c_str());
+  }
+}
+
+int BurningHandsObjects(uint32_t self, void* caster, float edge) {
+  return SetFireObjects(self, caster, "Burning Hands", "GetPosition(OBJECT_SELF)", edge * 1.2f + kSlack,
+                        [edge](float along, float side) { return rules::InCone(along, side, edge, 0.5f); });
 }
 
 // Shatter: every creature in the 10-foot-radius Sphere at the point (the caster too), a Constitution save for half of
@@ -7006,6 +7256,14 @@ void Cast(uint32_t self, int row) {
     Shatter(self, caster, *spell, slot);
     return;
   }
+  if (row == rules::kFireball) {  // #39 level 3 build 1a
+    Fireball(self, caster, *spell, slot);
+    return;
+  }
+  if (row == rules::kLightningBolt) {
+    LightningBolt(self, caster, *spell, slot);
+    return;
+  }
   if (row == rules::kPrayerOfHealing) {
     PrayerOfHealing(self, caster, *spell, slot);
     return;
@@ -7107,6 +7365,8 @@ ScriptHandler HandlerOf(int row) {
     case rules::kFlameBlade: return &SpellScript<rules::kFlameBlade>;
     case rules::kDragonsBreath: return &SpellScript<rules::kDragonsBreath>;
     case rules::kHeatMetal: return &SpellScript<rules::kHeatMetal>;
+    case rules::kFireball: return &SpellScript<rules::kFireball>;  // level 3 build 1a
+    case rules::kLightningBolt: return &SpellScript<rules::kLightningBolt>;
   }
   return nullptr;
 }
@@ -7365,6 +7625,7 @@ void InstallSpells2024() {
     return;
   }
   ServeConditionalRows("spells2024");  // spells.if_spells2024.level1.txt (rules_spell_slots.cpp asks too)
+  InstallBurningObjects();  // #39 level 3 build 1a (Q3): a spell's fire on objects
   InstallTargetWindow();  // #171: Magic Missile's darts and Scorching Ray's rays picked one a row
   // Part 2a's end, the level 1 list switch (rules/level_lists.h): spells.if_spells2024.lists1.txt with the rows above;
   // Summon Creature I off too unless the house rule keeps it.
@@ -7423,8 +7684,8 @@ void InstallSpells2024() {
       "healing, Chromatic Orb, Heroism, the buffs, the conditions on creatures, the areas, Shield and the smites, "
       "detection and utility, Disguise Self and Silent Image, Find Familiar, Floating Disk; Acid Arrow, Shatter, Mind "
       "Spike, Shining Smite, Prayer of Healing, Scorching Ray; level 2's build 1b: Spiritual Weapon, Flame Blade, "
-      "Dragon's Breath, Heat Metal; Rituals out of combat; %zu Bonus Action spells; one spell with a slot a turn (#39 "
-      "Part 2)%s",
+      "Dragon's Breath, Heat Metal; level 3's build 1a: Fireball, Lightning Bolt; Rituals out of combat; %zu Bonus "
+      "Action spells; one spell with a slot a turn (#39 Part 2)%s",
       rules::Spells2024().size(), rules::BonusActionSpells().size(),
       scripts && update && guard && buffs && conditions && areas && reactions && utility && level2
           ? ""

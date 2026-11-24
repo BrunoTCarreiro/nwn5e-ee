@@ -4010,6 +4010,65 @@ code, **I** = inferred, **UNSURE** = needs a test. The game's scripts are descri
   - B: every corpse.
   - Recommended: A.
 
+*Built (level 3's build 1a):*
+- **Fireball** (row 58, NWN's rewritten: data/rows/spells.if_spells2024.l3b1a.txt; Sorcerer, Wizard; Long range).
+  - Its bead flies as NWN's. Its burst at the point is the game's VFX_FNF_FIREBALL, masked (spell_masks.cpp row 58:
+    the script's swap window).
+  - Every creature in the 20-foot-radius Sphere makes a Dexterity save (ReflexHalf: the 2024 save and Evasion) for
+    half of one 8d6 Fire roll, 1d6 more a slot level above 3.
+  - A creature behind Total Cover from the Sphere's centre is left out (LeftOutOfArea), so the burst doesn't go round
+    corners.
+  - The objects in it catch fire (Q3, below).
+- **Lightning Bolt** (row 101; TargetType 0x3E: aimed at a creature or a point).
+  - A Line 100 feet long and 5 wide from the caster's eyes toward where it's aimed (rules::InLine on the Cones'
+    along / side gather).
+  - Q2 A: it stops at the first Total Cover on its way (rules::LineLength). That is the engine's sight line (the
+    tileset's walls, shut doors) or a placeable's or a tile's box (ObjectsBlockLine), the cover's own test.
+  - Its beam (VFX_BEAM_LIGHTNING) is drawn from the hand to an invisible object where it stops, with a flash there.
+  - Every creature in it makes a Dexterity save for half of one 8d6 Lightning roll; one behind Total Cover from the
+    caster is left out.
+  - The log gives the Line's length and what stopped it.
+- **NPC casters** cast them the same way (`!castat 58`, `!castat 101`): their scripts are nwn5e's.
+- **Burning objects** (Q3; rules/burning.h, core/burning_objects.cpp), for every converted spell whose SRD 5.2.1 text
+  sets flammable objects burning: Fire Bolt's hit, Burning Hands' Cone, Fireball's Sphere. Flaming Sphere (level 2's
+  2c), Delayed Blast Fireball, Fire Storm and Meteor Swarm get it as they're converted. Scorching Ray (no such text)
+  still only lights fire lights (#171).
+  - **Which objects:** the placeables the fire reaches, in sight of the area's origin by their near side (Shatter's
+    way).
+  - **Lights:** a light that can be lit (light_sources.cpp FirePlayAt: a torch, a brazier, a lamp, a tile flame's
+    stand-in) is lit, and its flame stays its own - a lit torch doesn't burn down.
+  - **The rest:** any other wood or cloth placeable starts burning. The material is #172's: placeables.2da
+    SoundAppType, then placeableobjsnds.2da ArmorType (rules::MaterialBurns: wood and leather - cloth, paper - burn;
+    stone, metal and glass don't).
+  - **The burning:** SRD 5.2.1's Burning hazard - 1d4 Fire once a round, 6 s of game time from when it caught (an
+    object has no turns), from the server's frame. NWN's hardness (5 on stock dressing) is set to 0 while each 1d4
+    lands, so the SRD's damage counts.
+  - **The end:** it burns until it's destroyed or doused (Create Water's rain over it). Destroyed, it throws #172's
+    debris, and cover and the masks drop it (CoverPlaceableBroken, from the same DoDamage hook), so a burnt-out
+    bookcase gives no more cover. A plot object takes no damage, so its fire goes out after a minute (asked).
+  - **The look:** the game's flame placeable where it stands (plc_flamesmall, plc_flamemedium for a large object),
+    with an orange light (VFX_DUR_LIGHT_ORANGE_10, a light the hiding rule counts). Both are loaded as normal
+    placeables (CreatingFireLight) and go with the fire; a save's leftover flames are swept at the next game's first
+    update.
+  - **Text:** Fire Bolt's description gains its SRD sentence ("A flammable object hit by this spell starts burning");
+    Burning Hands' note no longer says "Nothing catches fire"; Fireball's and Lightning Bolt's descriptions are SRD
+    5.2.1 verbatim with a note (generated, for review).
+- **The Test Grounds:** a free-standing torch (plc_freetorch) by the Hall's breakable bookcase, and a fire mark
+  (`!go fire`) facing it from 9 m.
+- **Profile** firewizard: a Wizard 5, Intelligence 16 - Fireball, Lightning Bolt, Burning Hands, Fire Bolt, Create
+  or Destroy Water.
+- **Asked:** a plot object (it takes no damage) - A, it burns for a minute and goes out (built); B, it doesn't catch
+  fire at all, only a light among them lit; C, it burns until doused or left behind.
+- **For 1b, read in the engine:** NWN spends a cast's slot as its cast starts, not as it lands.
+  - CNWSCreature::AIActionCastSpell (0x1403ADA70) calls DecrementSpellReadyCount at 0x1403AF31B, 0x1403AF60D and
+    0x1403B0011. Each is guarded by the creature's +0x81C "use spent" flag (ee_layout.h kCreatureCastUseSpent), and
+    the flag is set just after (0x1403AF659).
+  - All three come after BroadcastSpellCast (0x1403AED32, 0x1403AEFB6), and before CalculateLastSpellProjectileTime
+    (0x1403B0072) and SpellCastAndImpact (0x1403B039E), which schedules the impact.
+  - Rules_spell_slots.cpp's 0.74.2 note says the same: "a use is spent when casting starts".
+  - So a countered cast must give its slot back (or Counterspell must stop the cast before that spend).
+- Tests BurningObjects, Level3Build1a, Spells2024Table; 16 of 16 mutations caught.
+
 ## Open decisions (owner)
 
 Still open (2026-10-29) - 2, 6 and 7, tracked as issues #22, #38 and #51. 1, 3,

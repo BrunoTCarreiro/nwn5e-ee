@@ -32,6 +32,8 @@ In the game: **New Game → Other Modules → nwn5e Test Grounds**.
 - `!test` profiles and `!spawn` work there as anywhere.
 - `!go field`, `!go hall` and `!go dark` jump to a mark.
 - `!reset` clears the spawns and puts you back on the mark. These two commands are the game session's.
+- The Hall's fire mark (#39 level 3 build 1a): `!go fire` stands you 9 m from the breakable bookcase, facing it - a
+  free-standing torch (plc_freetorch) and a crate within 20 feet of it, for Fireball's burning objects.
 - The Hall's cover zone (#166): `!go cover_<name>` stands you on a cover mark, its obstacle 2.25 m ahead; `!spawn
   nw_orcb` puts a guard 5 m ahead, beyond the obstacle, facing you; `!los` says which points of your body its sight
   line reaches and the cover it gives you. The names, with the cover a guard there (an orc: its eyes 1.6 m up) sees

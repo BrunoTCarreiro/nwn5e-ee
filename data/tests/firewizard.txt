@@ -1,0 +1,17 @@
+# A !test profile ([debug] test_commands=1): type "!test firewizard" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #39 level 3, build 1a: a Wizard 5, Intelligence 16 (save DC 14) - Fireball and Lightning Bolt (two level 3 slots),
+# Burning Hands and Fire Bolt for the burning objects.
+name = Level 3 build 1a (issue 39): human Wizard 5, Intelligence 16 - Fireball, Lightning Bolt
+species = human
+swap_class = wizard
+class = wizard
+level = 5
+abilities = 8 14 14 16 12 10
+items = nw_wdbqs001 equip, nw_cloth001 equip
+spells = Fire Bolt, Light, Mage Hand, Ray of Frost
+spells = Fireball, Lightning Bolt, Burning Hands, Magic Missile, Shield, Mage Armor, Create or Destroy Water
+note = the Test Grounds: !go fire - the Hall's breakable bookcase, a free-standing torch and a crate within 20 feet of it; !go cover_bookcase or !go cover_tile3, then !spawn nw_orcb - a guard 5 m ahead beyond the obstacle
+note = Fireball and Lightning Bolt: Your radial - Spells - Wizard - Level 3; Burning Hands, Level 1; Fire Bolt, Cantrips
