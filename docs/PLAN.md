@@ -3768,6 +3768,248 @@ Q6 A, Q7 A for Fly, Conjure Animals and Phantom Steed, Q8 A, Q9 A (1a and 1b now
   If a corpse is targeted with animate dead it would disappear and leave behind the loot bag as normal and a skeleton
   or zombie henchman would be summoned." An investigation of NWN's corpses first; the build after it.
 
+*Corpses for Animate Dead and Speak with Dead (investigation, 2026-11-24):* research only, nothing built. EE
+89.8193.37-17: a static read of nwmain.exe's exported functions (addresses are offsets in the image) and the 13 official
+campaign modules (data\nwm, read with tools/testmodule's ERF and GFF readers). **D** = checked in the files or the
+code, **I** = inferred, **UNSURE** = needs a test. The game's scripts are described by name, not quoted.
+- **1. What NWN does with a dead creature today.**
+  - *The blueprint (D).* A creature has three corpse fields: DecayTime (the toolset's "Corpse Decay Time", in ms),
+    Lootable ("Leaves Lootable Corpse") and BodyBag (a bodybag.2da row: default, Potion, Scroll, Treasure, Body, Bones,
+    Pouch). There is no "Disappear" field: the body disappearing is the decay below. CNWSCreatureStats::ReadStatsFromGff
+    raises a DecayTime under 5000 to 5000 (0x410028), so the OC's and SoU's blueprints (DecayTime 0) decay in 5 s, like
+    HotU's (5000).
+  - *SetIsDestroyable(bDestroyable, bRaiseable, bSelectableWhenDead) (D).* Three ints on the object: +0xF0
+    destroyable, +0xF4 raiseable, +0xF8 selectable when dead (ExecuteCommandSetIsDestroyable 0x542179, 0x542219,
+    0x542228); nwscript.nss's defaults are TRUE, TRUE, FALSE. Made destroyable while dead (an NPC), the body gets the
+    engine's destroy event 3 s later (0x54220B): that's how a script lets a kept corpse go. A save writes IsDestroyable,
+    IsRaiseable, DeadSelectable, Lootable, BodyBagId and DecayTime (CNWSCreature::SaveCreature); blueprints don't carry
+    the first three (none in the campaigns' 5,831 creature entries).
+  - *Death and decay (D).* CNWSEffectListHandler::OnApplyDeath (0x42AA40), for an NPC:
+    - not Lootable: it queues event 11 (the destroy event) on the AI master's timed queue, DecayTime later (0x42B447);
+      a spectacular death (EffectDeath's gore) 3 s later instead (0x42B3B1);
+    - Lootable: the bag is made at once, linked to the body (CNWSObject::SpawnBodyBag, 0x42B451). The body stays until
+      the bag is empty; the bag's own update then queues the body's destroy, DecayTime later (CNWSPlaceable::AIUpdate
+      0x4B10D4);
+    - it takes the creature off its encounter's count at death (RemoveFromActiveCreatureCount, 0x42B496): a body that
+      stays doesn't hold up an encounter.
+  - *Event 11 on a creature (D; CNWSCreature::EventHandler 0x38F06D-0x38F216).* An NPC that is destroyable, dead and
+    not Lootable gets SpawnBodyBag, leaves its area and is deleted. Not destroyable: nothing happens - the body stays
+    until a script makes it destroyable. A script's DestroyObject queues the same event 11 (0x51610C), so it can't
+    remove a non-destroyable corpse either.
+  - *The Remains bag (D; SpawnBodyBag 0x49C170).* Made only if the body holds something droppable (GetItemCount's
+    droppable count: equipped and carried items flagged Droppable, and gold). A placeable of the creature's BodyBag row,
+    named by string 40108 ("Remains"), takes those items (CNWSPlaceable::AcquireItemsFromObject; the gold becomes an
+    NW_IT_GOLD001 stack and the creature's gold 0, 0x4B17CE-0x4B1827), and event 17 puts it where the body lay 1 s
+    later (0x49C42C). It has no timer: its update destroys it once it's empty and closed (0x4B1150). A destroyed
+    container's contents become a bag the same way (CNWSPlaceable::EventHandler 0x4B38AC).
+  - *What the scripts put in it (D, by name and behaviour).*
+    - nw_c2_default7 (NWN's default OnDeath; HotU's x2_def_ondeath only runs it) doesn't touch the body or make a bag.
+      It moves a good or neutral commoner's killer toward evil, shouts its death and its target to its allies, signals
+      user event 1007 when its spawn flag asks, and (x2_inc_compon's craft_drop_items) puts des_crft_drop.2da's crafting
+      parts on the body when the killer has Craft Armor or Craft Weapon above 5 - so they go into the bag.
+    - Treasure is made at spawn: nw_c2_default9 (the default OnSpawn) puts monster treasure on the creature
+      (x0_i0_treasure) unless the module or the creature sets X2_L_NOTREASURE; nw_c2_bossdie (the OC's bosses) adds boss
+      treasure to the body at death.
+    - Bioware's kept corpses (x0_i0_corpses): KillAndReplaceLootable leaves a decorative non-destroyable body and puts
+      its droppable gear in an invisible container at its feet (x0_plc_corpse), decaying after 120 s or never; the
+      Raiseable, Selectable and Decorative variants set the matching SetIsDestroyable flags. x0_c2_dth_loot (kept,
+      lootable) and x0_c2_dth_cdecor (kept, decorative) are OnDeath scripts on it.
+  - *The official campaigns (D; 5,831 creature entries - blueprints and placed creatures).*
+    - OnDeath: nw_c2_default7 3,949; none 929; x2_def_ondeath 377; nw_c2_bossdie 62; the henchmen's death scripts
+      (nw_ch_ac7, x2_hen_death, x0_ch_hen_death, x0_hen_death) 60; x0_c2_dth_loot 27; x0_c2_dth_cdecor 6; 421 under 154
+      module-specific names (bosses, cutscenes, quests).
+    - DecayTime under 5000 (so 5 s) 4,399, 5000 1,398, longer 34; Lootable 51 (all HotU); a non-default bag 38
+      (Treasure, Pouch).
+    - Every campaign has scripts calling SetIsDestroyable (henchmen, cutscenes, a body a quest needs later); SoU's and
+      HotU's quests use x0_i0_corpses.
+  - *Leaving and coming back (D; I for a server).* The decay is a timed event on the AI master's one queue, run by the
+    world clock wherever the body is: CServerAIMaster::UpdateState hands every due event to its object
+    (0x55A334-0x55A469), no player needed. NWN keeps every area of a module loaded, in single player and on a server,
+    and does nothing to an area a player leaves. So a body in a left area decays on time, its bag waits there until
+    emptied (or a module's own clean-up script), and a non-destroyable or Lootable body stays. On a server it's one
+    state for every player. A save keeps the bodies, the bags and the queued events (CServerAIMaster::SaveEventQueue,
+    with the bag's spawn data in CServerAIBodyBagInfo).
+- **2. Keeping a valid corpse until the area empties.**
+  - *Hook points (D).*
+    - OnApplyDeath is hooked already (rules_dying.cpp, death magic on a henchman): a wrapper acts before and after the
+      engine's death.
+    - CVirtualMachine::RunScript is hooked (script_hooks.cpp): a script replaced by name (NW_S0_AnimDead), an observer
+      after a named script, listeners before and after every script (an OnDeath runs with the body as OBJECT_SELF).
+    - The server tick (server_tick.h) and the game start (AddGameStartListener: a new or a loaded game).
+    - CNWSObject::SpawnBodyBag is exported and callable on a creature; CNWSCreature::EventHandler and
+      CServerAIMaster::AddEventDeltaTime are exported and hookable (not needed below).
+    - No area entry or exit hook exists; an area's players can be checked each second (the Floating Disk's way).
+  - *How (I, from the code above).* In the OnApplyDeath wrapper, a body nwn5e keeps gets a very long DecayTime (+0x4EC)
+    for the engine's call, put back after it: the engine queues its own decay far off (and saves it). Nothing else
+    changes, so a module's SetIsDestroyable, DestroyObject and Lootable all still work.
+    - Never kept: player characters, associates (their own death scripts), a Lootable body (the engine keeps it), a
+      spectacular death (no body), a body no spell could use (part 3).
+    - At its normal decay time (death + DecayTime) nwn5e looks again: gone (a module's DestroyObject) - nothing; made
+      non-destroyable or Lootable by its OnDeath - the module's, left alone; else SpawnBodyBag: the bag comes when it
+      always does, and the body stays.
+    - When no player character is in its area, nwn5e makes it destroyable again (SetIsDestroyable(TRUE, ...)): the
+      engine's decay 3 s later, and no second bag (nothing droppable is left on it; a bag if something was added).
+  - *Modules' own OnDeath (D for the paths, I for the result).* A body a script destroys or keeps is never nwn5e's
+    (checked at the decay time); craft parts and boss treasure are on the body before the bag is made; x0_i0_corpses'
+    bodies are non-destroyable, so left alone.
+  - *The cost (D for the server, I for the client).* A dead creature still runs its whole AIUpdate (effects 0x37C6E3,
+    action queue 0x37C939), and each player's object update compares it; the client draws its body (a part-based
+    humanoid is many meshes). Today that lasts 5 s a kill; kept, until the area empties. A cap per area (the oldest let
+    go first) and keeping only what a party could use (C2) bound it.
+  - *Saves (D for the engine, I for nwn5e).* A kept body saves with its fields, its locals and the far decay event.
+    After a load nwn5e finds its kept bodies by a local on each and lets go those in areas with no player. A save loaded
+    without nwn5e keeps its bodies (their bags already made) until the far decay - cosmetic.
+- **3. Targeting a corpse with a spell.**
+  - *The client (D for the server's side).* A dead creature can be picked only if selectable when dead (+0xF8). The
+    server sends a change of it, and of Lootable, in the creature's update to every player
+    (CNWSMessage::ComputeUpdateRequired 0x4CACB2 sets update bit 12, WriteGameObjUpdate_UpdateObject 0x4EDA17 writes
+    both): a flag set after death reaches the clients. Raise Dead (spells.2da row 142, TargetType 0x2A: creatures,
+    items, placeables) is cast on the raiseable, selectable body the OC's henchman OnDeath (nw_ch_ac7) can leave
+    (FALSE, TRUE, TRUE; HotU's x2_hen_death keeps its body unselectable); NWN's Animate Dead (row 2, 0x2C: the ground,
+    items, placeables; Range S, 8 m) is aimed at the ground.
+  - *The script and the DLL (D).* A spell's script gets the picked object (GetSpellTargetObject) or the point
+    (GetSpellTargetLocation). nwn5e sees the cast (AIActionCastSpell, cast_action.h), can run its own Animate Dead in
+    NW_S0_AnimDead's place (the RunScript hook), and reads race (stats +0xD20, engine::RaceOf), size (creature +0x718:
+    2 Small, 3 Medium) and death (engine::IsDeadOrDying).
+  - *SRD 5.2.1.* Animate Dead (level 3 Necromancy; Cleric, Wizard; Casting Time 1 minute; Range 10 feet): "Choose a
+    pile of bones or a corpse of a Medium or Small Humanoid within range. The target becomes an Undead creature: a
+    Skeleton if you chose bones or a Zombie if you chose a corpse". Speak with Dead (level 3 Necromancy; Bard, Cleric,
+    Wizard; an Action; Range 10 feet; 10 minutes): "The corpse must have a mouth, and this spell fails if the deceased
+    creature was Undead when it died. The spell also fails if the corpse was the target of this spell within the past
+    10 days."
+  - *NWN's data against it (D).*
+    - Humanoid: racialtypes.2da's Dwarf to Human (0-6) and Humanoid_Orc (14: NWN's orcs) are Humanoids in SRD 5.2.1
+      (its NPCs are "Medium or Small Humanoid", its Orc species Humanoid). Humanoid_Goblinoid (12) holds NWN's goblins,
+      bugbears and gnolls - SRD 5.2.1's goblinoids are Fey (Goblin Warrior "Small Fey (Goblinoid)", Hobgoblin and
+      Bugbear Warriors Medium Fey), its Gnoll Warrior a Medium Fiend. Humanoid_Reptilian (15) holds kobolds (SRD 5.2.1:
+      Kobold Warrior, Small Dragon), sahuagin (Sahuagin Warrior, Medium Fiend), lizardfolk and yuan-ti (no SRD 5.2.1
+      stat block). Humanoid_Monstrous (13) holds minotaurs (Large).
+    - Size: the appearance's SIZECATEGORY (creaturesize.2da: 1 Tiny to 5 Huge), read as +0x718.
+    - Undead: racial type 24. A mouth: no NWN field; the nearest is the racial type (Ooze 29, Elemental 16, Construct
+      10).
+    - Bones and corpses as objects: placeables.2da's Bones (186), BB_Bones (199, bodybag.2da's Bones bag) and Skeleton
+      rows (758-760, 15193-15194); corpse placeables Corpse1-4 (110-113). Static ones can't be targeted (I).
+  - *Valid (recommended, C3 and C8).* Animate Dead: a body nwn5e keeps (or a bones placeable), Small or Medium, a
+    Humanoid; never a body a module keeps (a quest may need it). Speak with Dead: any corpse (nwn5e's or a module's - it
+    destroys nothing) with a mouth; the 10 days a local on the corpse (its calendar day).
+- **4. The animated undead.**
+  - *SRD 5.2.1.* "On each of your turns, you can take a Bonus Action to mentally command any creature you made with
+    this spell if the creature is within 60 feet of you"; "If you issue no commands, the creature takes the Dodge
+    action and moves only to avoid harm. Once given an order, the creature continues to follow it until its task is
+    complete."; "The creature is under your control for 24 hours, after which it stops obeying any command you've given
+    it."; casting it on them again "reasserts your control over up to four creatures you have animated with this spell
+    rather than animating a new creature"; "You animate or reassert control over two additional Undead creatures for
+    each spell slot level above 3. Each of the creatures must come from a different corpse or pile of bones." Skeleton:
+    Medium Undead, AC 14, HP 13, Speed 30 ft., a Shortsword and a Shortbow, CR 1/4. Zombie: Medium Undead, AC 8, HP 15,
+    Speed 20 ft., Undead Fortitude, Slam, CR 1/4.
+  - *NWN's associates (D unless marked).*
+    - Henchman (type 1): CNWSCreature::AddAssociate refuses one past the module's limit (module +0x3FC, feedback 0x31,
+      0x3D0515-0x3D0584; SetMaxHenchmen / GetMaxHenchmen), so several at once once the limit is raised. Commanded from
+      the associate radial; saved in its master's associate list (SaveAssociateList).
+    - Summon (type 4): AddAssociate unsummons the one already out (UnsummonMyself, 0x3D0623) - one at a time, and the
+      other summoning spells share it. NWN's Animate Dead is one: no corpse, EffectSummonCreature for 24 hours, a Tyrant
+      Fog Zombie to caster level 5, a Skeleton Warrior to 9, a Skeleton Chieftain after.
+    - Dominated (type 5): AddAssociate checks the one already dominated (0x3D06CE) - one at a time (I).
+    - Area transitions: NWN's associates go with their master (I, the game's known behaviour; UNSURE for a henchman
+      nwn5e makes - a test).
+  - *What nwn5e has (D).*
+    - The Floating Disk (rules_floating_disk.cpp) is already a henchman of its caster's: the module's limit raised one
+      per disk (module locals n5d_base, n5d_disks; put back after a load), its own event scripts, its end checked each
+      second.
+    - The familiar (rules_familiar.cpp): NWN's associate remade (look, abilities, HP and AC answered), its own heartbeat
+      so it fights only when told (0.99.49).
+    - Spiritual Weapon's marker (an invisible placeable standing for an effect): not needed here.
+    - The spell clock (0.99.67, the owner's A): a 24-hour duration is real time plus the rests' hours. LongCastOrder and
+      rules::CastingMinutes for a 1-minute cast; bonus_actions.h for a command's Bonus Action.
+  - *Where an undead henchman meets nwn5e's rules (D).* rules_dying.cpp lays a player's henchman down at 0 HP instead
+    of killing it (PlayerMasterOf, HenchmenOf) and brings the henchmen back after a respawn; rules_rest.cpp gives them a
+    Short Rest. An undead is left out of the down state and the respawn (it's destroyed at 0 HP, the Zombie after its
+    Undead Fortitude save). Kill XP already goes to player characters alone.
+  - *The campaigns' hiring (D).* SoU's and HotU's x0_i0_henchman counts henchmen against a fixed 2 and fires the first
+    one when a hire passes it, but skips one marked a follower (local X2_JUST_A_FOLLOWER). An undead so marked is never
+    fired by a hire and never makes one fire a real henchman. The Floating Disk isn't marked: with the disk out, a HotU
+    hire can fire it, or a real henchman early - a follow-up for #39 part 2a.
+- **5. Risks and unknowns.**
+  - *The owner's version locks the loot.* A body can't be looted (only a Lootable one), so with the bag only on leaving
+    a fight's loot waits until the player leaves the area, and is out of reach past a one-way exit (the campaigns have
+    many). Nothing rules the idea out; this one point changes the recommendation (C1).
+  - *A body on its bag.* Today's body isn't selectable, so a click finds the bag under it (I; UNSURE). That's why the
+    design aims at the ground, not the body (C4). Aiming a creature spell at a dead NPC works for Raise Dead on
+    henchmen; untried for nwn5e's rows (UNSURE), and not needed with the ground.
+  - *Waiting for a body to go.* A persistent world's respawner that waits for the body object to be gone respawns later
+    (when the area empties). The campaigns use encounters (their count drops at death).
+  - *Clock jumps.* SetTime and the rests' hours run every due event at once (Phase 5's recon): the far decay is set
+    beyond any jump (days of world time).
+  - *Without nwn5e* a save keeps its bodies until the far decay (cosmetic).
+  - *Many bodies:* the client's draw cost, bounded by the cap and C2.
+  - *Many henchmen:* four undead plus a module's henchmen and a disk in the party bar; their area transitions - tests.
+  - Nothing found rules out a part.
+
+*Recommended design (faithful only - a new behaviour; NWN mode keeps NWN's decay and NWN's Animate Dead):*
+1. **A body nwn5e keeps:** an NPC dying an ordinary death, destroyable, not Lootable, no associate, that Animate Dead
+   or Speak with Dead could use (C3, C8), in an area where a player character can cast one of them (C2). The
+   OnApplyDeath wrapper stretches its DecayTime for the call and marks it (a local).
+2. **At its normal decay time:** a body a module took (destroyed, kept, Lootable) is left alone; else SpawnBodyBag -
+   the Remains bag as always, at the usual 5 s - and the body stays where it fell, not selectable.
+3. **Let go:** each second, an area with kept bodies and no player character lets them go (SetIsDestroyable(TRUE,
+   ...): the engine's decay, no second bag); 20 kept bodies an area at most, the oldest let go first; after a load the
+   marked bodies are found again.
+4. **Animate Dead** (nwn5e's own in NW_S0_AnimDead's place, the 1-minute cast): aimed at the ground (C4) or a bones
+   placeable (C3); the nearest valid corpse within 5 feet of the point and 10 feet of the caster (an upcast: the
+   nearest ones, each a different corpse). The body goes (its bag is already there) and a Zombie (a corpse) or a
+   Skeleton (bones) rises: an nwn5e blueprint on NWN's zombie or skeleton model with the SRD stat block, its caster's
+   henchman (the disk's limit raise, one count shared with the disk), marked a follower (X2_JUST_A_FOLLOWER) and as
+   nwn5e's undead (out of the down state, the respawn and the Short Rest). Aimed at one of yours: control renewed for
+   up to four (two more a slot level above 3).
+5. **Commands** (C5) and **the 24 hours** (C6) on the spell clock.
+6. **Speak with Dead:** any corpse within 10 feet (nwn5e's or a module's) that has a mouth and wasn't Undead; a visual
+   and a line (C7); the day kept on the corpse for the 10 days.
+
+*Asked (each explained first; the recommendation last):*
+- **C1 When the bag comes.** Today it comes 5 s after the kill, when the body goes. The owner's idea keeps the body and
+  makes the bag only when the player leaves - so the loot can't be taken in the meantime, and a one-way exit leaves it.
+  - A: the bag at the usual time, the body staying beside it until the area empties (then gone, no second bag).
+  - B: the owner's - body until the player leaves, then the bag.
+  - Recommended: A.
+- **C2 Which bodies are kept.** Speak with Dead takes nearly any corpse, so keeping every valid one keeps nearly all of
+  them, in every party's game.
+  - A: only where a player character in the area could cast Animate Dead or Speak with Dead (prepared or known, or a
+    scroll or wand of either it carries); at most 20 an area.
+  - B: every valid body, the same cap.
+  - Recommended: A.
+- **C3 What counts as a Humanoid and as bones.** NWN's Humanoid family is wider than SRD 5.2.1's type (part 3).
+  - A: SRD 5.2.1's types - Dwarf to Human (0-6) and Humanoid_Orc; not goblinoids or gnolls (Humanoid_Goblinoid: Fey,
+    Fiend), kobolds or sahuagin (Humanoid_Reptilian: Dragon, Fiend); lizardfolk and yuan-ti (no SRD stat block) the
+    owner's pick. Bones: non-static Bones, BB_Bones and Skeleton placeables, as a Medium Humanoid's (a Skeleton).
+  - B: NWN's whole Humanoid family (0-6, 12-15); bones the same.
+  - C: either, with no bones placeables (Zombies only).
+  - Recommended: A.
+- **C4 How Animate Dead is aimed.** NWN's Animate Dead is aimed at the ground; a body can be picked only if made
+  selectable, and then it covers its bag.
+  - A: the ground near the corpse (or a bones placeable): the nearest valid corpse within 5 feet of the point.
+  - B: the body itself (made selectable, a creature target like Raise Dead; hovering shows its name, its bag harder to
+    click).
+  - Recommended: A (Speak with Dead the same way).
+- **C5 Commanding them.** NWN's henchmen fight and follow on their own, their orders free.
+  - A: 2024's - an order from the associate radial is the caster's Bonus Action in a fight, given to all its undead
+    within 60 feet; with none they Dodge and move only to avoid harm; an order holds until done.
+  - B: NWN's associate AI (they fight on their own, orders free).
+  - Recommended: A.
+- **C6 When control ends.** 24 hours on the spell clock (real time and the rests' hours: three Long Rests end it).
+  - A: SRD 5.2.1's - it stops obeying: it leaves the party and turns hostile, with a line an hour before.
+  - B: it falls apart.
+  - Recommended: A.
+- **C7 Speak with Dead's answers.** NWN has no way to question the dead, and a corpse's own conversation is written for
+  it alive.
+  - A: a visual and a line (SRD 5.2.1's words, the player-text rule) and the flag (#73), plus a hook a module can
+    answer (a script it ships, run on the corpse).
+  - B: the corpse's own conversation.
+  - Recommended: A.
+- **C8 What has a mouth.** No NWN field says.
+  - A: every racial type but Ooze, Elemental and Construct (Undead fails by the spell).
+  - B: every corpse.
+  - Recommended: A.
+
 ## Open decisions (owner)
 
 Still open (2026-10-29) - 2, 6 and 7, tracked as issues #22, #38 and #51. 1, 3,
