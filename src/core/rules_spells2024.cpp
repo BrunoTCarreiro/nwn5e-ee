@@ -6435,7 +6435,9 @@ void TouchWalkEnd(uint32_t self) {
 // "the vfx need to be adjusted so the weapon just glows red"). A puff of flame where a dropped weapon lands. The sound
 // (owner, 2026-11-24: "the only change it needs is the addition of a sizzling sound while the armor/shield/weapon is
 // being worn or handled and has the heta metal effect on it"): a sizzle loops from the one holding or wearing it, or
-// where it lies, while it's red-hot (HeatSizzleRefresh, rules::HeatMetalSizzle).
+// where it lies, while it's red-hot (HeatSizzleRefresh, rules::HeatMetalSizzle) - and a little smoke with it (the owner,
+// 2026-11-24, on 0.99.147: "the sizzling sound isn't very "sizzly". How can I customize that? And cadd a little bit of
+// smoke coming out of the equipment affected by the heat metal?"): at the hand holding it, the chest, or where it lies.
 
 struct Heat {
   uint32_t item = 0;
@@ -6451,6 +6453,7 @@ struct Heat {
   rules::HeatSizzle sizzle = rules::HeatSizzle::kNone;  // where its sizzle plays now
   uint32_t sizzle_key = 0;  // ... from whom (the holder or wearer), or the item it's lying at
   uint32_t sizzle_on = 0;   // the object carrying it: the holder, or the invisible object where the item lies
+  int sizzle_row = -1;      // its visualeffects row: the chest's, a hand's, the ground's (rules::HeatMetalSizzleVfx)
 };
 std::unordered_map<uint32_t, Heat> g_heats;          // by caster
 std::unordered_map<uint32_t, uint64_t> g_heat_held;  // keeping hold of a heated object: until (game ms)
@@ -6588,13 +6591,15 @@ SetLocalString(OBJECT_SELF, "n5s_dropped", r);
 // is (HeatHolder): after each burn, and every kLookMs while the spell lasts.
 constexpr uint64_t kLookMs = 400;
 
-// The sizzle: visualeffects NWN5E_HEAT_SIZZLE (rules::kHeatSizzleVfx; data/rows/visualeffects.sizzle.txt), a lasting
-// effect with no model whose SoundDuration loops - the client plays a looping sound for it from the object it's on.
-// On the holder or wearer as a tagged temporary effect (the spell's time left: gone by itself after a load, which
-// keeps no heat); where a dropped item lies, on an invisible object (plc_invisobj) created there for it and destroyed
-// with it (or by itself after the spell's time) - so the sound comes from the item's spot and nothing is put on the
-// item. Off: the tagged effect taken from the holder (this caster's, or any once the caster is gone), the object
-// destroyed.
+// The sizzle: a lasting effect - a wisp of smoke and its sound looping (SoundDuration: the client plays a looping sound
+// for it from the object it's on) - in one visualeffects row per place (data/rows/visualeffects.sizzle.txt, made by
+// tools/data/heat/build.js; rules::HeatMetalSizzleVfx): the chest's NWN5E_HEAT_SIZZLE (armour), the right hand's and the
+// left hand's (a weapon in the main hand; a shield or the off hand's - its model sent to the hand's node, upright:
+// vfx_nodes.cpp), the ground's. On the holder or wearer as a tagged temporary effect (the spell's time left: gone by
+// itself after a load, which keeps no heat); where a dropped item lies, on an invisible object (plc_invisobj) created
+// there for it and destroyed with it (or by itself after the spell's time) - so it comes from the item's spot and
+// nothing is put on the item. Off: the tagged effect taken from the holder (this caster's, or any once the caster is
+// gone), the object destroyed.
 constexpr const char* kTagHeatSizzle = "n5s_heatsizzle";
 
 const char* const kSizzleOn = R"nss(
@@ -6649,6 +6654,7 @@ void HeatSizzleStop(uint32_t runner, Heat& heat, bool any_creator) {
   heat.sizzle = rules::HeatSizzle::kNone;
   heat.sizzle_key = 0;
   heat.sizzle_on = 0;
+  heat.sizzle_row = -1;
 }
 
 // Its sizzle where the object is now: kept while that doesn't change, moved when it does.
@@ -6657,14 +6663,15 @@ void HeatSizzleRefresh(uint32_t self, Heat& heat, uint32_t holder, rules::HeatLo
   const uint32_t key = want == rules::HeatSizzle::kOnHolder ? holder
                        : want == rules::HeatSizzle::kAtItem ? heat.item
                                                             : 0;
-  if (want == heat.sizzle && key == heat.sizzle_key) return;
+  const int row = rules::HeatMetalSizzleVfx(look);  // the hand holding it, the chest, the ground
+  if (want == heat.sizzle && key == heat.sizzle_key && row == heat.sizzle_row) return;
   HeatSizzleStop(self, heat, false);
-  if (want == rules::HeatSizzle::kNone || !key) return;
+  if (want == rules::HeatSizzle::kNone || !key || row < 0) return;
   uint32_t on = 0;
   if (want == rules::HeatSizzle::kOnHolder) {
     std::string code = kSizzleOn;
     Replace(&code, "$TARGET", ObjectHex(key));
-    Replace(&code, "$VFX", std::to_string(rules::kHeatSizzleVfx));
+    Replace(&code, "$VFX", std::to_string(row));
     Replace(&code, "$TAG", kTagHeatSizzle);
     Replace(&code, "$SECONDS", HeatSecondsLeft(heat));
     Run(code, self, "Heat Metal's sizzle");
@@ -6672,7 +6679,7 @@ void HeatSizzleRefresh(uint32_t self, Heat& heat, uint32_t holder, rules::HeatLo
   } else {
     std::string code = kSizzleAt;
     Replace(&code, "$ITEM", ObjectHex(key));
-    Replace(&code, "$VFX", std::to_string(rules::kHeatSizzleVfx));
+    Replace(&code, "$VFX", std::to_string(row));
     Replace(&code, "$TAG", kTagHeatSizzle);
     Replace(&code, "$SECONDS", HeatSecondsLeft(heat));
     Run(code, self, "Heat Metal's sizzle");
@@ -6683,9 +6690,10 @@ void HeatSizzleRefresh(uint32_t self, Heat& heat, uint32_t holder, rules::HeatLo
   heat.sizzle = want;
   heat.sizzle_key = key;
   heat.sizzle_on = on;
+  heat.sizzle_row = row;
   if (LogSlot()) {
-    Log("spells2024: 0x%08X Heat Metal's sizzle %s 0x%08X (visualeffects %d on 0x%08X)", self,
-        want == rules::HeatSizzle::kOnHolder ? "from its holder" : "where it lies,", key, rules::kHeatSizzleVfx, on);
+    Log("spells2024: 0x%08X Heat Metal's sizzle and smoke %s 0x%08X (visualeffects %d on 0x%08X)", self,
+        want == rules::HeatSizzle::kOnHolder ? "from its holder" : "where it lies,", key, row, on);
   }
 }
 

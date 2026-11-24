@@ -1,0 +1,116 @@
+#MAXMODEL ASCII
+# nwn5e VFX editor (!vfxedit): n5_heat_sizzle_l
+newmodel n5_heat_sizzle_l
+setsupermodel n5_heat_sizzle_l NULL
+classification effect
+setanimationscale 1
+beginmodelgeom n5_heat_sizzle_l
+node dummy n5_heat_sizzle_l
+  parent NULL
+endnode
+node emitter n5_heat_sizzle_l_0_smoke
+  parent n5_heat_sizzle_l
+  p2p 0
+  p2p_sel 1
+  affectedByWind 1
+  m_isTinted 0
+  bounce 0
+  random 0
+  inherit 0
+  inheritvel 0
+  inherit_local 0
+  splat 0
+  inherit_part 0
+  renderorder 0
+  spawntype 0
+  update Fountain
+  render Normal
+  blend Normal
+  texture fxpa_smoke01
+  xgrid 4
+  ygrid 4
+  loop 0
+  deadspace 0
+  twosidedtex 0
+  blastRadius 0
+  blastLength 0
+  position 0 0 0.05
+  orientation 0 0 0 0
+  colorStart 0.6 0.6 0.6
+  colorEnd 0.8 0.8 0.8
+  alphaStart 0.33
+  alphaEnd 0
+  sizeStart 0.06
+  sizeEnd 0.3
+  sizeStart_y 0
+  sizeEnd_y 0
+  frameStart 0
+  frameEnd 24
+  birthrate 4
+  lifeExp 1.6
+  mass -0.02
+  spread 0.3
+  particleRot 0.6
+  velocity 0.25
+  randvel 0.1
+  fps 10
+  xsize 6
+  ysize 6
+  bounce_co 0
+  blurlength 0
+  lightningDelay 0
+  lightningRadius 0
+  lightningScale 0
+  p2p_bezier2 0
+  p2p_bezier3 0
+  combinetime 0
+  drag 0
+  grav 0
+  threshold 0
+endnode
+endmodelgeom n5_heat_sizzle_l
+
+newanim impact n5_heat_sizzle_l
+  length 0.2
+  transtime 0.25
+  animroot n5_heat_sizzle_l
+  event 0 detonate
+node dummy n5_heat_sizzle_l
+  parent NULL
+endnode
+node emitter n5_heat_sizzle_l_0_smoke
+  parent n5_heat_sizzle_l
+  birthratekey 1
+    0 4
+endnode
+doneanim impact n5_heat_sizzle_l
+
+newanim duration n5_heat_sizzle_l
+  length 2
+  transtime 0.25
+  animroot n5_heat_sizzle_l
+node dummy n5_heat_sizzle_l
+  parent NULL
+endnode
+node emitter n5_heat_sizzle_l_0_smoke
+  parent n5_heat_sizzle_l
+  birthratekey 1
+    0 4
+endnode
+doneanim duration n5_heat_sizzle_l
+
+newanim cessation n5_heat_sizzle_l
+  length 1
+  transtime 0.25
+  animroot n5_heat_sizzle_l
+node dummy n5_heat_sizzle_l
+  parent NULL
+endnode
+node emitter n5_heat_sizzle_l_0_smoke
+  parent n5_heat_sizzle_l
+  birthratekey 1
+    0 0
+endnode
+doneanim cessation n5_heat_sizzle_l
+
+donemodel n5_heat_sizzle_l

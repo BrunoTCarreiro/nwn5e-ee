@@ -1,8 +1,12 @@
-# visualeffects.2da - Heat Metal's sizzle (the owner, 2026-11-24: "the only change it needs is the addition of a
-# sizzling sound while the armor/shield/weapon is being worn or handled and has the heta metal effect on it"): a lasting
-# effect with no model whose SoundDuration loops - the game's acid shield loop (the sound of VFX_DUR_PROT_ACIDSHIELD,
-# a fizz made to loop on a creature). rules_spells2024.cpp puts it on the one holding or wearing the red-hot object, or
-# on an invisible object where a dropped one lies, and takes it off as the object cools (rules::kHeatSizzleVfx).
-# Its sound is the one to swap for another (the VFX Bench).
-Label Type_FD OrientWithGround SoundDuration
-1593 NWN5E_HEAT_SIZZLE D 0 sdr_acidshield
+# visualeffects.2da - Heat Metal's sizzle and smoke (the owner, 2026-11-24: "the only change it needs is the addition
+# of a sizzling sound ...", then "the sizzling sound isn't very "sizzly". How can I customize that? And cadd a little
+# bit of smoke coming out of the equipment affected by the heat metal?"): made by tools/data/heat/build.js from
+# tools/data/vfx/n5_heat_sizzle.vfx - change it there (or on the VFX Bench and --from) and rebuild, not here.
+# A lasting effect: a wisp of smoke and the draft's sound looping (SoundDuration) - at the chest (armour), on the right
+# hand (a weapon in the main hand), on the left (a shield or the off hand's), and where a dropped one lies (an invisible
+# object there: the four root columns). rules_spells2024.cpp puts the one where the red-hot object is.
+Label Type_FD OrientWithGround Imp_Impact_Node Imp_Root_S_Node Imp_Root_M_Node Imp_Root_L_Node Imp_Root_H_Node SoundDuration NWN5E_Node NWN5E_NodeUpright
+1593 NWN5E_HEAT_SIZZLE D 0 n5_heat_sizzle **** **** **** **** as_na_steamshrt1 **** ****
+1594 NWN5E_HEAT_SIZZLE_R D 0 n5_heat_sizzle_r **** **** **** **** as_na_steamshrt1 rhand 1
+1595 NWN5E_HEAT_SIZZLE_L D 0 n5_heat_sizzle_l **** **** **** **** as_na_steamshrt1 lhand 1
+1596 NWN5E_HEAT_SIZZLE_GROUND D 0 **** n5_heat_sizzle n5_heat_sizzle n5_heat_sizzle n5_heat_sizzle as_na_steamshrt1 **** ****

@@ -1689,6 +1689,10 @@ real libraries castout + 1hreadyr: the thigh and shin are 1hreadyr's, the torso 
     and the launch check dropped the looks' whole file, so 2092 (2093-2099 kept for the other Detects).
   - L4-29 passed (owner: "looks good, both the detect magic and the silent image"). Open: which column the game uses for
     an item on the ground or a placeable (all four are filled, so it shows either way).
+  - Then Heat Metal's sizzle and smoke (2026-11-24, #39; owner: "How can I customize that? And cadd a little bit of
+    smoke ..."): one master draft, tools/data/vfx/n5_heat_sizzle.vfx, from which tools/data/heat/build.js makes the
+    hands' copies (n5_heat_sizzle_r / _l), the three models and the four rows with the draft's sound. The owner's edit
+    comes back with `build.js --from <saved>/n5_heat_sizzle_c.vfx` (tools/data/heat/README.md).
 
 ## The VFX Bench's Composer and mesh beats, built (2026-11-17, #39)
 

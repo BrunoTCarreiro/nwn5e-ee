@@ -725,11 +725,20 @@ void HeatMetalColours(uint16_t colours[kPltLayers]);
 // Heat Metal's sizzle (owner, 2026-11-24: "the only change it needs is the addition of a sizzling sound while the
 // armor/shield/weapon is being worn or handled and has the heta metal effect on it"): a looping sound while the object
 // is red-hot - from the one holding or wearing it, or where it lies on the ground; none when it isn't red-hot (in a
-// pack, the spell over, another area than the caster's). Its sound is visualeffects row kHeatSizzleVfx's
-// SoundDuration (data/rows/visualeffects.sizzle.txt: NWN5E_HEAT_SIZZLE, a lasting effect with no model).
+// pack, the spell over, another area than the caster's). Then (the owner, 2026-11-24, on 0.99.147: "the sizzling sound
+// isn't very "sizzly". How can I customize that? And cadd a little bit of smoke coming out of the equipment affected by
+// the heat metal?") a little smoke with it: one lasting effect - a wisp of smoke, its sound looping (SoundDuration) - in
+// four visualeffects rows (data/rows/visualeffects.sizzle.txt, made by tools/data/heat/build.js from the VFX Bench draft
+// tools/data/vfx/n5_heat_sizzle.vfx), one per place the object can be: the chest (armour), the right hand (a weapon in
+// the main hand), the left hand (a shield or the off hand's) and where a dropped one lies (an invisible object there).
 enum class HeatSizzle { kNone, kOnHolder, kAtItem };
 HeatSizzle HeatMetalSizzle(HeatLook look);
-constexpr int kHeatSizzleVfx = 1593;
+constexpr int kHeatSizzleVfx = 1593;        // NWN5E_HEAT_SIZZLE: the chest (n5_heat_sizzle)
+constexpr int kHeatSizzleVfxRight = 1594;   // NWN5E_HEAT_SIZZLE_R: the right hand (n5_heat_sizzle_r)
+constexpr int kHeatSizzleVfxLeft = 1595;    // NWN5E_HEAT_SIZZLE_L: the left hand (n5_heat_sizzle_l)
+constexpr int kHeatSizzleVfxGround = 1596;  // NWN5E_HEAT_SIZZLE_GROUND: the object where it lies (n5_heat_sizzle)
+// The row for a look; -1 for none.
+int HeatMetalSizzleVfx(HeatLook look);
 // A weapon a hand can hold (baseitems.2da): the metal ones, and the bows, crossbows, club, quarterstaff, sling, darts
 // and whip; not ammunition, shields or creature weapons.
 bool WeaponBaseItem(int base_item);

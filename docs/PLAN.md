@@ -2582,6 +2582,34 @@ monster AC by CR.
         itself.
       - Tests Level2HeatMetalSizzle (where it plays agrees with the tint everywhere; the row is D, has no model and a
         sound); 8 of 8 mutations caught. Not launch-checked (built in a worktree).
+    - *Built (the smoke and a sizzlier sound; owner, 2026-11-24, on 0.99.147: "S2-25g: the sizzling sound isn't very
+      "sizzly". How can I customize that? And cadd a little bit of smoke coming out of the equipment affected by the heat
+      metal?", then "all those tests passed, the only thing that would need a change would be the sizzling sound, and thr
+      added smoke"):* the sizzle's effect has a model now - a little smoke - in one row per place.
+      - **The smoke** (tools/data/heat/build.js's recipe; the VFX Bench draft tools/data/vfx/n5_heat_sizzle.vfx): a thin,
+        slow wisp - 4 puffs a second of the game's smoke sheet (fxpa_smoke01), each 1.6 s, rising 0.25 m/s and drifting
+        (a small spread, the area's wind), 6 -> 30 cm, a third opaque fading out, light grey; left in the world, so a
+        swung weapon trails a little. No light, no flames.
+      - **Where:** four rows (data/rows/visualeffects.sizzle.txt, made by build.js; rules::HeatMetalSizzleVfx) - 1593 the
+        chest (armour, n5_heat_sizzle at the impact node), 1594 the right hand and 1595 the left (n5_heat_sizzle_r / _l,
+        sent to the hand's node upright: a weapon in the main hand; a shield or the off hand's), 1596 where a dropped one
+        lies (n5_heat_sizzle in the root columns, on the invisible object). A hand's model has a name of its own (a model
+        a row sends to a node can't be one a nodeless row uses: data/effect_nodes.h); all three are the master's look.
+        Moving the object between hands, onto the body or the ground moves the effect (the row is kept with the sizzle).
+      - **The sound:** as_na_steamshrt1, the game's short steam hiss. The game's sounds were scored for hiss (zero
+        crossings, a first-difference high-pass), crackle (20 ms loudness flicker) and a gapless loop; 0.99.147's
+        sdr_acidshield is a low bubbling (421 crossings a second). The top five (tools/data/heat/README.md):
+        as_na_steamshrt1 (the hissiest that loops without a gap), al_cv_firecppot1 (a cooking pot over a fire: the most
+        crackle, closest to frying), al_na_steamsm1 (a small steam vent's smooth loop), as_na_steamlong1 (a long steady
+        steam hiss), scm_hitacid (the acid hit's short sizzle, repeating twice a second).
+      - **Changing it** (the owner's steps): on the VFX Bench open n5_heat_sizzle from the **nwn5e** list (it opens as
+        your copy, n5_heat_sizzle_c; leave _r and _l, they're made from it); change the **Sound** (Hear it) and the
+        smoke; Play in game; **Save**. Then the game session runs `node tools/data/heat/build.js --from <the
+        build>/vfxedit/saved/n5_heat_sizzle_c.vfx` - your copy becomes the master and the three drafts, three models and
+        four rows (its sound in each) are written - commits them, and the next install has them. `--check` writes
+        nothing and says what differs.
+      - Tests HeatSizzleDraftsWriteTheModels, HeatSizzleSmokeIsALittle, HeatSizzleRowsShowTheModels (tests/data), and
+        Level2HeatMetalSizzle (each look's row); 11 of 11 mutations caught. Not launch-checked (built in a worktree).
 
 - **The 2024 Cleric (#42), with its spells (owner, 2026-11-09: "go with cleric").** SRD 5.2.1 pp. 36-40, the Life
   Domain its one subclass; CM9 in faithful (NWN's domains, spontaneous Cure / Inflict and 3e Turn Undead absent).

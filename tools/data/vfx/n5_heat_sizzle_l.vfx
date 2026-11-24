@@ -1,0 +1,35 @@
+# nwn5e VFX draft (!vfxedit) - key = value; one [emitter <name>] section per emitter
+name = n5_heat_sizzle_l
+type = D
+seconds = 4
+attach = lhand
+lengths = 0 2 1
+sound = as_na_steamshrt1
+
+[emitter smoke]
+update = Fountain
+render = Normal
+blend = Normal
+texture = fxpa_smoke01
+position = 0 0 0.05
+orientation = 0 0 0 0
+birthrate = 4
+emit_seconds = 0
+life = 1.6
+velocity = 0.25
+randvel = 0.1
+spread = 0.3
+mass = -0.02
+size = 0.06 0.3
+color_start = 0.6 0.6 0.6
+color_end = 0.8 0.8 0.8
+alpha = 0.33 0
+area = 6 6
+grid = 4
+frame_end = 24
+fps = 10
+particle_rot = 0.6
+blur_length = 0
+bounce_co = 0
+deadspace = 0
+flags = wind

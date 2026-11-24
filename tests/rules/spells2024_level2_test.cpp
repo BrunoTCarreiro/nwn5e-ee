@@ -4,8 +4,6 @@
 #include "rules/concentration.h"
 #include "rules/spells2024.h"
 
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -424,37 +422,16 @@ TEST(Level2HeatMetalSizzle) {
       }
     }
   }
-  // Its row (data/rows/visualeffects.sizzle.txt): NWN5E_HEAT_SIZZLE, lasting (D), no model, a looping sound.
-  std::ifstream file("data/rows/visualeffects.sizzle.txt", std::ios::binary);
-  std::vector<std::string> header;
-  std::vector<std::string> row;
-  std::string line;
-  while (std::getline(file, line)) {
-    if (!line.empty() && line.back() == '\r') line.pop_back();
-    const size_t first = line.find_first_not_of(" \t");
-    if (first == std::string::npos || line[first] == '#') continue;
-    std::istringstream words(line);
-    std::vector<std::string>& into = header.empty() ? header : row;
-    std::string word;
-    while (words >> word) into.push_back(word);
-    if (!row.empty()) break;
-  }
-  CHECK_EQ(row.size(), header.size() + 1);  // the row number, then a value per column
-  const auto value = [&](const char* column) -> std::string {
-    for (size_t i = 0; i < header.size() && i + 1 < row.size(); ++i) {
-      if (header[i] == column) return row[i + 1];
-    }
-    return "";
-  };
-  CHECK_EQ(row.empty() ? -1 : atoi(row[0].c_str()), kHeatSizzleVfx);
-  CHECK_EQ(value("Label") == "NWN5E_HEAT_SIZZLE", true);
-  CHECK_EQ(value("Type_FD") == "D", true);
-  const std::string sound = value("SoundDuration");
-  CHECK_EQ(!sound.empty() && sound != "****" && sound.size() <= 16, true);
-  for (const char* model : {"Imp_HeadCon_Node", "Imp_Impact_Node", "Imp_Root_S_Node", "Imp_Root_M_Node",
-                            "Imp_Root_L_Node", "Imp_Root_H_Node"}) {
-    CHECK_EQ(value(model).empty() || value(model) == "****", true);
-  }
+  // Its row by where it is (the owner's smoke, 2026-11-24): the chest, the right hand, the left hand, the ground - four
+  // rows, none for none; every look with a sizzle has its row, a row of its own.
+  CHECK_EQ(HeatMetalSizzleVfx(HeatLook::kWorn), kHeatSizzleVfx);
+  CHECK_EQ(HeatMetalSizzleVfx(HeatLook::kMainHand), kHeatSizzleVfxRight);
+  CHECK_EQ(HeatMetalSizzleVfx(HeatLook::kOffHand), kHeatSizzleVfxLeft);
+  CHECK_EQ(HeatMetalSizzleVfx(HeatLook::kGround), kHeatSizzleVfxGround);
+  CHECK_EQ(HeatMetalSizzleVfx(HeatLook::kNone), -1);
+  CHECK_EQ(kHeatSizzleVfxRight == kHeatSizzleVfx + 1 && kHeatSizzleVfxLeft == kHeatSizzleVfx + 2 &&
+               kHeatSizzleVfxGround == kHeatSizzleVfx + 3,
+           true);  // the rows file's 1593-1596 (tests/data/heat_sizzle_test.cpp)
 }
 
 // The owner's armour pick (2026-11-24: "armor: 1. try B"): only the metal layers of a body part's colours turn red-hot.
