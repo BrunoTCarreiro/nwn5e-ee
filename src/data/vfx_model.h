@@ -267,7 +267,9 @@ struct VfxEffect {
   // under an emitter) are written reattachable 1: the game moves only a reattachable reference onto the target
   // (Gob::ReattachReference; docs/TOOLS-PLAN.md, "Beam effects"). Every other effect keeps reattachable 0, its bytes.
   bool beam = false;
-  // #186: the beam's looping sound (its row's SoundDuration; "" none) - a resref, picked on the bench.
+  // #186 (and the owner, 2026-11-24, on Heat Metal: "the addition of a sizzling sound ... Can these effects be changed in
+  // the vfx bench?"): the effect's sound - its row's, not its model's: a lasting effect's or a beam's loops while it lasts
+  // (SoundDuration), a one-shot's plays as it starts (SoundImpact); "" none. A resref, picked on the bench.
   std::string sound;
   float seconds = 8.0f;         // the preview's length (D), the emission of an always-on emitter (F)
   std::string attach = "root";  // root | head | impact
