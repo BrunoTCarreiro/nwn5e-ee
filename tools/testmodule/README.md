@@ -58,8 +58,10 @@ In the game: **New Game → Other Modules → nwn5e Test Grounds**.
     flat hole in the floor (1.9 x 1.0 m) - the engine's sight passes over it; with cover_tiles (#166 step 3) nwn5e's
     own boxes it, fitted to its shape (its shaft 1 m deep from the wall, its base, the arch): Total Cover behind the
     shaft, standing or crouched; half a metre out from the wall, only its base covers you.
-  - `!go cover_tile4`, in The Cells: the cage (tic01_o06_01), its line through the cage's corner - the bars leave no
-    box, so you're seen through them (no cover); only its frame posts are boxed.
+  - `!go cover_tile4`, in The Cells: tic01_o06_01's pit - a no-walk hole in the floor (its walls below the floor) with
+    a chain hanging into it from a fitting at the ceiling - its line across the pit's southern part, south of the
+    chain: nothing stands in the way, so you're seen across it (no cover). The chain's densest stretches are three
+    small boxes; the stone block in the room's north-west corner is the walkmesh's own (Total by the tileset).
   - breakable (#184): in the lower hall among the pillars, a bookcase that isn't plot (15 HP) - to break under a spell
     or a weapon: cover from it drops at once, and a lasting spell's look (a Fog Cloud) fills in behind it.
 - The Spell & Attack Bench's Play in game stands you on the area's mark first.

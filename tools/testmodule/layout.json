@@ -145,7 +145,7 @@
         {"tag": "n5test_cast_cells", "name": "Cast mark: the cells", "x": 48, "y": 19, "facing": 180},
         {"tag": "n5test_cast_cover_tile1", "name": "Cover mark: tile block (o06)", "x": 11.6, "y": 17.1, "facing": 0},
         {"tag": "n5test_cast_cover_tile2", "name": "Cover mark: tile block (h11)", "x": 45, "y": 12.75, "facing": 90},
-        {"tag": "n5test_cast_cover_tile4", "name": "Cover mark: the cage's bars (o06)", "x": 14.0, "y": 13.0, "facing": 0}
+        {"tag": "n5test_cast_cover_tile4", "name": "Cover mark: the pit and its chain (o06)", "x": 14.0, "y": 13.0, "facing": 0}
       ]
     }
   ]

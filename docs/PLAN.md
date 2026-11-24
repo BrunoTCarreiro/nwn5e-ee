@@ -7994,7 +7994,7 @@ slightly wider"; at station 3, "it's a column connected to the wall by an arch" 
   straddling two cells and drops bars. Cells of 0.3 m and bands of 0.5 m made 36,171 boxes for the same cover; half a
   metre is a body's width, a metre about the body points' spacing. The numbers: 2,249 boxes became 13,440 (122
   footprints all gaps, dropped); data\tile_bounds.txt 645 KB (was 97); the generator 48 s, cached after. The Cells'
-  cage (tic01_o06_01) went from one 4.9 x 5 x 7 m box to five small frame boxes (its bars gone); the hall's column
+  pit (tic01_o06_01; first taken for a cage - corrected below) went from one 4.9 x 5 x 7 m box to five small boxes; the hall's column
   (tic01_j02_01) a shaft 1 m deep from the wall, its base and the arch it carries (four boxes); the hall's pillars
   (tic01_b11_01) one box each. Per area: the Test Grounds' hall 22 boxes became 88, its field 64 -> 192, the Cells 2
   -> 8; the largest of the official campaigns' areas read (Chapters 1-4, XP1 1-2, Kingmaker, Witch's Wake, Shadowguard:
@@ -8005,7 +8005,22 @@ slightly wider"; at station 3, "it's a column connected to the wall by an arch" 
   tiles' boxes kept per tile so a line visits only the tiles it crosses. The DLL needed nothing new (more rows of the
   same table; its launch line gives the table's summary, the dropped count in it). The Test Grounds: cover_tile3's
   mark moved half a metre to the wall (x 6 -> 5.5): behind the shaft, where the old box was the column's base; a new
-  cover_tile4 in The Cells, its line through the cage's corner (the cage's walkmesh a diamond 4.9 x 5 m).
+  cover_tile4 in The Cells, its line across the pit (its walkmesh a diamond 4.9 x 5 m).
+  *Tested (owner, 2026-11-24):* "TB-8: there's no cage corner". *Read from the model (tic01_o06_01's meshes):* there's
+  no cage. Its flat no-walk diamond is a pit - four lofted walls and a floor below the room's floor (to 1.95 m down) -
+  with a chain (a chain-textured plane, 60 triangles, from 1.4 m down in the pit to 6.9 m up) hanging into it from a
+  fitting at the ceiling (a pipe-textured plane at 6.8-7.0 m). The walkmesh's tall block in the north-west quarter
+  (2.35 x 2.6 m, 3 m, the engine's) is a separate thing: a stone wall block (jail-wall and stone textures, 0.1-4 m) with
+  three metal fittings near its top. The old 4.9 x 5 x 7 m box was the pit's: the chain starts inside the pit, so it
+  counted as rising from the footprint and carried the top to the fitting; and the triangles were chosen by the
+  footprint's rectangle, not its diamond, so the stone block's corner inside that rectangle counted too (two of the
+  five fitted boxes sit inside it). The fit's result there is right: you see across a pit and past a chain; the chain
+  keeps three small boxes (its links are a texture on solid planes). TB-8's row and the mark's name corrected.
+  *Found with it (2026-11-24), open:* of the 122 footprints the fit dropped as all gaps, 56 carry tree trunks or
+  saplings (bark), 13 cacti, 11 poles, posts and spears, 6 bed posts and shelf parts, 24 foliage and grass, 2 chains,
+  2 stones (a grave marker), 1 metal frame, 7 other - narrow solid things, a fifth to two-fifths of a 0.5 m cell wide or
+  straddling two, fall under the 0.4 fill and go; a tree trunk is the SRD's own example of Three-Quarters Cover.
+  Choices put to the owner.
   *Not built - the same fit for the placeables (owner, of the hall's statue: "the base of the statue might be wider,
   but the statue itself is quite thinner"):* placeable_bounds.js would ask mdlmesh for a fit over each placeable
   model's own bounds (every drawn triangle, no footprint), several rows per placeables.2da row; the DLL's bounds map
