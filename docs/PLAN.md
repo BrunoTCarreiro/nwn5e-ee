@@ -2544,6 +2544,24 @@ monster AC by CR.
       - *Decided (owner, 2026-11-24: "armor: 1. try B and 2. leave the flame puff"):* armour - B, only the armour's
         metal colour layers recoloured on the client (not the whole body model); the flame puff where a dropped weapon
         lands stays.
+    - *Built (B):* armour's metal red-hot, its skin, cloth and leather as they were (heat_look.cpp;
+      rules::HeatMetalColours).
+      - **How the client dyes armour** (nwmain.exe read, named from nwmain-linux's symbols): each body part is dyed by
+        CNWCAnimBaseParts::ReplaceTexture through Gob::ReplaceTextureSubtree - the part's node, its PLT and ten
+        colours, one per PLT layer (skin, hair, metal 1 and 2, cloth 1 and 2, leather 1 and 2, tattoo 1 and 2; any
+        other count is refused, "Bad palette (scheme) info"). Each colour is a row of one atlas of the seven palettes
+        (skin, hair, pal_armor01, pal_armor02, cloth, leather, tattoo, 256 rows each: the material keeps them as row /
+        1792), and the PLT is drawn into a texture through it on the graphics card (fs_pltgen, PLTscheme).
+      - **The recolour:** that dye is hooked. Every part's dye is kept (its model, node, PLT and colours); for a heated
+        wearer's body or robe both metal layers go to the first metal palette's row 24, a glowing red-orange (the
+        second metal palette has no saturated red); every other layer keeps its colour. Heating dyes the kept parts
+        again that way, the spell's end dyes them again in the engine's own colours - exactly; an armour change while
+        hot is dyed red-hot too. The head, the held items and the cloak aren't touched.
+      - **The fallback:** a creature whose appearance has no parts (no dyed parts on its body) gets the whole-body
+        tint of 0.99.143 instead, logged ("... no dyed armour parts on its body ...: its whole body tinted instead").
+      - Tests Level2HeatMetalArmourColours; 7 of 7 mutations caught. Not launch-checked (built in a worktree); the
+        log names each recolour ("heat look: 0x...'s armour - its metal red-hot (N parts ...)", "the armour of 0x...
+        back to normal (N parts dyed again in their own colours)").
 
 - **The 2024 Cleric (#42), with its spells (owner, 2026-11-09: "go with cleric").** SRD 5.2.1 pp. 36-40, the Life
   Domain its one subclass; CM9 in faithful (NWN's domains, spontaneous Cure / Inflict and 3e Turn Undead absent).

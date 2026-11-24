@@ -20,9 +20,17 @@
 //   set) gives the item's CNWCObject part (type 6), as the engine's own lookups (0x6d82a0, 0x6abc80) do.
 // - Armour has no model of its own: a part-based body's armour pieces are appended into the body model
 //   (CNWCAnimBaseParts::LoadModel, Gob::Append), the client object's animation object (+0x78) -> its model (+0xc8),
-//   as stealth_ghost.cpp reads it. Worn: the body model tinted without passing it on - the head ("head"), the held
-//   items and the cloak are models of their own and keep their colours - and its robe ("robe"). Bare skin on the
-//   body's parts (hands, neck) tints too; a creature whose appearance has no parts tints whole.
+//   as stealth_ghost.cpp reads it; the head ("head"), the held items and the cloak are models of their own, the robe
+//   ("robe") too. Worn (owner, 2026-11-24: "armor: 1. try B"): only the armour's metal colour layers turn red-hot.
+//   Each body part is dyed by CNWCAnimBaseParts::ReplaceTexture (0x99eef0) through Gob::ReplaceTextureSubtree (Gob
+//   vtable +0x68, exported): the part's node, its PLT and ten colours (NWN's layers: skin, hair, metal 1 and 2, cloth 1
+//   and 2, leather 1 and 2, tattoo 1 and 2; "Bad palette (scheme) info" for any other count), each colour a row of the
+//   palettes' atlas (glImageBasic: PLTscheme = (row + 0.5) / the atlas height; Material::ReplaceTexturePLT keeps them
+//   as row / 1792 - seven palettes of 256 rows), drawn by fs_pltgen. Hooked here, every such dye is kept (the model,
+//   node, PLT and colours) and, for a heated wearer's body or robe, made with both metal layers on the first metal
+//   palette's red-hot row (rules::HeatMetalColours); heating dyes its kept parts again that way, the end again with
+//   the engine's own colours - exactly. Skin, hair, cloth, leather and tattoos keep theirs. A body with no dyed parts
+//   (an appearance without parts) gets the whole-body tint instead: the body model tinted, not passed on.
 // - The body passes its values on to what's attached (a hover's highlight, a fade), over a held item's tint: what the
 //   engine sets is kept as the model's own (its base) and the tint put back over it; the base is put back at the end.
 // - Why not the script commands: ReplaceObjectTexture on a creature reaches its body, head, tail, wings and cloak
@@ -40,6 +48,7 @@
 #include <string.h>
 
 #include <atomic>
+#include <vector>
 
 #include "config.h"
 #include "creature.h"
@@ -342,6 +351,185 @@ void Restore(Tinted* t, void* model) {
   Forget(t);
 }
 
+// --- Armour: its metal colour layers red-hot (owner, 2026-11-24: "armor: 1. try B").
+constexpr const char* kReplaceSubtree = "?ReplaceTextureSubtree@Gob@@UEAAHPEBD0HPEAG@Z";
+constexpr int kReplaceSubtreeSlot = 0x68 / 8;
+using SubtreeFn = int (*)(void* gob, const char* node, const char* plt, int count, uint16_t* colours);
+SubtreeFn g_subtree = nullptr;  // the engine's, past the hook
+
+// One part's dye as the engine last made it (every one, the client's thread only): its model, node, PLT and colours;
+// `hot`: drawn now with its metal red-hot.
+struct PartDye {
+  void* gob = nullptr;
+  char node[24] = {};
+  char plt[24] = {};
+  uint16_t colours[rules::kPltLayers] = {};
+  bool hot = false;
+  uint64_t at = 0;  // GetTickCount64 at the engine's last dye of it
+};
+constexpr size_t kMaxDyes = 2048;
+std::vector<PartDye> g_dyes;
+
+// A heated wearer's model (its body, its robe) and when the wearer was last seen in it: a dye of a model seen within
+// kHotFresh is made red-hot; one not seen for a while (gone, another area) isn't, and is forgotten.
+struct HotModel {
+  void* gob = nullptr;
+  uint32_t wearer = 0;
+  uint64_t seen = 0;
+};
+constexpr int kHotModels = 16;
+HotModel g_hot[kHotModels];
+constexpr uint64_t kHotFresh = 500;
+uint32_t g_logged_tint[8] = {};  // wearers whose whole-body tint was logged
+
+bool Hot(const void* gob, uint64_t now) {
+  for (const HotModel& h : g_hot) {
+    if (h.gob && h.gob == gob && now - h.seen <= kHotFresh) return true;
+  }
+  return false;
+}
+
+void MarkHot(void* gob, uint32_t wearer, uint64_t now) {
+  HotModel* free_slot = nullptr;
+  for (HotModel& h : g_hot) {
+    if (h.gob == gob) {
+      h.wearer = wearer;
+      h.seen = now;
+      return;
+    }
+    if (!free_slot && (!h.gob || now - h.seen > 4000)) free_slot = &h;
+  }
+  if (free_slot) *free_slot = HotModel{gob, wearer, now};
+}
+
+void CopyName(char* to, size_t size, const char* from) {
+  size_t i = 0;
+  for (; i + 1 < size && from[i]; ++i) to[i] = from[i];
+  to[i] = 0;
+}
+
+// The kept dye of a model's part, or a new one (the longest unchanged given up when full); never null.
+PartDye* DyeOf(void* gob, const char* node) {
+  for (PartDye& d : g_dyes) {
+    if (d.gob == gob && strncmp(d.node, node, sizeof(d.node) - 1) == 0) return &d;
+  }
+  if (g_dyes.size() < kMaxDyes) {
+    g_dyes.emplace_back();
+    return &g_dyes.back();
+  }
+  PartDye* oldest = &g_dyes[0];
+  for (PartDye& d : g_dyes) {
+    if (d.at < oldest->at) oldest = &d;
+  }
+  *oldest = PartDye{};
+  return oldest;
+}
+
+// Gob::ReplaceTextureSubtree, hooked: the dye kept; a heated wearer's made with its metal red-hot.
+int ReplaceSubtree(void* gob, const char* node, const char* plt, int count, uint16_t* colours) {
+  if (!gob || !node || !plt || !colours || count != rules::kPltLayers || !node[0] || !plt[0]) {
+    return g_subtree(gob, node, plt, count, colours);
+  }
+  const uint64_t now = GetTickCount64();
+  PartDye* d = DyeOf(gob, node);
+  d->gob = gob;
+  CopyName(d->node, sizeof(d->node), node);
+  CopyName(d->plt, sizeof(d->plt), plt);
+  memcpy(d->colours, colours, sizeof(d->colours));
+  d->at = now;
+  d->hot = Hot(gob, now);
+  if (!d->hot) return g_subtree(gob, node, plt, count, colours);
+  uint16_t hot[rules::kPltLayers];
+  memcpy(hot, colours, sizeof(hot));
+  rules::HeatMetalColours(hot);
+  return g_subtree(gob, node, plt, count, hot);
+}
+
+bool HasDyes(const void* gob) {
+  if (!gob) return false;
+  for (const PartDye& d : g_dyes) {
+    if (d.gob == gob) return true;
+  }
+  return false;
+}
+
+// A model's kept parts dyed again - red-hot, or in the engine's own colours - those not so already; how many.
+int Redye(void* gob, bool hot) {
+  int parts = 0;
+  for (PartDye& d : g_dyes) {
+    if (d.gob != gob || d.hot == hot) continue;
+    uint16_t colours[rules::kPltLayers];
+    memcpy(colours, d.colours, sizeof(colours));
+    if (hot) rules::HeatMetalColours(colours);
+    g_subtree(gob, d.node, d.plt, rules::kPltLayers, colours);
+    d.hot = hot;
+    ++parts;
+  }
+  return parts;
+}
+
+// A wearer's armour: its metal red-hot (B), else its whole body tinted.
+void HeatArmour(uint32_t wearer, void* body, uint64_t now) {
+  void* robe = Attached(body, rules::kHeatLookRobe);
+  if (g_subtree && (HasDyes(body) || HasDyes(robe))) {
+    MarkHot(body, wearer, now);
+    if (robe) MarkHot(robe, wearer, now);
+    const int parts = Redye(body, true) + (robe ? Redye(robe, true) : 0);
+    if (parts) {
+      Log("heat look: 0x%08X's armour - its metal red-hot (%d parts of its body%s dyed again)", wearer, parts,
+          robe ? " and robe" : "");
+    }
+    if (Tinted* t = Find(wearer, true)) Restore(t, body);  // a whole-body tint it had: off
+    return;
+  }
+  bool logged = false;
+  for (const uint32_t w : g_logged_tint) {
+    if (w == wearer) logged = true;
+  }
+  if (!logged) {
+    for (uint32_t& w : g_logged_tint) {
+      if (!w) {
+        w = wearer;
+        break;
+      }
+    }
+    Log("heat look: 0x%08X's armour - no dyed armour parts on its body (%s): its whole body tinted instead", wearer,
+        g_subtree ? "an appearance without parts" : "the dye hook isn't installed");
+  }
+  TintWorn(wearer, body, now);
+}
+
+// A wearer no longer heated: its red-hot metal dyed again in the engine's own colours, a whole-body tint given back.
+void CoolArmour(uint32_t wearer, void* body) {
+  void* robe = body ? Attached(body, rules::kHeatLookRobe) : nullptr;
+  for (HotModel& h : g_hot) {
+    if (!h.gob || h.wearer != wearer) continue;
+    if (body && (h.gob == body || h.gob == robe)) {
+      const int parts = Redye(h.gob, false);
+      Log("heat look: the armour of 0x%08X back to normal (%d parts dyed again in their own colours)", wearer, parts);
+    }
+    h = HotModel{};
+  }
+  if (Tinted* t = Find(wearer, true)) Restore(t, body);
+  for (uint32_t& w : g_logged_tint) {
+    if (w == wearer) w = 0;
+  }
+}
+
+bool AnyHot() {
+  for (const HotModel& h : g_hot) {
+    if (h.gob) return true;
+  }
+  return false;
+}
+
+bool HotFor(uint32_t wearer) {
+  for (const HotModel& h : g_hot) {
+    if (h.gob && h.wearer == wearer) return true;
+  }
+  return false;
+}
+
 // Once a tick: every heated item's model; the items no longer heated given back; what wasn't seen for a while (gone,
 // another area) forgotten.
 void Step(uint64_t now) {
@@ -355,6 +543,9 @@ void Step(uint64_t now) {
     } else if (t.seen && now - t.seen > 4000) {
       Forget(&t);
     }
+  }
+  for (HotModel& h : g_hot) {
+    if (h.gob && now - h.seen > 4000) h = HotModel{};  // its wearer gone, or another area: its model too
   }
 }
 
@@ -406,7 +597,7 @@ bool HeatLookOn() { return g_config.spellcasting == rules::RuleVariant::kFaithfu
 // heated objects again (over what its update just passed on to them), its armour tinted or given back.
 void HeatLookClient(void* creature) {
   if (!g_gob_vtable || !creature) return;
-  if (g_tinted_count == 0 && !AnyPublished()) return;
+  if (g_tinted_count == 0 && !AnyPublished() && !AnyHot()) return;
   const uint64_t now = GetTickCount64();
   static uint64_t step_at = 0;
   if (now != step_at) {
@@ -422,13 +613,12 @@ void HeatLookClient(void* creature) {
     TintItem(p, now);
   }
   const bool worn = WantedWorn(id);
-  Tinted* tinted = Find(id, true);
-  if (!worn && !tinted) return;
+  if (!worn && !Find(id, true) && !HotFor(id)) return;
   void* body = BodyOf(creature);
   if (worn) {
-    if (body) TintWorn(id, body, now);
+    if (body) HeatArmour(id, body, now);
   } else {
-    Restore(tinted, body);
+    CoolArmour(id, body);
   }
 }
 
@@ -454,6 +644,12 @@ bool InstallHeatLook() {
   if (!g_get_object || !g_app_manager) {
     Log("heat look: no client object lookup - a heated weapon or shield isn't drawn red-hot (armour is)");
   }
+  const uintptr_t subtree = EngineExport(kReplaceSubtree);
+  if (subtree && VtableSlot(g_gob_vtable, kReplaceSubtreeSlot) == subtree) {
+    HookExport("Gob::ReplaceTextureSubtree (Heat Metal: an armour's metal red-hot)", kReplaceSubtree,
+               reinterpret_cast<void*>(&ReplaceSubtree), reinterpret_cast<void**>(&g_subtree));
+  }
+  if (!g_subtree) Log("heat look: the body parts' dye isn't where it was read - heated armour tints the whole body");
   Log("heat look: Heat Metal's object drawn red-hot - its light x(%.2f, %.2f, %.2f), a glow +(%.2f, %.2f, %.2f)",
       rules::kHeatShift[0], rules::kHeatShift[1], rules::kHeatShift[2], rules::kHeatGlow[0], rules::kHeatGlow[1],
       rules::kHeatGlow[2]);

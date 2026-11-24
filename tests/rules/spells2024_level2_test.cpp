@@ -404,6 +404,34 @@ TEST(Level2HeatMetalLook) {
   CHECK_EQ(near(kept.glow[0], 2.0f) && near(kept.glow[1], 0.0f) && near(kept.glow[2], 1.93f), true);
 }
 
+// The owner's armour pick (2026-11-24: "armor: 1. try B"): only the metal layers of a body part's colours turn red-hot.
+TEST(Level2HeatMetalArmourColours) {
+  // A splint-mail part as the client dyes it: each layer a row of the palettes' atlas (256 rows a palette) - skin 0,
+  // hair 1, metal 1 (band 2) and metal 2 (band 3), cloth 4, leather 5, tattoos 6.
+  uint16_t colours[kPltLayers] = {4, 256 + 2, 512 + 12, 768 + 1, 1024 + 19, 1024 + 3, 1280 + 1, 1280 + 7, 1536 + 5,
+                                  1536 + 9};
+  const uint16_t before[kPltLayers] = {4, 256 + 2, 512 + 12, 768 + 1, 1024 + 19, 1024 + 3, 1280 + 1, 1280 + 7,
+                                       1536 + 5, 1536 + 9};
+  HeatMetalColours(colours);
+  // Both metal layers: the first metal palette's red-hot row (its band kept from metal 1).
+  CHECK_EQ(colours[kPltMetal1], 512 + kHeatMetalRow);
+  CHECK_EQ(colours[kPltMetal2], 512 + kHeatMetalRow);
+  // Everything else as it was: skin, hair, cloth, leather, tattoos.
+  for (int layer = 0; layer < kPltLayers; ++layer) {
+    if (layer != kPltMetal1 && layer != kPltMetal2) CHECK_EQ(colours[layer], before[layer]);
+  }
+  // Again on red-hot colours: the same (applying it twice changes nothing).
+  HeatMetalColours(colours);
+  CHECK_EQ(colours[kPltMetal1], 512 + kHeatMetalRow);
+  CHECK_EQ(colours[kPltMetal2], 512 + kHeatMetalRow);
+  // The band follows metal 1's row wherever the atlas puts it; the row is inside it.
+  uint16_t other[kPltLayers] = {0, 0, 1792 - 1, 7, 0, 0, 0, 0, 0, 0};
+  HeatMetalColours(other);
+  CHECK_EQ(other[kPltMetal1], 1536 + kHeatMetalRow);
+  CHECK_EQ(other[kPltMetal2], 1536 + kHeatMetalRow);
+  CHECK_EQ(kHeatMetalRow < 176, true);  // a palette's 176 colours
+}
+
 // The owner's build 1b answers (2026-11-22): the damage Heat Metal's save needs, an NPC's repeats by chance, a touch
 // spell's walk.
 TEST(Level2Build1bAnswers) {

@@ -936,6 +936,12 @@ bool HeatLookOnItem(HeatLook look) {
   return look == HeatLook::kMainHand || look == HeatLook::kOffHand || look == HeatLook::kGround;
 }
 
+void HeatMetalColours(uint16_t colours[kPltLayers]) {
+  const int band = colours[kPltMetal1] / kPltPaletteRows * kPltPaletteRows;
+  colours[kPltMetal1] = static_cast<uint16_t>(band + kHeatMetalRow);
+  colours[kPltMetal2] = static_cast<uint16_t>(band + kHeatMetalRow);
+}
+
 HeatTint HeatTintOver(const float base_shift[3], const float base_glow[3]) {
   HeatTint tint{};
   for (int i = 0; i < 3; ++i) {

@@ -710,6 +710,17 @@ struct HeatTint {
 constexpr float kHeatShift[3] = {1.0f, 0.5f, 0.3f};
 constexpr float kHeatGlow[3] = {0.85f, 0.25f, 0.03f};
 HeatTint HeatTintOver(const float base_shift[3], const float base_glow[3]);
+// Armour's metal red-hot (owner, 2026-11-24: "armor: 1. try B"): a body part's ten colour layers in NWN's PLT order -
+// skin, hair, metal 1 and 2, cloth 1 and 2, leather 1 and 2, tattoo 1 and 2 - each a row of the palettes' atlas, 256
+// rows to a palette (the first metal palette's band is its metal 1 row's). Both metal layers take the first metal
+// palette's red-hot row (pal_armor01 row 24, a glowing red-orange: the second metal palette has none); skin, hair,
+// cloth, leather and tattoos keep theirs.
+constexpr int kPltLayers = 10;
+constexpr int kPltMetal1 = 2;
+constexpr int kPltMetal2 = 3;
+constexpr int kPltPaletteRows = 256;
+constexpr int kHeatMetalRow = 24;
+void HeatMetalColours(uint16_t colours[kPltLayers]);
 // A weapon a hand can hold (baseitems.2da): the metal ones, and the bows, crossbows, club, quarterstaff, sling, darts
 // and whip; not ammunition, shields or creature weapons.
 bool WeaponBaseItem(int base_item);
