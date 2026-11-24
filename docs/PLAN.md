@@ -2541,6 +2541,9 @@ monster AC by CR.
       - Tests Level2HeatMetalLook; 13 of 13 mutations caught. Not launch-checked (built in a worktree): each engine
         piece is checked at load ("heat look: Heat Metal's object drawn red-hot ...", or a SKIP line), and the log
         names each tint ("heat look: item 0x..., the weapon in the main hand, red-hot ...", "... back to normal").
+      - *Decided (owner, 2026-11-24: "armor: 1. try B and 2. leave the flame puff"):* armour - B, only the armour's
+        metal colour layers recoloured on the client (not the whole body model); the flame puff where a dropped weapon
+        lands stays.
 
 - **The 2024 Cleric (#42), with its spells (owner, 2026-11-09: "go with cleric").** SRD 5.2.1 pp. 36-40, the Life
   Domain its one subclass; CM9 in faithful (NWN's domains, spontaneous Cure / Inflict and 3e Turn Undead absent).

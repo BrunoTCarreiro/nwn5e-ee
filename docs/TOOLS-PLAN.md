@@ -3827,3 +3827,11 @@ What was built:
 
   Report each step. Also say whether the bolts look like the game's rays. White squares would mean a texture name the
   game doesn't have.
+
+*Decided (owner, 2026-11-24):* "beamproof is interesting, so how do I configure these? Can I use the current vfx bench?";
+told not yet (the bench makes Stays and Plays once effects; the proof's draft n5_bmpf opens but plays as an ordinary
+effect), and part (a) offered with defaults - then "build the beam type as you suggested". So (a), with: Q1 an optional
+far-end effect beside the hit (yes); Q2 reattachable 1 for beam effects only (every other model keeps its bytes); Q5
+Play in game at the nearest living creature within 30 m, else a neutral orc spawned 6 m ahead and removed after; Q7 the
+sound picked on the bench. Q3 (several beams), Q4 (the hold and fade) and Q6 (Eldritch Blast's style) wait for part
+(b) and the owner's look at `!beamproof 447`.
