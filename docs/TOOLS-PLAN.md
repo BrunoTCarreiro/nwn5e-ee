@@ -3835,6 +3835,159 @@ far-end effect beside the hit (yes); Q2 reattachable 1 for beam effects only (ev
 Play in game at the nearest living creature within 30 m, else a neutral orc spawned 6 m ahead and removed after; Q7 the
 sound picked on the bench. Q3 (several beams), Q4 (the hold and fade) and Q6 (Eldritch Blast's style) wait for part
 (b) and the owner's look at `!beamproof 447`.
+*Built (part (a), not installed: nwn5e-ee branch `beam`, nwn5e-tools branch `beam`, both rebased onto their mains of
+2026-11-24 - 0.99.145 and the wind).* A Beam effect type (B) on the VFX Bench, with the four defaults above, and then
+the owner's sound for any effect (2026-11-24, on Heat Metal: "the only change it needs is the addition of a sizzling
+sound ... Can these effects be changed in the vfx bench?" - so Q7's picker is the Effect card's, for every type).
+
+**a1, the format and the writer** (nwn5e-ee src/data/vfx_model.*):
+- data::VfxEffect gains `beam` and `sound`. A beam lasts as a D does, so its `duration` stays true.
+- The draft writes `type = B`, and `sound = <resref>` only when set; the reader takes `B`. D and F read as before.
+- WriteVfxModel writes a beam's target nodes `reattachable 1`. Every other effect keeps 0, so its bytes don't change.
+- Tests: VfxBeamThroughTheDraft and VfxBeamTargetsReattachable, against a shared fixture
+  (tests/data/fixtures/beam.vfx). The bench's twin, core.js, writes the same bytes (check_beam.js).
+
+**a2, the stage** (nwn5e-tools vfx_bench: public/beam.js new; sim.js, view.js and app.js in regions of their own):
+- **Where it leaves from:** the figure's body node, picked with From: the hand, which is the game's handconjure (pmh0:
+  0.007 0.396 1.518, in front of the chest), or the chest.
+- **The target:** a second figure, 6 m ahead at first, that you drag over the ground by its orange cross.
+- **The target nodes:** every one (a node under an emitter) is drawn on the target, and Lightning bolts and
+  point-to-point streams run to it. What hangs under a target node stays where the model puts it, as in the game.
+- **Type Beam** on an effect with nothing that reaches a target adds a crackling Lightning bolt and its node. The attach
+  point and the upright box are hidden for a beam.
+- **Far end:** the first target node's refModel - the game's empty fx_ref, one of the game's far-end glows, or a saved
+  effect of yours. It plays at the target when the stage has its draft.
+
+**a3, Play in game** (nwn5e-tools dev/vfx_editor.cpp PlayBeam):
+- It writes the model, then points the loaded tables at it: progfx 615's Param1 and visualeffects 1601's SoundDuration.
+  - The rows are served by nwn5e-ee's data/rows/progfx.editor.txt and visualeffects.editorbeam.txt (B, ProgFX_Duration
+    615).
+  - The progfx table sits at CTwoDimArrays +0x270, the place the client's beam load reads.
+- It fires EffectBeam from the player's hand (or chest) at the nearest living creature within 30 m. If there's none,
+  it targets a neutral nw_orca it brings 6 m ahead and removes after.
+- It shows a hit for Seconds, then a miss for as long. With Permanent, a hit until Stop.
+- Stop takes the tagged beams off and the orc away.
+
+**a4, Save and ship** (vfx_bench/ship_beam.js, new):
+- Save is the bench's own; the game writes the model, with its targets reattachable 1.
+- ship_beam.js copies the model, and the far end's when that is a saved effect, to data\files, and their drafts to
+  tools\data\vfx.
+- It writes data/rows/visualeffects.beam_<name>.txt (B, ProgFX_Duration, SoundDuration) and progfx.beam_<name>.txt
+  (Type 7, Param1). The rows are the lowest free in 3000-3099 and 616-699, or the ones its last ship took.
+- It removes the bench's saved copies.
+- It refuses a draft that isn't a beam, one with nothing that reaches a target, a model not written yet or older than
+  its draft, and a model from a DLL before beams.
+
+**The Game list** (library format 22, dev/vfx_library_format.h):
+- The export adds the game's 21 visualeffects rows of type B, each with its progfx row's model, type B in the index, and
+  every row's sound as the last column. The beams' far-end models (fx_ref_fire...) come as drafts too.
+- A beam row opens as `fx<row>`, a beam with its sound, to recolour and Save as one's own.
+- Rows that don't open whole:
+  - vim_lashfire (216) opens with its whips still: its cast01 swing and fade isn't read (the reader keeps impact,
+    duration and cessation).
+  - vim_raychain (484) loses its lightningRadius keys.
+  - The _SILENT rows are the same models without a sound.
+
+**Any effect's sound** (the Effect card's Sound):
+- **Which column:** a Stays effect's or a beam's sound loops while it lasts (the row's SoundDuration). A one-shot's
+  plays as it starts (SoundImpact). The note says which.
+- **Picking one:** from the sounds the game's effects table names (any name of the game's works). Hear it plays the
+  game's own file (server.js /api/sounds and /api/sound, through spell_bench/game_data.js).
+- **Save** keeps it in the draft.
+- **Play in game** puts it on row 1600's SoundDuration or SoundImpact (PointPreviewRow), as the shake, or on 1601's for
+  a beam.
+- **Rows it comes from:** a game row opened brings its own sound. nwn5e's own drafts in the nwn5e list carry the type and
+  sound of the row nwn5e serves for them (OwnRows, read from the engine's tables at each start's export).
+- **ship_sound.js** (new) writes a saved draft's sound into the row the checkout ships for its model:
+  - it finds the row by a model column, or a beam's by its progfx Param1;
+  - it sets SoundDuration or SoundImpact, adding the column to its file when the file hasn't it;
+  - it knows a bench copy's cut name (the nwn5e list opens n5_heat_sizzle as n5_heat_sizzle_c).
+
+**Heat Metal's sizzle (n5_heat_sizzle):** once this build runs, the nwn5e list shows it with its row's sound, if its model
+is one of nwn5e's ASCII effect models with emitters (served n5_*.mdl). Change the sound there, Play in game to hear it on
+yourself, then Save. Then `node vfx_bench/ship_sound.js n5_heat_sizzle_c --ee <checkout>` writes it into its rows file;
+commit that. A row that has no model of its own, or whose model has no emitters, isn't in the list. It would need a draft
+of its own, or the list taught rows without models.
+
+**Checks:**
+- check_beam.js: 26 checks, all pass.
+- beam_browser_check.mjs: 15 page checks in headless Chrome, all pass.
+- test.bat: 786 tests, 0 failed.
+- The README's checks:
+
+  | Check | Result |
+  |---|---|
+  | check.js | 590 drafts read and written back, 294 textures decoded, 0 failed |
+  | check_parts, check_effect, check_beats, check_textures, check_shipped, check_area_tiles, check_composer | pass |
+  | check_composer_server, browser_check, composer_check | pass |
+  | check_chunks, check_area | pass, through a sibling layout of the two worktrees - they find nwn5e-ee only beside the tools folder |
+
+- The mutation check caught 33 of 33 breaks of the new logic:
+  - 7 of the C++ writer and reader (test.bat; only vfx_model.cpp recompiled each time);
+  - 26 of the JS (check_beam.js, beam_browser_check.mjs) - the stage, the drag, the far end, the starter, ship_beam,
+    the server's index and flag, the sound picker, ship_sound.
+- PlayBeam's script and PointPreviewRow's sound run only in the game: the owner's rows check them.
+- The scratch build: clean (NWN5E_TOOLS the tools branch: the DLL compiled with vfx_editor.cpp and vfx_model.cpp and linked; its data\ has the two preview rows files).
+- Not launched or installed.
+
+**Rows for the owner** (each on its own; nwn5e-tools and nwn5e-ee branch `beam`, built and installed as a dev build):
+- **BE-1, a Beam from New: the hit, the miss, its far end, its sound.**
+  - *Setup:* Close the bench's window, then start it with vfx_bench.bat. Start the game with the nwn5e bat, load a
+    character, and walk where no creature is within 30 m.
+  - *Do:*
+    1. Click New, then set Type to Beam (B).
+    2. On the Effect card set Far end to fx_ref_fire (the game's). Type sim_raylight in Sound and click Hear it. Set
+       Seconds to 2.
+    3. Drag the target's orange cross on the stage.
+    4. Click Play in game.
+    5. Set From to the chest and click Play in game again.
+    6. Click Stop in game.
+  - *Expect:*
+    - Type Beam adds bolt, a crackling blue bolt, and its target. On the stage the bolt runs from in front of the
+      figure's chest to a second figure 6 m ahead, which follows the drag, with a flare on it (once the library has
+      fx_ref_fire: this build's first start exports it). Hear it plays the lightning hum.
+    - In game an orc appears 6 m ahead. The bolt runs from in front of your chest to its chest, with the flare there and
+      the hum, for 2 s. About 0.7 s later comes a miss: the bolt ends near or past the orc for 2 s. The orc goes about
+      1.5 s after.
+    - From the chest, the bolt leaves your chest. Stop in game ends it and takes the orc away.
+    - Report how long the miss shows.
+- **BE-2, a game beam (447) opened, recoloured, saved and played.**
+  - *Setup:* Close the bench's window, then start it with vfx_bench.bat. Start the game with the nwn5e bat, load a
+    character, and type !spawn nw_orca neutral (it stands beside you). Walk about 8 m away and face it.
+  - *Do:*
+    1. In the Game list search 447 and open 447 VFX_BEAM_DISINTEGRATE.
+    2. Set its emitter OmenEmitter03's colours to violet (start and end).
+    3. Name it n5_beamtest and click Save.
+    4. Click Play in game.
+  - *Expect:*
+    - It opens as fx447, Type Beam (B), Sound sdr_disintegrate, its line in the list "a beam". On the stage a straight
+      flickering beam runs to the target figure.
+    - In game a violet straight beam runs from in front of your chest to the orc's chest, with the disintegrate sound,
+      for its Seconds. Then a miss.
+    - Report anything besides the colour that differs from !beamproof 447.
+- **BE-3, an ordinary effect plays as before.**
+  - *Setup:* Close the bench's window, then start it with vfx_bench.bat. Start the game with the nwn5e bat and load a
+    character.
+  - *Do:*
+    1. Click New (Type Stays (D)) and click Play in game.
+    2. Set Type to Plays once (F) and click Play in game.
+    3. Open one of your saved effects and click Play in game.
+  - *Expect:*
+    - No Beam card and no target figure on the stage; "On the character's" and the upright box are shown.
+    - In game each plays on you as before: the sparks for Seconds, the one-shot once. No orc appears.
+- **BE-4, a Stays effect's looping sound.**
+  - *Setup:* Close the bench's window, then start it with vfx_bench.bat. Start the game with the nwn5e bat and load a
+    character.
+  - *Do:*
+    1. Open a Stays effect: one of your saved ones, or nwn5e's n5_detmag_m from the nwn5e list.
+    2. In Sound pick a loop from the list (sdr_eleshieldlp, Elemental Shield's fire loop) and click Hear it.
+    3. Click Play in game. Then click Stop in game.
+    4. Set Type to Plays once (F) and click Play in game.
+  - *Expect:*
+    - The note beside Sound says "while it lasts: its row's SoundDuration, looping". Hear it plays the fire loop.
+    - In game the effect plays on you with the fire loop while it lasts, and Stop ends both.
+    - As a one-shot the note says SoundImpact, and the sound plays once as it starts.
+    - Report whether the loop is heard and stops with Stop.
 
 ## Wind (2026-11-24, #187)
 
