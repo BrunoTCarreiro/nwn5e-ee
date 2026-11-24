@@ -4016,6 +4016,15 @@ code, **I** = inferred, **UNSURE** = needs a test. The game's scripts are descri
   - B: every corpse.
   - Recommended: A.
 
+*Decided (owner, 2026-11-24):* "C2: always, 40 max for now / go with your recs for the rest". So: C1 A (the bag at the
+usual time, the body beside it, gone when no player character is left in the area); C2 every body kept, not only where
+someone can cast either spell, at most 40 an area for now; C3 A, the SRD 5.2.1 types, bones placeables as Skeletons, and
+lizardfolk and yuan-ti counted as Humanoid (the recommendation put to the owner); C4 A (aimed at the ground, the nearest
+valid body within 5 ft); C5 A (one Bonus Action order to all within 60 ft, Dodge with none); C6 A (after 24 hours it
+leaves the party and turns hostile, warned an hour before); C7 A (a visual, an SRD-worded line, the flag, a module
+hook); C8 A (every type but Ooze, Elemental and Construct). Built with level 3's build 6 (Q9 A's order), unless the
+owner asks for it sooner.
+
 *Built (level 3's build 1a):*
 - **Fireball** (row 58, NWN's rewritten: data/rows/spells.if_spells2024.l3b1a.txt; Sorcerer, Wizard; Long range).
   - Its bead flies as NWN's. Its burst at the point is the game's VFX_FNF_FIREBALL, masked (spell_masks.cpp row 58:
