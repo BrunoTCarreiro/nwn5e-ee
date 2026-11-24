@@ -6426,7 +6426,10 @@ void TouchWalkEnd(uint32_t self) {
 // wepon doesn change, at all, can it get a red hue? we don't need a light on the axe, just a change of its color"): the
 // object itself red-hot - its own model tinted by the client (heat_look.cpp), in the hand, worn, or where it lies -
 // from where the object is now (HeatLookRefresh, rules::HeatMetalLook); no light, no flames on it (0.99.120's S2-25b:
-// "the vfx need to be adjusted so the weapon just glows red"). A puff of flame where a dropped weapon lands.
+// "the vfx need to be adjusted so the weapon just glows red"). A puff of flame where a dropped weapon lands. The sound
+// (owner, 2026-11-24: "the only change it needs is the addition of a sizzling sound while the armor/shield/weapon is
+// being worn or handled and has the heta metal effect on it"): a sizzle loops from the one holding or wearing it, or
+// where it lies, while it's red-hot (HeatSizzleRefresh, rules::HeatMetalSizzle).
 
 struct Heat {
   uint32_t item = 0;
@@ -6439,6 +6442,9 @@ struct Heat {
   uint64_t at = 0;
   uint32_t npc_rounds = 0;  // an NPC caster's round it last burned in
   uint64_t look_at = 0;     // its look last refreshed (game ms)
+  rules::HeatSizzle sizzle = rules::HeatSizzle::kNone;  // where its sizzle plays now
+  uint32_t sizzle_key = 0;  // ... from whom (the holder or wearer), or the item it's lying at
+  uint32_t sizzle_on = 0;   // the object carrying it: the holder, or the invisible object where the item lies
 };
 std::unordered_map<uint32_t, Heat> g_heats;          // by caster
 std::unordered_map<uint32_t, uint64_t> g_heat_held;  // keeping hold of a heated object: until (game ms)
@@ -6576,11 +6582,113 @@ SetLocalString(OBJECT_SELF, "n5s_dropped", r);
 // is (HeatHolder): after each burn, and every kLookMs while the spell lasts.
 constexpr uint64_t kLookMs = 400;
 
+// The sizzle: visualeffects NWN5E_HEAT_SIZZLE (rules::kHeatSizzleVfx; data/rows/visualeffects.sizzle.txt), a lasting
+// effect with no model whose SoundDuration loops - the client plays a looping sound for it from the object it's on.
+// On the holder or wearer as a tagged temporary effect (the spell's time left: gone by itself after a load, which
+// keeps no heat); where a dropped item lies, on an invisible object (plc_invisobj) created there for it and destroyed
+// with it (or by itself after the spell's time) - so the sound comes from the item's spot and nothing is put on the
+// item. Off: the tagged effect taken from the holder (this caster's, or any once the caster is gone), the object
+// destroyed.
+constexpr const char* kTagHeatSizzle = "n5s_heatsizzle";
+
+const char* const kSizzleOn = R"nss(
+object t = StringToObject("$TARGET");
+if (GetIsObjectValid(t)) ApplyEffectToObject(DURATION_TYPE_TEMPORARY, TagEffect(EffectVisualEffect($VFX), "$TAG"), t, $SECONDS);
+)nss";
+
+const char* const kSizzleAt = R"nss(
+object i = StringToObject("$ITEM"); string r = "";
+if (GetIsObjectValid(i) && !GetIsObjectValid(GetItemPossessor(i))) {
+  object a = CreateObject(OBJECT_TYPE_PLACEABLE, "plc_invisobj", GetLocation(i), FALSE, "$TAG");
+  if (GetIsObjectValid(a)) {
+    ApplyEffectToObject(DURATION_TYPE_TEMPORARY, TagEffect(EffectVisualEffect($VFX), "$TAG"), a, $SECONDS);
+    DestroyObject(a, $SECONDS + 1.0);
+    r = ObjectToString(a);
+  }
+}
+SetLocalString(OBJECT_SELF, "n5s_sizzle", r);
+)nss";
+
+const char* const kSizzleOff = R"nss(
+object t = StringToObject("$TARGET");
+if (GetIsObjectValid(t)) {
+  if (GetObjectType(t) == OBJECT_TYPE_PLACEABLE && GetTag(t) == "$TAG") {
+    DestroyObject(t);
+  } else {
+    effect e = GetFirstEffect(t);
+    while (GetIsEffectValid(e)) {
+      if (GetEffectTag(e) == "$TAG" && ($ANY || GetEffectCreator(e) == OBJECT_SELF)) RemoveEffect(t, e);
+      e = GetNextEffect(t);
+    }
+  }
+}
+)nss";
+
+std::string HeatSecondsLeft(const Heat& heat) {
+  const long long left = static_cast<long long>(rules::SpellSeconds(rules::kHeatMetalMinutes)) * 1000 -
+                         (static_cast<long long>(GameMs()) - static_cast<long long>(heat.at));
+  return Float(left > 1000 ? static_cast<float>(left) / 1000.0f : 1.0f);
+}
+
+// Its sizzle off; `runner`: who runs it (the caster, or - the caster gone - the object it's on).
+void HeatSizzleStop(uint32_t runner, Heat& heat, bool any_creator) {
+  if (heat.sizzle != rules::HeatSizzle::kNone && heat.sizzle_on) {
+    std::string code = kSizzleOff;
+    Replace(&code, "$TARGET", ObjectHex(heat.sizzle_on));
+    Replace(&code, "$TAG", kTagHeatSizzle);
+    Replace(&code, "$ANY", any_creator ? "TRUE" : "FALSE");
+    Run(code, runner, "Heat Metal's sizzle off");
+    if (LogSlot()) Log("spells2024: 0x%08X Heat Metal's sizzle off (0x%08X)", runner, heat.sizzle_on);
+  }
+  heat.sizzle = rules::HeatSizzle::kNone;
+  heat.sizzle_key = 0;
+  heat.sizzle_on = 0;
+}
+
+// Its sizzle where the object is now: kept while that doesn't change, moved when it does.
+void HeatSizzleRefresh(uint32_t self, Heat& heat, uint32_t holder, rules::HeatLook look) {
+  const rules::HeatSizzle want = rules::HeatMetalSizzle(look);
+  const uint32_t key = want == rules::HeatSizzle::kOnHolder ? holder
+                       : want == rules::HeatSizzle::kAtItem ? heat.item
+                                                            : 0;
+  if (want == heat.sizzle && key == heat.sizzle_key) return;
+  HeatSizzleStop(self, heat, false);
+  if (want == rules::HeatSizzle::kNone || !key) return;
+  uint32_t on = 0;
+  if (want == rules::HeatSizzle::kOnHolder) {
+    std::string code = kSizzleOn;
+    Replace(&code, "$TARGET", ObjectHex(key));
+    Replace(&code, "$VFX", std::to_string(rules::kHeatSizzleVfx));
+    Replace(&code, "$TAG", kTagHeatSizzle);
+    Replace(&code, "$SECONDS", HeatSecondsLeft(heat));
+    Run(code, self, "Heat Metal's sizzle");
+    on = key;
+  } else {
+    std::string code = kSizzleAt;
+    Replace(&code, "$ITEM", ObjectHex(key));
+    Replace(&code, "$VFX", std::to_string(rules::kHeatSizzleVfx));
+    Replace(&code, "$TAG", kTagHeatSizzle);
+    Replace(&code, "$SECONDS", HeatSecondsLeft(heat));
+    Run(code, self, "Heat Metal's sizzle");
+    void* caster = CreatureById(self);
+    on = caster ? ParseId(engine::GetLocalString(caster, "n5s_sizzle")) : 0;
+    if (on == ee::kObjectInvalid) on = 0;
+  }
+  heat.sizzle = want;
+  heat.sizzle_key = key;
+  heat.sizzle_on = on;
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Heat Metal's sizzle %s 0x%08X (visualeffects %d on 0x%08X)", self,
+        want == rules::HeatSizzle::kOnHolder ? "from its holder" : "where it lies,", key, rules::kHeatSizzleVfx, on);
+  }
+}
+
 void HeatLookRefresh(uint32_t self, Heat& heat) {
   const Holder holder = HeatHolder(self, heat);
   const bool same_area = holder.id ? holder.metres < 9000.0f : holder.ground_here;
   const rules::HeatLook look = rules::HeatMetalLook(holder.what, holder.ground, same_area);
   SetHeatLook(self, holder.id, heat.item, look);
+  HeatSizzleRefresh(self, heat, holder.id, look);
   heat.look_at = GameMs();
 }
 
@@ -6739,6 +6847,8 @@ void HeatMetal(uint32_t self, void* caster, const rules::Spell2024& spell) {
                          ChoiceName(choice), id);
       continue;
     }
+    const auto before = g_heats.find(self);
+    if (before != g_heats.end()) HeatSizzleStop(self, before->second, false);  // the last cast's sizzle off
     Heat heat;  // a new cast's object in place of the last one's (its look follows: HeatBurn's refresh)
     heat.item = item_id;
     heat.row = row;
@@ -7165,6 +7275,7 @@ void HeatUpdate(void* creature, uint32_t id, uint64_t now) {
   Heat& heat = it->second;
   if (engine::IsDeadOrDying(creature) || !HasSpellEffect(creature, heat.row, -1, id)) {
     SetHeatLook(id, 0, 0, rules::HeatLook::kNone);  // back to its own colour
+    HeatSizzleStop(id, heat, false);                // and quiet
     TakeFeat(creature, rules::kFeatHeatMetalAgain);
     g_heats.erase(it);
     if (LogSlot()) Log("spells2024: 0x%08X Heat Metal ends - the object cools", id);
@@ -7202,6 +7313,7 @@ void Level2bUpdate(void* creature) {
         continue;
       }
       SetHeatLook(heat->first, 0, 0, rules::HeatLook::kNone);
+      if (heat->second.sizzle_on) HeatSizzleStop(heat->second.sizzle_on, heat->second, true);  // run by what carries it
       if (LogSlot()) Log("spells2024: 0x%08X Heat Metal's caster is gone - the object cools", heat->first);
       heat = g_heats.erase(heat);
     }

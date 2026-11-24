@@ -936,6 +936,16 @@ bool HeatLookOnItem(HeatLook look) {
   return look == HeatLook::kMainHand || look == HeatLook::kOffHand || look == HeatLook::kGround;
 }
 
+HeatSizzle HeatMetalSizzle(HeatLook look) {
+  switch (look) {
+    case HeatLook::kMainHand:
+    case HeatLook::kOffHand:
+    case HeatLook::kWorn: return HeatSizzle::kOnHolder;
+    case HeatLook::kGround: return HeatSizzle::kAtItem;
+    default: return HeatSizzle::kNone;
+  }
+}
+
 void HeatMetalColours(uint16_t colours[kPltLayers]) {
   const int band = colours[kPltMetal1] / kPltPaletteRows * kPltPaletteRows;
   colours[kPltMetal1] = static_cast<uint16_t>(band + kHeatMetalRow);

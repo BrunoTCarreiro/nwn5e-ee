@@ -721,6 +721,14 @@ constexpr int kPltMetal2 = 3;
 constexpr int kPltPaletteRows = 256;
 constexpr int kHeatMetalRow = 24;
 void HeatMetalColours(uint16_t colours[kPltLayers]);
+// Heat Metal's sizzle (owner, 2026-11-24: "the only change it needs is the addition of a sizzling sound while the
+// armor/shield/weapon is being worn or handled and has the heta metal effect on it"): a looping sound while the object
+// is red-hot - from the one holding or wearing it, or where it lies on the ground; none when it isn't red-hot (in a
+// pack, the spell over, another area than the caster's). Its sound is visualeffects row kHeatSizzleVfx's
+// SoundDuration (data/rows/visualeffects.sizzle.txt: NWN5E_HEAT_SIZZLE, a lasting effect with no model).
+enum class HeatSizzle { kNone, kOnHolder, kAtItem };
+HeatSizzle HeatMetalSizzle(HeatLook look);
+constexpr int kHeatSizzleVfx = 1593;
 // A weapon a hand can hold (baseitems.2da): the metal ones, and the bows, crossbows, club, quarterstaff, sling, darts
 // and whip; not ammunition, shields or creature weapons.
 bool WeaponBaseItem(int base_item);

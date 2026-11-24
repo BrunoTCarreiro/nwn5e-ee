@@ -4,6 +4,8 @@
 #include "rules/concentration.h"
 #include "rules/spells2024.h"
 
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -402,6 +404,57 @@ TEST(Level2HeatMetalLook) {
   const HeatTint kept = HeatTintOver(big, big);
   CHECK_EQ(near(kept.shift[0], 1.0f) && near(kept.shift[1], 0.0f) && near(kept.shift[2], 0.57f), true);
   CHECK_EQ(near(kept.glow[0], 2.0f) && near(kept.glow[1], 0.0f) && near(kept.glow[2], 1.93f), true);
+}
+
+// The owner's sizzle (2026-11-24): a looping sizzle while the object is red-hot - from its holder or wearer, or where
+// it lies - and its row: a lasting effect with no model whose SoundDuration loops.
+TEST(Level2HeatMetalSizzle) {
+  CHECK_EQ(HeatMetalSizzle(HeatLook::kMainHand) == HeatSizzle::kOnHolder, true);
+  CHECK_EQ(HeatMetalSizzle(HeatLook::kOffHand) == HeatSizzle::kOnHolder, true);  // a shield too
+  CHECK_EQ(HeatMetalSizzle(HeatLook::kWorn) == HeatSizzle::kOnHolder, true);
+  CHECK_EQ(HeatMetalSizzle(HeatLook::kGround) == HeatSizzle::kAtItem, true);
+  CHECK_EQ(HeatMetalSizzle(HeatLook::kNone) == HeatSizzle::kNone, true);  // in a pack, the spell over, another area
+  // The look and the sizzle agree: wherever it's drawn red-hot it sizzles, and nowhere else.
+  for (HeatedObject held : {HeatedObject::kNone, HeatedObject::kRightHand, HeatedObject::kLeftHand,
+                            HeatedObject::kShield, HeatedObject::kArmour}) {
+    for (bool ground : {false, true}) {
+      for (bool here : {false, true}) {
+        const HeatLook look = HeatMetalLook(held, ground, here);
+        CHECK_EQ(HeatMetalSizzle(look) == HeatSizzle::kNone, look == HeatLook::kNone);
+      }
+    }
+  }
+  // Its row (data/rows/visualeffects.sizzle.txt): NWN5E_HEAT_SIZZLE, lasting (D), no model, a looping sound.
+  std::ifstream file("data/rows/visualeffects.sizzle.txt", std::ios::binary);
+  std::vector<std::string> header;
+  std::vector<std::string> row;
+  std::string line;
+  while (std::getline(file, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    const size_t first = line.find_first_not_of(" \t");
+    if (first == std::string::npos || line[first] == '#') continue;
+    std::istringstream words(line);
+    std::vector<std::string>& into = header.empty() ? header : row;
+    std::string word;
+    while (words >> word) into.push_back(word);
+    if (!row.empty()) break;
+  }
+  CHECK_EQ(row.size(), header.size() + 1);  // the row number, then a value per column
+  const auto value = [&](const char* column) -> std::string {
+    for (size_t i = 0; i < header.size() && i + 1 < row.size(); ++i) {
+      if (header[i] == column) return row[i + 1];
+    }
+    return "";
+  };
+  CHECK_EQ(row.empty() ? -1 : atoi(row[0].c_str()), kHeatSizzleVfx);
+  CHECK_EQ(value("Label") == "NWN5E_HEAT_SIZZLE", true);
+  CHECK_EQ(value("Type_FD") == "D", true);
+  const std::string sound = value("SoundDuration");
+  CHECK_EQ(!sound.empty() && sound != "****" && sound.size() <= 16, true);
+  for (const char* model : {"Imp_HeadCon_Node", "Imp_Impact_Node", "Imp_Root_S_Node", "Imp_Root_M_Node",
+                            "Imp_Root_L_Node", "Imp_Root_H_Node"}) {
+    CHECK_EQ(value(model).empty() || value(model) == "****", true);
+  }
 }
 
 // The owner's armour pick (2026-11-24: "armor: 1. try B"): only the metal layers of a body part's colours turn red-hot.

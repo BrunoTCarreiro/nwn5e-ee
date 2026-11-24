@@ -2562,6 +2562,26 @@ monster AC by CR.
       - Tests Level2HeatMetalArmourColours; 7 of 7 mutations caught. Not launch-checked (built in a worktree); the
         log names each recolour ("heat look: 0x...'s armour - its metal red-hot (N parts ...)", "the armour of 0x...
         back to normal (N parts dyed again in their own colours)").
+    - *Built (the sizzle; owner, 2026-11-24, on 0.99.145: "heat metal tests pass, the only change it needs is the
+      addition of a sizzling sound while the armor/shield/weapon is being worn or handled and has the heta metal effect
+      on it. Can these effects be changed in the vfx bench?"):* a sizzle loops while the object is red-hot.
+      - **The row:** visualeffects 1593 NWN5E_HEAT_SIZZLE (data/rows/visualeffects.sizzle.txt; rules::kHeatSizzleVfx):
+        a lasting effect (D) with no model whose SoundDuration loops - the client makes that a looping sound source
+        when the effect starts, with or without a model (nwmain.exe: the effect's start reads SoundDuration from the
+        row, then CExoSoundSource, SetLooping, Play). The sound: sdr_acidshield, the game's own loop for Mestil's
+        Acid Sheath (VFX_DUR_PROT_ACIDSHIELD), a fizz made to loop on a creature. Others to try: al_na_steamsm1 (a
+        small steam vent's loop, a steady hiss) and al_na_lavagrate1 (a lava grate's loop, hiss and crackle). The VFX
+        Bench can change it as any effect's sound, the row being nwn5e's own.
+      - **Where it plays** (rules::HeatMetalSizzle, from where the object is now - the tint's own refresh, after each
+        burn and every 0.4 s): from the one holding or wearing it, a tagged temporary effect (the spell's time left);
+        where a dropped one lies, from an invisible object (plc_invisobj, as the Fire Bomb's light) created there for it
+        and destroyed with it, or by itself at the spell's end - nothing is put on the item. Off when the spell
+        ends, it's put away, taken off, left in another area than the caster's, picked up (then from its new
+        holder), or a new cast heats another object; a caster gone takes its sizzle with it. After a load (the
+        spell's state isn't saved) a holder's sizzle stops at the spell's time and an invisible object goes by
+        itself.
+      - Tests Level2HeatMetalSizzle (where it plays agrees with the tint everywhere; the row is D, has no model and a
+        sound); 8 of 8 mutations caught. Not launch-checked (built in a worktree).
 
 - **The 2024 Cleric (#42), with its spells (owner, 2026-11-09: "go with cleric").** SRD 5.2.1 pp. 36-40, the Life
   Domain its one subclass; CM9 in faithful (NWN's domains, spontaneous Cure / Inflict and 3e Turn Undead absent).

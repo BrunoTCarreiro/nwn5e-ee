@@ -1,0 +1,8 @@
+# visualeffects.2da - Heat Metal's sizzle (the owner, 2026-11-24: "the only change it needs is the addition of a
+# sizzling sound while the armor/shield/weapon is being worn or handled and has the heta metal effect on it"): a lasting
+# effect with no model whose SoundDuration loops - the game's acid shield loop (the sound of VFX_DUR_PROT_ACIDSHIELD,
+# a fizz made to loop on a creature). rules_spells2024.cpp puts it on the one holding or wearing the red-hot object, or
+# on an invisible object where a dropped one lies, and takes it off as the object cools (rules::kHeatSizzleVfx).
+# Its sound is the one to swap for another (the VFX Bench).
+Label Type_FD OrientWithGround SoundDuration
+1593 NWN5E_HEAT_SIZZLE D 0 sdr_acidshield
