@@ -130,6 +130,7 @@
 #include "bonus_actions.h"
 #include "chat.h"
 #include "rules/counterspell.h"
+#include "rules/guardian_picks.h"
 #include "rules/hide_end.h"
 #include "rules/test_profile.h"
 #include "spell_cast_listeners.h"
@@ -3828,6 +3829,7 @@ constexpr int kGoodberryPower = 600;   // iprp_spells.if_spells2024.txt: the ber
 constexpr ULONGLONG kDetectEveryMs = 2000;
 constexpr const char* kTagDetectMark = "n5s_detect";
 constexpr const char* kTagUtility = "n5s_utility";
+constexpr const char* kVarGuardianPick = "nwn5e_sg_pick";  // #39 level 3 build 2: a record - 1 Spirit Guardians' picker
 constexpr const char* kVarRitualOff = "nwn5e_ritual_off";  // a record: 1 - Rituals cast with a slot (Q1 A's switch)
 
 // The effect icons (effecticons.if_spells2024.txt 228-233) of the spells' marks on the caster.
@@ -8443,6 +8445,10 @@ struct Guardians {
   int dc = 10;
   uint32_t type = rules::kDamageTypeRadiant;
   uint64_t made = 0;  // game ms: cast - the area's own first entries are the creatures already in it
+  // The owner's B (2026-11-24: "A by default, B should be toggleable in the options"): the picks its caster's picker
+  // made at the cast (rules/guardian_picks.h); none with the option off, for an NPC, or when the picker didn't open.
+  bool picked = false;
+  rules::GuardianPicks picks;
 };
 // The Emanation appearing round a creature isn't its entering that creature's space (no "when it appears" in the
 // spell, as Cloud of Daggers has): those in it as it's cast are slowed now and save at the end of their turn there.
@@ -8477,7 +8483,9 @@ void GuardianTouch(uint32_t area, uint32_t id, const char* when, bool entering) 
   void* caster = CreatureById(caster_id);
   void* creature = CreatureById(id);
   if (it == g_guardians.end() || !caster || !creature || id == caster_id || engine::IsDeadOrDying(creature)) return;
-  if (!rules::SpiritGuardiansAffects(false, engine::IsEnemy(caster, id))) return;  // you, your allies, the neutral
+  // A: your enemies; B: as picked at the cast - a creature not picked (unseen, farther, come later) as A has it.
+  const rules::GuardianPick pick = rules::GuardianPickOf(it->second.picks, id);
+  if (!rules::SpiritGuardiansAffectsPicked(false, engine::IsEnemy(caster, id), pick)) return;
   if (LeftOutOfArea(caster, rules::kSpiritGuardians, id)) return;  // #166: Total Cover from you - not in it
   if (g_guarded.size() > 512) g_guarded.clear();
   g_guarded[id].insert(area);  // Speed halved while it's in it
@@ -8565,6 +8573,7 @@ void SpiritGuardians(uint32_t self, void* caster, const rules::Spell2024& spell)
   guardians.dc = SpellSaveDcForClassSlot(caster, -1);
   guardians.type = rules::SpiritGuardiansDamageType(evil);
   guardians.made = GameMs();
+  guardians.picked = TakeGuardianPicks(self, &guardians.picks);  // B: its caster's picker, OK'd
   if (g_guardians.size() > 256) g_guardians.clear();
   g_guardians[self] = guardians;  // before the area: its first creatures enter as it's made
   std::string code = kGuardiansMake;
@@ -8573,15 +8582,23 @@ void SpiritGuardians(uint32_t self, void* caster, const rules::Spell2024& spell)
   Replace(&code, "$SECONDS", SecondsScript(rules::kSpiritGuardiansMinutes));
   Replace(&code, "$VIS", evil ? "VFX_IMP_PULSE_NEGATIVE" : "VFX_IMP_PULSE_HOLY");
   Run(code, self, spell.script);
-  TellPlayer(self, PlayerText("spells2024.spirit_guardians_cast",
+  TellPlayer(self, PlayerText(guardians.picked ? "spells2024.spirit_guardians_cast_picked"
+                                               : "spells2024.spirit_guardians_cast",
                               {{"spirits", PlayerText(evil ? "spells2024.spirit_guardians_fiendish"
                                                            : "spells2024.spirit_guardians_angelic")},
                                {"dice", Dice(guardians.dice, spell.die)},
-                               {"type", evil ? "Necrotic" : "Radiant"}}));
+                               {"type", evil ? "Necrotic" : "Radiant"},
+                               {"affected", std::to_string(guardians.picks.affected.size())},
+                               {"unaffected", std::to_string(guardians.picks.unaffected.size())}}));
   if (LogSlot()) {
+    std::string picks;
+    for (uint32_t id : guardians.picks.affected) picks += " 0x" + Hex(id) + " affected,";
+    for (uint32_t id : guardians.picks.unaffected) picks += " 0x" + Hex(id) + " unaffected,";
     Log("spells2024: 0x%08X Spirit Guardians (a level %d slot, Wisdom DC %d, %s %s) - a 15-foot Emanation on it, "
-        "Concentration up to 10 minutes; its enemies affected (Speed halved, a save once a turn)", self, guardians.slot,
-        guardians.dc, Dice(guardians.dice, spell.die).c_str(), evil ? "Necrotic (evil)" : "Radiant");
+        "Concentration up to 10 minutes; %s (Speed halved, a save once a turn)%s", self, guardians.slot, guardians.dc,
+        Dice(guardians.dice, spell.die).c_str(), evil ? "Necrotic (evil)" : "Radiant",
+        guardians.picked ? "as its picker picked it, any other creature by the default" : "its enemies affected",
+        picks.empty() ? "" : (";" + picks).c_str());
   }
 }
 
@@ -9148,6 +9165,25 @@ bool RitualCaster(void* creature) {
   return false;
 }
 bool RitualSwitch(void* creature) { return RitualSwitchOn(creature); }
+// combat_options.cpp, target_window.cpp (#39 level 3 build 2; owner, 2026-11-24: "Spirit guardians: A by default, B
+// should be toggleable in the options"): Spirit Guardians' picker - a Cleric's option (the spell's class), its record
+// nwn5e_sg_pick (a local and the character's database: kept across saves and exports), off by default.
+bool SpiritGuardiansCaster(void* creature) {
+  void* stats = creature && Faithful() ? StatsOf(creature) : nullptr;
+  return stats && ClassLevel2024(stats, rules::CharacterClass::kCleric) > 0;
+}
+bool SpiritGuardiansPickOn(void* creature) {
+  if (!creature || !Faithful()) return false;
+  EnsureRecords(creature);
+  return engine::GetLocalInt(creature, kVarGuardianPick) == 1;
+}
+void SetSpiritGuardiansPick(void* creature, bool on) {
+  if (!creature) return;
+  EnsureRecords(creature);
+  SetRecord(creature, kVarGuardianPick, on ? 1 : 0);
+  Log("spells2024: 0x%08X Spirit Guardians: pick who's unaffected %s", Field<uint32_t>(creature, ee::kObjectId),
+      on ? "on - a picker before the cast" : "off - your enemies affected");
+}
 void SetRitualSwitch(void* creature, bool on) {
   if (!creature) return;
   EnsureRecords(creature);
@@ -9390,6 +9426,7 @@ void InstallSpells2024() {
   }
   RegisterRecords({kVarHuntersMarkArm});  // 0.99.22: the Ranger's option
   RegisterRecords({kVarRitualOff});       // build 4a: the Ritual switch
+  RegisterRecords({kVarGuardianPick});    // level 3 build 2: Spirit Guardians' picker
   bool scripts = true;
   for (const rules::Spell2024& spell : rules::Spells2024()) {
     const ScriptHandler handler = HandlerOf(spell.row);

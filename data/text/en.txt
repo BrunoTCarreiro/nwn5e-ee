@@ -69,6 +69,10 @@ combat_options.counter_level_off | generated | Counterspell: off by level
 combat_options.counter_level_text | generated | click for the next (3+ ... 9+, off, 1+): an enemy's spell of that level or higher within 60 ft is countered (your Reaction, a level 3+ slot)
 combat_options.counter_aimed | generated | Counterspell: aimed at us
 combat_options.counter_aimed_text | generated | only a spell aimed at you or your party (one at a point: you or your party in its area)
+combat_options.guardian_pick | generated | Spirit Guardians: pick who's unaffected
+combat_options.guardian_pick_text | generated | as you cast it, a window lists the creatures you see within 60 ft, your enemies affected; switch any of them (off: your enemies affected, everyone else not)
+combat_options.guardian_pick_on | generated | nwn5e: Spirit Guardians - you pick who's unaffected as you cast it.
+combat_options.guardian_pick_off | generated | nwn5e: Spirit Guardians - your enemies are affected; you, your allies and neutral creatures aren't.
 
 # --- src/core/disengage.cpp ----------------------------------------------------------------------------------
 disengage.disengage_until_your_next_round | generated | nwn5e: Disengage - until your next round, moving away provokes no opportunity attacks.
@@ -871,6 +875,17 @@ target_window.full | generated | nwn5e: {spell} - every row has a target; take o
 target_window.no_target | generated | nwn5e: {spell} - no target picked; nothing cast.
 target_window.cancelled | generated | nwn5e: {spell} cancelled - nothing spent.
 target_window.darts_creatures | generated | nwn5e: Magic Missile's darts strike creatures only - nothing spent.
+target_window.guardians_title | generated | {spell}: who it affects
+target_window.guardians_help | generated | Switch a row, or left-click the creature, to make it affected or unaffected. Your enemies start affected, everyone else unaffected; you never are. A creature not listed (unseen, beyond 60 feet, or come later) is affected only if it's your enemy. OK casts the spell; Cancel or Esc casts nothing.
+target_window.guardians_row | generated | {n}. {name} ({relation}): {state}
+target_window.guardians_affected | generated | affected
+target_window.guardians_unaffected | generated | unaffected
+target_window.guardians_enemy | generated | enemy
+target_window.guardians_ally | generated | ally
+target_window.guardians_neutral | generated | neutral
+target_window.guardians_switch | generated | Switch
+target_window.guardians_none | generated | No creature you can see within 60 feet.
+target_window.guardians_far | generated | nwn5e: Spirit Guardians - that creature is beyond 60 feet of you, or the list is full.
 spells2024.scorching_ray_lights | generated | nwn5e: Scorching Ray lights the {name}.
 
 # --- The light gem (#9 a; src/core/light_gem_panel.cpp, rules/light_gem.h): the light where the hiding character stands ---
@@ -911,6 +926,7 @@ spells2024.refuse_vampiric_self | generated | pick a creature within your reach,
 spells2024.spirit_guardians_cast | generated | nwn5e: Spirit Guardians - {spirits} spirits flit around you in a 15-foot Emanation while you concentrate (up to 10 minutes). Your enemies' Speed is halved in it, and each makes a Wisdom saving throw as it enters, as the Emanation reaches it, or as it ends its turn there - {dice} {type} damage, half on a success, once a turn. You, your allies and creatures not hostile to you are unaffected.
 spells2024.spirit_guardians_angelic | generated | Angelic
 spells2024.spirit_guardians_fiendish | generated | Fiendish
+spells2024.spirit_guardians_cast_picked | generated | nwn5e: Spirit Guardians - {spirits} spirits flit around you in a 15-foot Emanation while you concentrate (up to 10 minutes): as you picked, {affected} creature(s) affected and {unaffected} unaffected; a creature you didn't pick is affected only if it's your enemy. Those affected have their Speed halved in it, and each makes a Wisdom saving throw as it enters, as the Emanation reaches it, or as it ends its turn there - {dice} {type} damage, half on a success, once a turn.
 spells2024.mass_healing_word_heals | generated | nwn5e: Mass Healing Word - {name} regains {healed} Hit Points.
 spells2024.mass_healing_word_none | generated | nwn5e: Mass Healing Word - no ally you can see within 60 feet is hurt.
 spells2024.revivify_revives | generated | nwn5e: Revivify - {name} revives with 1 Hit Point.

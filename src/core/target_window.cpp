@@ -46,8 +46,12 @@
 #include "server_tick.h"
 #include "target_window.h"
 #include "rules/spell_slots.h"
+#include "rules/guardian_picks.h"
 #include "rules/spells2024.h"
 #include "rules/target_rows.h"
+
+// rules_spells2024.cpp (#39 level 3 build 2): the caster's Combat configuration option - Spirit Guardians' picker.
+bool SpiritGuardiansPickOn(void* creature);
 
 namespace {
 
@@ -412,6 +416,250 @@ void Pick(uint32_t player, Held* held) {
   EnterTargeting(player, spell);
 }
 
+// --- Spirit Guardians' picker (#39 level 3 build 2; owner, 2026-11-24: "Spirit guardians: A by default, B should be
+// toggleable in the options") ---
+// With its caster's option on (Combat configuration: SpiritGuardiansPickOn, a record), a player character's own cast of
+// Spirit Guardians is held as Magic Missile's is - nothing spent - and a window lists the creatures it sees within 60
+// feet (rules::GuardianPickRows: the nearest ten), each affected or unaffected, the enemies preselected affected (A's
+// own picks). A row's Switch button, or a left-click on the creature in the world (the targeting cursor, as the darts'
+// picks), switches it; a creature not listed yet, clicked, is added switched from its default. The affected glow red.
+// OK casts it again as it was ordered, the picks riding with it to the spell's script (TakeGuardianPicks); Cancel, Esc
+// or the window's close casts nothing (nothing was spent). No timeout: the window waits, as the darts' does. NPCs,
+// henchmen and scripts never wait: A.
+constexpr const char* kPickWindow = "n5sgp";
+
+struct Picking {
+  SpellOrder order;
+  std::vector<rules::GuardianRow> rows;
+  std::unordered_map<uint32_t, int> relation;  // 2 an enemy, 1 an ally (friendly), 0 neutral
+  std::vector<uint32_t> marked;                // the affected, glowing
+  bool open = false;
+};
+std::unordered_map<uint32_t, Picking> g_picking;  // by player character
+
+struct SentPicks {
+  rules::GuardianPicks picks;
+  ULONGLONG at = 0;
+};
+std::unordered_map<uint32_t, SentPicks> g_sent_picks;  // OK'd, waiting for the cast's script
+
+const char* RelationKey(int relation) {
+  return relation == 2 ? "target_window.guardians_enemy"
+                       : relation == 1 ? "target_window.guardians_ally" : "target_window.guardians_neutral";
+}
+
+void SyncPickMarks(uint32_t player, Picking* picking) {
+  std::vector<uint32_t> want;
+  for (const rules::GuardianRow& row : picking->rows) {
+    if (row.affected) want.push_back(row.id);
+  }
+  for (uint32_t id : picking->marked) {
+    if (std::find(want.begin(), want.end(), id) == want.end()) Unmark(player, id);
+  }
+  for (uint32_t id : want) {
+    if (std::find(picking->marked.begin(), picking->marked.end(), id) == picking->marked.end()) Mark(player, id);
+  }
+  picking->marked = want;
+}
+
+void RefreshPick(uint32_t player, Picking* picking) {
+  std::vector<std::pair<std::string, std::string>> binds;
+  for (size_t i = 0; i < static_cast<size_t>(rules::kGuardianPickRows); ++i) {
+    const std::string n = std::to_string(i + 1);
+    if (i >= picking->rows.size()) {
+      binds.emplace_back("g" + n, i == 0 ? PlayerText("target_window.guardians_none") : std::string());
+      continue;
+    }
+    const rules::GuardianRow& row = picking->rows[i];
+    binds.emplace_back("g" + n, PlayerText("target_window.guardians_row",
+                                           {{"n", n},
+                                            {"name", NameOf(player, row.id)},
+                                            {"relation", PlayerText(RelationKey(picking->relation[row.id]))},
+                                            {"state", PlayerText(row.affected ? "target_window.guardians_affected"
+                                                                              : "target_window.guardians_unaffected")}}));
+  }
+  NuiSetTexts(player, kPickWindow, binds);
+  SyncPickMarks(player, picking);
+}
+
+std::string PickLayout(const Picking& picking) {
+  std::string children;
+  for (int i = 0; i < rules::kGuardianPickRows; ++i) {
+    const std::string n = std::to_string(i + 1);
+    const std::string bind = "g" + n;
+    const std::string button = "s" + n;
+    children += nui::Row(nui::List({nui::Label(nui::Bind(bind.c_str()), 26.0f),
+                                    nui::Button(button.c_str(), nui::Str(PlayerText("target_window.guardians_switch")),
+                                                70.0f)})) +
+                ",";
+  }
+  children += nui::Text(nui::Str(PlayerText("target_window.guardians_help")), 96.0f);
+  children += "," + nui::Row(nui::List({nui::Button("ok", nui::Str(PlayerText("target_window.ok")), 110.0f),
+                                        nui::Spacer(),
+                                        nui::Button("cancel", nui::Str(PlayerText("target_window.cancel")), 110.0f)}));
+  const std::string title =
+      PlayerText("target_window.guardians_title", {{"spell", SpellName(static_cast<int>(picking.order.spell))}});
+  const float height = 110.0f + 34.0f * static_cast<float>(rules::kGuardianPickRows) + 150.0f;
+  return nui::Window(nui::Col(children), nui::Str(title), 60.0f, 120.0f, 460.0f, height);
+}
+
+// The creatures round the caster within reach, alive: "id:relation:metres;" (relation 2 an enemy, 1 a friend, 0
+// neutral).
+void GatherPick(uint32_t player, Picking* picking) {
+  char code[640];
+  snprintf(code, sizeof code,
+           "location here = GetLocation(OBJECT_SELF); string r = \"\";"
+           " object t = GetFirstObjectInShape(SHAPE_SPHERE, %.2f, here, FALSE, OBJECT_TYPE_CREATURE);"
+           " while (GetIsObjectValid(t)) {"
+           " if (t != OBJECT_SELF && !GetIsDead(t)) { int k = 0; if (GetIsEnemy(t, OBJECT_SELF)) k = 2;"
+           " else if (GetIsFriend(t, OBJECT_SELF)) k = 1;"
+           " r += ObjectToString(t) + \":\" + IntToString(k) + \":\" +"
+           " FloatToString(GetDistanceBetween(OBJECT_SELF, t), 0, 2) + \";\"; }"
+           " t = GetNextObjectInShape(SHAPE_SPHERE, %.2f, here, FALSE, OBJECT_TYPE_CREATURE); }"
+           " SetLocalString(OBJECT_SELF, \"n5sg_c\", r);",
+           rules::FeetToMetres(rules::kGuardianPickFeet) + 1.0f, rules::FeetToMetres(rules::kGuardianPickFeet) + 1.0f);
+  RunScriptChunk(code, player);
+  void* pc = CreatureById(player);
+  if (!pc) return;
+  const std::string text = engine::GetLocalString(pc, "n5sg_c");
+  std::vector<rules::GuardianCandidate> candidates;
+  size_t at = 0;
+  while (at < text.size()) {
+    const size_t end = text.find(';', at);
+    if (end == std::string::npos) break;
+    const std::string item = text.substr(at, end - at);
+    at = end + 1;
+    unsigned id = 0;
+    int relation = 0;
+    float metres = 0.0f;
+    if (sscanf_s(item.c_str(), "%x:%d:%f", &id, &relation, &metres) != 3) continue;
+    picking->relation[id] = relation;
+    candidates.push_back(rules::GuardianCandidate{id, metres, relation == 2, engine::Sees(pc, id)});
+  }
+  // The edge of a creature within 60 feet: its centre's distance less half a Medium creature's width.
+  picking->rows = rules::GuardianPickRows(player, candidates, rules::FeetToMetres(rules::kGuardianPickFeet) + 0.5f);
+}
+
+void ClosePick(uint32_t player, Picking* picking) {
+  for (uint32_t id : picking->marked) Unmark(player, id);
+  picking->marked.clear();
+  g_enter.erase(player);
+  NuiClose(player, kPickWindow);
+  StopTargeting(player);
+}
+
+void FirePick(uint32_t player) {
+  const auto found = g_picking.find(player);
+  if (found == g_picking.end()) return;
+  Picking picking = found->second;
+  g_picking.erase(found);
+  ClosePick(player, &picking);
+  const rules::GuardianPicks picks = rules::GuardianPicksOf(picking.rows);
+  g_sent_picks[player] = SentPicks{picks, GetTickCount64()};
+  Reissue(player, picking.order, player);
+  std::string affected, unaffected;
+  for (uint32_t id : picks.affected) affected += " 0x" + Hex(id);
+  for (uint32_t id : picks.unaffected) unaffected += " 0x" + Hex(id);
+  Log("target window: 0x%08X OK - Spirit Guardians cast again (class slot %d, domain level %d, metamagic %d); "
+      "affected:%s; unaffected:%s", player, picking.order.class_slot, picking.order.domain_level,
+      picking.order.metamagic, affected.empty() ? " none" : affected.c_str(),
+      unaffected.empty() ? " none" : unaffected.c_str());
+}
+
+void CancelPick(uint32_t player, const char* how) {
+  const auto found = g_picking.find(player);
+  if (found == g_picking.end()) return;
+  Picking picking = found->second;
+  g_picking.erase(found);
+  ClosePick(player, &picking);
+  TellPlayer(player, PlayerText("target_window.cancelled", {{"spell", SpellName(static_cast<int>(picking.order.spell))}}));
+  Log("target window: 0x%08X Spirit Guardians cancelled (%s) - nothing cast, nothing spent", player, how);
+}
+
+// A creature picked in the world (the cursor, or a click outside it): switched, or added switched from its default.
+void PickGuardian(uint32_t player, Picking* picking, uint32_t id) {
+  if (rules::ToggleGuardianRow(&picking->rows, id)) {
+    RefreshPick(player, picking);
+    return;
+  }
+  void* pc = CreatureById(player);
+  void* creature = CreatureById(id);
+  const bool close_by = pc && creature &&
+                    engine::EdgeDistance(pc, creature) <= rules::FeetToMetres(rules::kGuardianPickFeet) + 0.5f;
+  const bool enemy = creature && engine::IsEnemy(pc, id);
+  if (close_by && rules::AddGuardianRow(&picking->rows, player, id, enemy)) {
+    picking->relation[id] = enemy ? 2 : 0;
+    RefreshPick(player, picking);
+    return;
+  }
+  TellPlayer(player, PlayerText("target_window.guardians_far"));
+}
+
+void OnPickEvent(const NuiEvent& event) {
+  const auto found = g_picking.find(event.player);
+  if (found == g_picking.end()) return;
+  Picking& picking = found->second;
+  if (event.type == "close") {
+    CancelPick(event.player, "the window closed");
+    return;
+  }
+  if (event.type != "click") return;
+  if (event.element == "ok") {
+    FirePick(event.player);
+    return;
+  }
+  if (event.element == "cancel") {
+    CancelPick(event.player, "Cancel");
+    return;
+  }
+  if (event.element.size() > 1 && event.element[0] == 's') {
+    const int row = atoi(event.element.c_str() + 1) - 1;
+    if (row >= 0 && row < static_cast<int>(picking.rows.size())) {
+      picking.rows[static_cast<size_t>(row)].affected = !picking.rows[static_cast<size_t>(row)].affected;
+      RefreshPick(event.player, &picking);
+    }
+    EnterTargeting(event.player, static_cast<int>(picking.order.spell));
+  }
+}
+
+// The targeting cursor's pick while the picker is open: a creature switched; Esc cancels; anything else, the cursor
+// again.
+void PickFromCursor(uint32_t player, Picking* picking) {
+  void* pc = CreatureById(player);
+  if (!pc) return;
+  const uint32_t id = static_cast<uint32_t>(strtoul(engine::GetLocalString(pc, "n5tw_o").c_str(), nullptr, 16));
+  const int spell = static_cast<int>(picking->order.spell);
+  if ((id == 0 || id == ee::kObjectInvalid) && EscapeRecently()) {
+    CancelPick(player, "Esc");
+    return;
+  }
+  if (id != 0 && id != ee::kObjectInvalid && engine::GetLocalInt(pc, "n5tw_k") == kObjectTypeCreature &&
+      engine::GetLocalInt(pc, "n5tw_g") == 0) {
+    PickGuardian(player, picking, id);
+  }
+  EnterTargeting(player, spell);
+}
+
+void OpenPick(uint32_t player, Picking* picking) {
+  SetModuleEvent(player);
+  void* pc = CreatureById(player);
+  if (pc) g_events[player] = engine::GetLocalInt(pc, "n5tw_ev");
+  GatherPick(player, picking);
+  if (!NuiOpen(player, kPickWindow, PickLayout(*picking))) {
+    // No window: the cast goes ahead with A's picks (no picks sent).
+    const Picking kept = *picking;
+    g_picking.erase(player);
+    Reissue(player, kept.order, player);
+    Log("target window: 0x%08X Spirit Guardians - the picker didn't open, cast with the default (enemies affected)",
+        player);
+    return;
+  }
+  RefreshPick(player, picking);
+  EnterTargeting(player, static_cast<int>(picking->order.spell));
+  Log("target window: 0x%08X Spirit Guardians held - the picker lists %zu creature(s) within 60 feet", player,
+      picking->rows.size());
+}
+
 // The module's OnPlayerTarget (OBJECT_SELF the module): a held window's pick, or the module's own script.
 void OnTargetScript(uint32_t self) {
   RunScriptChunk("object p = GetLastPlayerToSelectTarget(); object o = GetTargetingModeSelectedObject();"
@@ -430,6 +678,11 @@ void OnTargetScript(uint32_t self) {
     const auto held = g_held.find(seen.first);
     if (held != g_held.end() && held->second.open) {
       Pick(seen.first, &held->second);
+      return;
+    }
+    const auto picking = g_picking.find(seen.first);  // #39 level 3 build 2: Spirit Guardians' picker
+    if (picking != g_picking.end() && picking->second.open) {
+      PickFromCursor(seen.first, &picking->second);
       return;
     }
     const auto quiet = g_quiet.find(seen.first);
@@ -477,6 +730,11 @@ constexpr uint32_t kActionAttack = 0xC;
 
 bool NoAttackWhilePicking(void* object, uint32_t action, uint32_t type1, const void* param1) {
   if (action != kActionAttack || !object) return false;
+  const auto picking = g_picking.find(Field<uint32_t>(object, ee::kObjectId));  // #39 level 3 build 2
+  if (picking != g_picking.end() && picking->second.open) {
+    if (type1 == kActionParamObject && param1) g_click_picks[picking->first] = *static_cast<const uint32_t*>(param1);
+    return true;
+  }
   const auto held = g_held.find(Field<uint32_t>(object, ee::kObjectId));
   if (held == g_held.end() || !held->second.open) return false;
   static int logged = 0;
@@ -496,6 +754,17 @@ bool Guard(void* creature, const SpellOrder& order) {
   const bool input = g_from_input;
   g_from_input = false;
   if (!input || order.fake || order.spontaneous || order.class_slot < 0 || order.class_slot > 7) return false;
+  // #39 level 3 build 2: Spirit Guardians, its caster's picker option on - held for the picker, nothing spent.
+  if (order.spell == static_cast<uint32_t>(rules::kSpiritGuardians)) {
+    if (!creature || !SpiritGuardiansPickOn(creature)) return false;
+    const uint32_t caster = Field<uint32_t>(creature, ee::kObjectId);
+    if (PickingTargets(caster)) return true;  // a window already open: this order waits for it
+    Picking picking;
+    picking.order = order;
+    g_picking[caster] = picking;  // opened on the server's next frame (ServerTick)
+    g_sent_picks.erase(caster);
+    return true;
+  }
   if (order.spell != static_cast<uint32_t>(rules::kMagicMissile) &&
       order.spell != static_cast<uint32_t>(rules::kScorchingRay)) {
     return false;
@@ -513,6 +782,8 @@ bool Guard(void* creature, const SpellOrder& order) {
   }
   const auto old = g_held.find(id);
   if (old != g_held.end() && old->second.open) return true;  // a window already open: this order waits for it
+  const auto picker = g_picking.find(id);  // #39 level 3 build 2: Spirit Guardians' picker open
+  if (picker != g_picking.end() && picker->second.open) return true;
   const int own = order.spell == static_cast<uint32_t>(rules::kMagicMissile) ? 1 : 2;
   const int slot = std::max(own, rules::ChosenSlotLevel(own, order.domain_level));
   Held held;
@@ -529,7 +800,7 @@ bool Guard(void* creature, const SpellOrder& order) {
 // 0.99.86 opened it inside the order's handling and asked for the cursor at once, which the client dropped), and an
 // asked-for cursor comes kEnterAfterMs later while its window is open.
 void ServerTick() {
-  if (g_held.empty()) {
+  if (g_held.empty() && g_picking.empty()) {
     g_enter.clear();
     return;
   }
@@ -538,6 +809,12 @@ void ServerTick() {
     std::unordered_map<uint32_t, uint32_t> clicks;
     clicks.swap(g_click_picks);
     for (const auto& click : clicks) {
+      const auto picking = g_picking.find(click.first);  // #39 level 3 build 2: the picker's switch
+      if (picking != g_picking.end() && picking->second.open) {
+        if (CreatureById(click.second)) PickGuardian(click.first, &picking->second, click.second);
+        EnterTargeting(click.first, static_cast<int>(picking->second.order.spell));
+        continue;
+      }
       const auto held = g_held.find(click.first);
       if (held == g_held.end() || !held->second.open) continue;
       const int spell = static_cast<int>(held->second.order.spell);
@@ -561,6 +838,13 @@ void ServerTick() {
     Open(id, &one.second);
     break;  // Open may erase from g_held: one a frame
   }
+  for (auto& one : g_picking) {  // #39 level 3 build 2
+    if (one.second.open) continue;
+    one.second.open = true;
+    const uint32_t id = one.first;
+    OpenPick(id, &one.second);
+    break;  // OpenPick may erase from g_picking: one a frame
+  }
   if (g_enter.empty()) return;
   const ULONGLONG now = GetTickCount64();
   for (auto it = g_enter.begin(); it != g_enter.end();) {
@@ -572,7 +856,10 @@ void ServerTick() {
     const int spell = it->second.spell;
     it = g_enter.erase(it);
     const auto held = g_held.find(player);
-    if (held != g_held.end() && held->second.open) EnterTargetingNow(player, spell);
+    const auto picking = g_picking.find(player);
+    if ((held != g_held.end() && held->second.open) || (picking != g_picking.end() && picking->second.open)) {
+      EnterTargetingNow(player, spell);
+    }
   }
 }
 
@@ -580,7 +867,17 @@ void ServerTick() {
 
 bool PickingTargets(uint32_t player) {
   const auto held = g_held.find(player);
-  return held != g_held.end() && held->second.open;
+  const auto picking = g_picking.find(player);
+  return (held != g_held.end() && held->second.open) || (picking != g_picking.end() && picking->second.open);
+}
+
+bool TakeGuardianPicks(uint32_t caster, rules::GuardianPicks* picks) {
+  const auto found = g_sent_picks.find(caster);
+  if (found == g_sent_picks.end()) return false;
+  const bool fresh = GetTickCount64() - found->second.at <= kSentForMs;
+  if (fresh && picks) *picks = found->second.picks;
+  g_sent_picks.erase(found);
+  return fresh;
 }
 
 std::vector<uint32_t> TakeWindowTargets(uint32_t caster, int spell) {
@@ -599,11 +896,13 @@ std::vector<uint32_t> TakeWindowTargets(uint32_t caster, int spell) {
 bool InstallTargetWindow() {
   if (g_config.spellcasting != rules::RuleVariant::kFaithful) return false;
   const bool ok = AddSpellOrderAdjuster(&Adjust) && AddSpellOrderGuard(&Guard) && AddNuiWindow(kWindow, &OnWindowEvent) &&
+                  AddNuiWindow(kPickWindow, &OnPickEvent) &&  // #39 level 3 build 2: Spirit Guardians' picker
                   AddScriptHandler(kTargetScript, &OnTargetScript) && AddCreatureUpdateListener(&Update) &&
                   AddServerTickListener(&ServerTick);
   InstallClientHover();  // a right-click's target (missing: logged; a right-click then takes nothing back)
   AddActionGuard(&NoAttackWhilePicking);  // no attack orders while a window is open (logged if it can't hook)
-  Log("target window: Magic Missile's darts and Scorching Ray's rays picked one a row before the cast (#171)%s",
+  Log("target window: Magic Missile's darts and Scorching Ray's rays picked one a row before the cast (#171); Spirit "
+      "Guardians' unaffected picked first with its caster's option on (#39)%s",
       ok ? "" : " - SOME hooks missing");
   return ok;
 }

@@ -64,6 +64,11 @@ int CounterFromLevel(void* creature);
 void CycleCounterFromLevel(void* creature);
 bool CounterAimedOnly(void* creature);
 void SetCounterAimedOnly(void* creature, bool on);
+// rules_spells2024.cpp (#39 level 3 build 2): Spirit Guardians' picker (owner, 2026-11-24: "B should be toggleable in
+// the options")
+bool SpiritGuardiansCaster(void* creature);
+bool SpiritGuardiansPickOn(void* creature);
+void SetSpiritGuardiansPick(void* creature, bool on);
 
 namespace {
 
@@ -76,6 +81,8 @@ constexpr float kCheckWidth = 190.0f;
 constexpr const char* kCounterLevelButton = "o_cs_level";
 constexpr const char* kCounterLevelText = "o_cs_level_t";
 constexpr const char* kCounterAimedBind = "o_cs_aimed";
+// #39 level 3 build 2: Spirit Guardians - pick who's unaffected (a checkbox, off by default), under Spellcasting.
+constexpr const char* kGuardianPickBind = "o_sg_pick";
 
 enum class Kind { kBonus, kReaction, kAutomatic, kDisplay, kReckless, kBrutal, kCunning, kOpenHand, kRanger, kRitual };
 
@@ -372,13 +379,22 @@ std::string Layout(void* creature, int* rows) {
     add(OptionRow(o));
     ++count;
   }
-  if (RitualCaster(creature)) {  // build 4a
+  const bool guardians = SpiritGuardiansCaster(creature);  // #39 level 3 build 2
+  if (RitualCaster(creature) || guardians) {  // build 4a
     add(Header("Spellcasting:"));
     ++count;
   }
   for (const Option& o : kOptions) {
     if (o.kind != Kind::kRitual || !Available(creature, o)) continue;
     add(OptionRow(o));
+    ++count;
+  }
+  if (guardians) {
+    add(nui::Row(nui::List({nui::Sized(nui::Check(kGuardianPickBind, PlayerText("combat_options.guardian_pick"),
+                                                  kGuardianPickBind),
+                                       kCheckWidth, kRowHeight),
+                            nui::Sized(nui::Label(nui::Str(PlayerText("combat_options.guardian_pick_text"))), 0.0f,
+                                       kRowHeight)})));
     ++count;
   }
   add(nui::Sized(nui::Label(nui::Bind(kStatus)), 0.0f, 48.0f));
@@ -394,6 +410,7 @@ void Sync(uint32_t player, void* creature) {
   }
   const bool counter = CounterspellKnown(creature);
   if (counter) values.emplace_back(kCounterAimedBind, CounterAimedOnly(creature));
+  if (SpiritGuardiansCaster(creature)) values.emplace_back(kGuardianPickBind, SpiritGuardiansPickOn(creature));
   g_syncing = true;
   NuiSetBools(player, kWindow, values);
   NuiSetText(player, kWindow, kStatus, Status(creature));
@@ -410,7 +427,7 @@ bool HasAnyOption(void* creature) {
   for (const Option& o : kOptions) {
     if (Available(creature, o)) return true;
   }
-  return CounterspellKnown(creature);
+  return CounterspellKnown(creature) || SpiritGuardiansCaster(creature);
 }
 
 void Open(uint32_t player) {
@@ -432,6 +449,7 @@ void Open(uint32_t player) {
     if (Available(creature, o)) binds.push_back(o.bind);
   }
   if (CounterspellKnown(creature)) binds.push_back(kCounterAimedBind);
+  if (SpiritGuardiansCaster(creature)) binds.push_back(kGuardianPickBind);
   NuiWatch(player, kWindow, binds);
 }
 
@@ -450,6 +468,14 @@ void OnEvent(const NuiEvent& event) {
   if (event.type != "watch" || g_syncing) return;
   void* creature = CreatureById(event.player);
   if (!creature) return;
+  if (event.element == kGuardianPickBind) {  // #39 level 3 build 2
+    const bool want = NuiGetBool(event.player, kWindow, kGuardianPickBind);
+    if (!SpiritGuardiansCaster(creature) || want == SpiritGuardiansPickOn(creature)) return;
+    SetSpiritGuardiansPick(creature, want);
+    TellPlayer(event.player, PlayerText(want ? "combat_options.guardian_pick_on" : "combat_options.guardian_pick_off"));
+    Sync(event.player, creature);
+    return;
+  }
   if (event.element == kCounterAimedBind) {
     const bool want = NuiGetBool(event.player, kWindow, kCounterAimedBind);
     if (!CounterspellKnown(creature) || want == CounterAimedOnly(creature)) return;

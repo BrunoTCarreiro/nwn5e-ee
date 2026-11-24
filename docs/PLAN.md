@@ -3625,6 +3625,29 @@ The builds, and why each goes where it does:
     configuration turns on a picker at the cast (the #171 target window, enemies preselected) to designate the
     unaffected as the SRD says. Revivify: the corpse investigation's body-keeping built now (C1 A, C2 every body, 40 an
     area) so NPC bodies stay within Revivify's minute; Animate Dead and Speak with Dead stay with build 6.
+    *Built (Spirit Guardians' picker, B as an option):*
+    - **The option:** Combat configuration (`!options`), under Spellcasting, for a Cleric: "Spirit Guardians: pick who's
+      unaffected", off by default. It's a character's record (nwn5e_sg_pick: a local and the character's database), so
+      it's kept across saves and exports. Off is A, as built: your enemies are affected; you, your allies and neutral
+      creatures aren't.
+    - **On:** a player character's own cast of Spirit Guardians is held, as the #171 window holds Magic Missile's, with
+      nothing spent. A window (core/target_window.cpp, the same window and targeting cursor) lists the creatures you see
+      within 60 feet, the nearest ten, each "enemy", "ally" or "neutral" and "affected" or "unaffected".
+      - The enemies are preselected as affected (A's picks; rules::GuardianPickRows). The affected glow red.
+      - A row's Switch button, or a left-click on the creature in the world, switches it. A creature not listed yet,
+        clicked within 60 feet, is added switched from its default.
+      - OK casts it again as it was ordered (its class, slot and metamagic), and the picks ride with it to the spell's
+        script (TakeGuardianPicks). The cast's chat line gives the count affected and unaffected; the log gives each id.
+    - **A creature the picker didn't list** (one you didn't see, one beyond 60 feet, or one that comes later) is
+      affected only if it's your enemy (rules::SpiritGuardiansAffectsPicked). The SRD's designation is made at the cast
+      and can only name creatures you know of then. Reading "not designated" as affected would burn every ally who
+      arrives later or was out of sight, which no caster would choose; A's default stands in for the designation you'd
+      have made.
+    - **Cancel, Esc or the window's close** casts nothing and spends nothing; the order was held, so there is nothing to
+      refund. There's no timeout: the window waits, as the darts' window does (it works paused). If the window can't
+      open, the cast goes on with A.
+    - **NPCs, henchmen and scripts' casts** never wait: A.
+    - Text generated, for review. Tests GuardianPickerRows, GuardianPickerAffects; 18 of 18 mutations caught; test.bat 799 ok.
   - **Call Lightning** (row 11, NW_S0_CallLghtn; Druid 3)
     - NWN: 1d6 a level (10d6 at most) Electrical to the enemies in a 20-foot sphere, once.
     - 2024: a storm cloud for Concentration up to 10 minutes. A bolt at a point under it, each creature within 5
