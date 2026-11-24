@@ -56,7 +56,10 @@ In the game: **New Game → Other Modules → nwn5e Test Grounds**.
     the engine's line stops at them - Total Cover by the tileset.
   - `!go cover_tile3`, in the hall on its west wall: a column joined to the wall by an arch, drawn in the walkmesh as a
     flat hole in the floor (1.9 x 1.0 m) - the engine's sight passes over it; with cover_tiles (#166 step 3) nwn5e's
-    own boxes it, 6 m tall: Total Cover behind it, standing or crouched.
+    own boxes it, fitted to its shape (its shaft 1 m deep from the wall, its base, the arch): Total Cover behind the
+    shaft, standing or crouched; half a metre out from the wall, only its base covers you.
+  - `!go cover_tile4`, in The Cells: the cage (tic01_o06_01), its line through the cage's corner - the bars leave no
+    box, so you're seen through them (no cover); only its frame posts are boxed.
   - breakable (#184): in the lower hall among the pillars, a bookcase that isn't plot (15 HP) - to break under a spell
     or a weapon: cover from it drops at once, and a lasting spell's look (a Fog Cloud) fills in behind it.
 - The Spell & Attack Bench's Play in game stands you on the area's mark first.

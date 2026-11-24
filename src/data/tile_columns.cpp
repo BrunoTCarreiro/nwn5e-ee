@@ -1,6 +1,7 @@
 #include "data/tile_columns.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace data {
 
@@ -101,8 +102,174 @@ float StandingTop(const std::vector<ColumnTri>& tris, float x0, float x1, float 
   return top;
 }
 
+namespace {
+
+// Where a ray along axis `along` (0: x, 1: y) at (u, v) - the other plan axis, and z - crosses the triangle: its
+// coordinate on `along`; false when it doesn't.
+bool Crossing(const ColumnTri& t, int along, float u, float v, float* at) {
+  const int ui = along == 0 ? 1 : 0;
+  const float pu[3] = {t.a[ui], t.b[ui], t.c[ui]}, pv[3] = {t.a[2], t.b[2], t.c[2]};
+  const float d = (pv[1] - pv[2]) * (pu[0] - pu[2]) + (pu[2] - pu[1]) * (pv[0] - pv[2]);
+  if (d == 0.0f) return false;
+  const float a = ((pv[1] - pv[2]) * (u - pu[2]) + (pu[2] - pu[1]) * (v - pv[2])) / d;
+  const float b = ((pv[2] - pv[0]) * (u - pu[2]) + (pu[0] - pu[2]) * (v - pv[2])) / d;
+  const float c = 1.0f - a - b;
+  if (a < 0.0f || b < 0.0f || c < 0.0f) return false;
+  *at = a * t.a[along] + b * t.b[along] + c * t.c[along];
+  return true;
+}
+
+int Cells(float size, float cell, int most) {
+  const int n = static_cast<int>(std::lround(size / cell));
+  return std::max(1, std::min(most, n));
+}
+
+}  // namespace
+
+FitGrid FitGridFor(float x0, float x1, float y0, float y1, float floor_z, float top, const FitParams& params) {
+  FitGrid g;
+  g.lo[0] = x0;
+  g.hi[0] = x1;
+  g.lo[1] = y0;
+  g.hi[1] = y1;
+  g.lo[2] = floor_z;
+  g.hi[2] = top;
+  g.nx = Cells(x1 - x0, params.plan_cell, kFitMaxCells);
+  g.ny = Cells(y1 - y0, params.plan_cell, kFitMaxCells);
+  g.nz = Cells(top - floor_z, params.band, kFitMaxBands);
+  return g;
+}
+
+void CloseHoles(std::vector<bool>* kept, const FitGrid& g) {
+  const std::vector<bool> was = *kept;
+  auto at = [&](int i, int j, int k) { return (static_cast<size_t>(k) * g.ny + j) * g.nx + i; };
+  for (int k = 0; k < g.nz; ++k) {
+    for (int j = 0; j < g.ny; ++j) {
+      for (int i = 0; i < g.nx; ++i) {
+        if (was[at(i, j, k)]) continue;
+        const bool x = i > 0 && i + 1 < g.nx && was[at(i - 1, j, k)] && was[at(i + 1, j, k)];
+        const bool y = j > 0 && j + 1 < g.ny && was[at(i, j - 1, k)] && was[at(i, j + 1, k)];
+        const bool z = k > 0 && k + 1 < g.nz && was[at(i, j, k - 1)] && was[at(i, j, k + 1)];
+        if (x || y || z) (*kept)[at(i, j, k)] = true;
+      }
+    }
+  }
+}
+
+std::vector<float> CellFills(const std::vector<const ColumnTri*>& tris, const FitGrid& g) {
+  const int n[3] = {g.nx, g.ny, g.nz};
+  float size[3];
+  for (int k = 0; k < 3; ++k) size[k] = (g.hi[k] - g.lo[k]) / n[k];
+  std::vector<int> blocked[2];
+  for (int along = 0; along < 2; ++along) {
+    const int across = along == 0 ? 1 : 0;
+    blocked[along].assign(static_cast<size_t>(g.nx) * g.ny * g.nz, 0);
+    // The rays along this axis: kFitRays a cell across, kFitRays a band up.
+    const int ru = n[across] * kFitRays, rv = g.nz * kFitRays;
+    for (int iu = 0; iu < ru; ++iu) {
+      const float u = g.lo[across] + (iu + 0.5f) * size[across] / kFitRays;
+      for (int iv = 0; iv < rv; ++iv) {
+        const float v = g.lo[2] + (iv + 0.5f) * size[2] / kFitRays;
+        std::vector<float> hits;
+        for (const ColumnTri* t : tris) {
+          float at = 0.0f;
+          if (Crossing(*t, along, u, v, &at)) hits.push_back(at);
+        }
+        if (hits.empty()) continue;
+        std::sort(hits.begin(), hits.end());
+        const bool closed = hits.size() % 2 == 0;
+        const int cu = iu / kFitRays, cv = iv / kFitRays;
+        for (int c = 0; c < n[along]; ++c) {
+          const float a0 = g.lo[along] + c * size[along], a1 = a0 + size[along];
+          bool in = false;
+          for (size_t h = 0; h < hits.size() && !in; ++h) in = hits[h] >= a0 && hits[h] <= a1;
+          for (size_t h = 0; closed && h + 1 < hits.size() && !in; h += 2) in = hits[h] < a1 && hits[h + 1] > a0;
+          if (!in) continue;
+          const int i = along == 0 ? c : cu, j = along == 0 ? cu : c;
+          ++blocked[along][(static_cast<size_t>(cv) * g.ny + j) * g.nx + i];
+        }
+      }
+    }
+  }
+  std::vector<float> fills(blocked[0].size());
+  for (size_t i = 0; i < fills.size(); ++i) {
+    fills[i] = static_cast<float>(std::max(blocked[0][i], blocked[1][i])) / (kFitRays * kFitRays);
+  }
+  return fills;
+}
+
+std::vector<FitBox> MergeCells(const std::vector<bool>& kept, const FitGrid& g) {
+  std::vector<bool> taken(kept.size(), false);
+  auto at = [&](int i, int j, int k) { return (static_cast<size_t>(k) * g.ny + j) * g.nx + i; };
+  auto free = [&](int i, int j, int k) { return kept[at(i, j, k)] && !taken[at(i, j, k)]; };
+  float size[3];
+  const int n[3] = {g.nx, g.ny, g.nz};
+  for (int k = 0; k < 3; ++k) size[k] = (g.hi[k] - g.lo[k]) / n[k];
+  std::vector<FitBox> out;
+  for (int k = 0; k < g.nz; ++k) {
+    for (int j = 0; j < g.ny; ++j) {
+      for (int i = 0; i < g.nx; ++i) {
+        if (!free(i, j, k)) continue;
+        int i1 = i;
+        while (i1 + 1 < g.nx && free(i1 + 1, j, k)) ++i1;
+        int j1 = j;
+        for (bool row = true; row && j1 + 1 < g.ny;) {
+          for (int a = i; a <= i1 && row; ++a) row = free(a, j1 + 1, k);
+          if (row) ++j1;
+        }
+        int k1 = k;
+        for (bool slab = true; slab && k1 + 1 < g.nz;) {
+          for (int b = j; b <= j1 && slab; ++b) {
+            for (int a = i; a <= i1 && slab; ++a) slab = free(a, b, k1 + 1);
+          }
+          if (slab) ++k1;
+        }
+        for (int c = k; c <= k1; ++c) {
+          for (int b = j; b <= j1; ++b) {
+            for (int a = i; a <= i1; ++a) taken[at(a, b, c)] = true;
+          }
+        }
+        FitBox box;
+        box.lo[0] = g.lo[0] + i * size[0];
+        box.hi[0] = g.lo[0] + (i1 + 1) * size[0];
+        box.lo[1] = g.lo[1] + j * size[1];
+        box.hi[1] = g.lo[1] + (j1 + 1) * size[1];
+        box.lo[2] = g.lo[2] + k * size[2];
+        box.hi[2] = g.lo[2] + (k1 + 1) * size[2];
+        out.push_back(box);
+      }
+    }
+  }
+  return out;
+}
+
+std::vector<FitBox> FitFootprint(const std::vector<ColumnTri>& tris, float x0, float x1, float y0, float y1,
+                                 float floor_z, const FitParams& params, float* top, std::vector<float>* fills) {
+  float standing_top = floor_z;
+  const std::vector<const ColumnTri*> standing = Standing(tris, x0, x1, y0, y1, floor_z, &standing_top);
+  if (top) *top = standing_top;
+  if (fills) fills->clear();
+  if (standing.empty() || !(standing_top > floor_z)) return {};
+  const FitGrid grid = FitGridFor(x0, x1, y0, y1, floor_z, standing_top, params);
+  const std::vector<float> cell = CellFills(standing, grid);
+  if (fills) *fills = cell;
+  std::vector<bool> kept(cell.size());
+  for (size_t i = 0; i < cell.size(); ++i) kept[i] = cell[i] >= params.fill;
+  CloseHoles(&kept, grid);
+  const size_t count = static_cast<size_t>(std::count(kept.begin(), kept.end(), true));
+  if (count && count >= params.whole * kept.size()) {  // solid all along: the box as it was
+    FitBox whole;
+    for (int k = 0; k < 3; ++k) {
+      whole.lo[k] = grid.lo[k];
+      whole.hi[k] = grid.hi[k];
+    }
+    return {whole};
+  }
+  return MergeCells(kept, grid);
+}
+
 void SideCoverage(const std::vector<ColumnTri>& tris, float x0, float x1, float y0, float y1, float floor_z, float top,
-                  float out[2]) {
+                  float out[4]) {
   float joined_top = floor_z;
   const std::vector<const ColumnTri*> standing = Standing(tris, x0, x1, y0, y1, floor_z, &joined_top);
   out[0] = Silhouette(standing, 0, y0, y1, floor_z, top, &out[2]);

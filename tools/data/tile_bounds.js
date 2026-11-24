@@ -7,7 +7,13 @@
 // box in the tile's own space. Every tileset the game has (its .set files), each tile model once. Built at build time
 // from the player's game by build_derived.js into the build's data\tile_bounds.txt (git-ignored: the game's numbers);
 // the DLL places each area's boxes by its tiles (core/object_cover.cpp).
-//   derive({ res, names, reader, twoDa }) -> { text, rows, tiles, tilesets, footprints, low, misses }
+// The finer fit (owner, 2026-11-24: "See through: B"): each footprint's box split into plan cells and height bands, a
+// cell kept where the model's own geometry fills it, the kept ones merged into as few boxes as can be (mdlmesh
+// --columns' "fit" lines: data/tile_columns.h FitFootprint) - bars and railings leave nothing or their frame, a thin
+// figure on a wide base keeps its shape, a column stays one box. A footprint whose cells are all gaps has no box. The
+// "column" lines' coverage and solidity (the see-through count, 2026-11-24) are kept per footprint in `boxes`.
+//   derive({ res, names, reader, twoDa, fill }) -> { text, boxes, rows, before, dropped, tiles, tilesets, footprints,
+//   low, misses } (fill: the kept fill, for the count only; default the reader's own)
 //   (names: the game's resource names of a type, game_data.js's resourceNames bound to the game)
 "use strict";
 const fs = require("fs");
@@ -104,7 +110,7 @@ function footprints(faces, mats) {
   return out;
 }
 
-function derive({ res, names, reader, twoDa }) {
+function derive({ res, names, reader, twoDa, fill }) {
   const mat = res("surfacemat", TWODA);
   if (!mat) throw new Error("tile bounds: the game has no surfacemat.2da");
   const mats = surfacemat(mat.toString("latin1"), twoDa);
@@ -136,14 +142,26 @@ function derive({ res, names, reader, twoDa }) {
     }
     const listFile = path.join(dir, "list.txt");
     fs.writeFileSync(listFile, list.join("\n") + "\n");
-    const said = execFileSync(reader, ["--columns", listFile], { encoding: "latin1", windowsHide: true, maxBuffer: 64 << 20 });
+    const said = execFileSync(reader, ["--columns", listFile, ...(fill === undefined ? [] : String(fill).split(" "))],
+      { encoding: "latin1", windowsHide: true, maxBuffer: 256 << 20 });
     for (const line of said.split(/\r?\n/)) {
       let m = line.match(/^column (.+) (\d+) (-?[\d.]+)(?: ([\d.]+) ([\d.]+)(?: ([\d.]+) ([\d.]+))?)?$/);
       if (m) {
         const model = path.basename(m[1], ".mdl").toLowerCase();
         if (!tops.has(model)) tops.set(model, []);
         tops.get(model)[Number(m[2])] = { top: Number(m[3]), cover: m[4] === undefined ? null : [Number(m[4]), Number(m[5])],
-          solid: m[6] === undefined ? null : [Number(m[6]), Number(m[7])] };
+          solid: m[6] === undefined ? null : [Number(m[6]), Number(m[7])], fit: [], fills: null };
+        continue;
+      }
+      m = line.match(/^fit (.+) (\d+)((?: -?[\d.]+){6})$/);
+      if (m) {
+        const entry = tops.get(path.basename(m[1], ".mdl").toLowerCase())[Number(m[2])];
+        entry.fit.push(m[3].trim().split(" ").map(Number));
+        continue;
+      }
+      m = line.match(/^fills (.+) (\d+)((?: \d+){10})$/);
+      if (m) {
+        tops.get(path.basename(m[1], ".mdl").toLowerCase())[Number(m[2])].fills = m[3].trim().split(" ").map(Number);
         continue;
       }
       m = line.match(/^# model (.+?) unreadable/);
@@ -155,11 +173,11 @@ function derive({ res, names, reader, twoDa }) {
   const out = [
     "# nwn5e tile blockers (#166 step 3): generated at build time by tools/data/tile_bounds.js from this machine's",
     "# game - every tileset's tiles' flat no-walk footprints, and how tall the model's geometry standing on each rises",
-    "# (mdlmesh --columns) - never committed (the game's numbers).",
+    "# (mdlmesh --columns), fitted to it in cells (the finer fit: bars leave nothing) - never committed (the game's numbers).",
     "# <tile model> <x0> <x1> <y0> <y1> <z0> <z1>: a box in the tile's own space, metres.",
   ];
   const f = (x) => (Math.round(x * 1000) / 1000).toString();
-  let rows = 0, low = 0, footprintsSeen = 0;
+  let rows = 0, low = 0, footprintsSeen = 0, before = 0, dropped = 0;
   const boxes = [];  // every footprint measured: { model, print, top, cover }
   const tilesWith = new Set();
   for (const w of wanted) {
@@ -168,16 +186,21 @@ function derive({ res, names, reader, twoDa }) {
     w.prints.forEach((p, i) => {
       footprintsSeen++;
       const top = t[i] && t[i].top;
-      boxes.push({ model: w.model, print: p, top, cover: t[i] && t[i].cover, solid: t[i] && t[i].solid });
+      const fit = ((t[i] && t[i].fit) || []).filter((b) => b[5] - b[4] >= MIN_HEIGHT);
+      boxes.push({ model: w.model, print: p, top, cover: t[i] && t[i].cover, solid: t[i] && t[i].solid, fit,
+        fills: t[i] && t[i].fills });
       if (top === undefined || top - p[4] < MIN_HEIGHT) { low++; return; }
-      out.push(`${w.model} ${f(p[0])} ${f(p[1])} ${f(p[2])} ${f(p[3])} ${f(p[4])} ${f(top)}`);
-      rows++;
+      before++;
+      if (!fit.length) { dropped++; return; }  // all gaps: bars, a railing, a grate
+      for (const b of fit) out.push(`${w.model} ${b.map(f).join(" ")}`);
+      rows += fit.length;
       tilesWith.add(w.model);
     });
   }
   out.push(`# rows ${rows} tiles ${tilesWith.size} of ${models.size} in ${tilesets.length} tilesets; footprints ${footprintsSeen}, ` +
-    `${low} under ${MIN_HEIGHT} m; models unread ${misses}, binary walkmeshes skipped ${binary}`);
-  return { text: out.join("\n") + "\n", boxes, rows, tiles: tilesWith.size, models: models.size, tilesets: tilesets.length,
+    `${low} under ${MIN_HEIGHT} m, ${before} standing fitted to ${rows} boxes, ${dropped} all gaps dropped; models unread ` +
+    `${misses}, binary walkmeshes skipped ${binary}`);
+  return { text: out.join("\n") + "\n", boxes, rows, before, dropped, tiles: tilesWith.size, models: models.size, tilesets: tilesets.length,
     footprints: footprintsSeen, low, misses, binary };
 }
 

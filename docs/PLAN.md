@@ -7906,6 +7906,38 @@ slightly wider"; at station 3, "it's a column connected to the wall by an arch" 
   and height bands, a cell kept only where the triangles fill it, the kept cells merged back into as few boxes as
   possible), C (a coverage grid tested in the DLL) and D (all solid, cages by name); B recommended.
   *Decided (owner, 2026-11-24):* "See through: B".
+  *Built (the finer fit; src/data/tile_columns, tests TileFitCellFills, TileFitMerge, TileFitFootprints):* each
+  footprint's box is split into plan cells about 0.5 m across (at most 12 a side) and bands about 1 m tall (at most
+  24), over what stands on it (the same triangles as its height). A cell's fill: 4 x 4 rays across it along x and as
+  many along y, a ray blocked in the cell where it meets a triangle there or the cell's stretch lies inside the shape
+  (between a pair of its crossings; an open sheet's odd count counts its crossings only); the better axis's share.
+  Kept at 0.4 or more; a cell left out between two kept ones along x, y or up kept too (a column's inside); kept cells
+  85% of the box or more: the box as it was; else the kept cells merged greedily (along x, then y, then up) into
+  axis-aligned boxes. mdlmesh --columns prints them ("fit" lines); tile_bounds.js writes them, a footprint with none
+  dropped. How it was picked (2026-11-24's count): the cells come out mostly empty or full - 18% of them between 0.3
+  and 0.7, where 61% of the whole boxes were - so the kept fill matters little: 13,280 boxes at 0.3, 13,440 at 0.4,
+  13,144 at 0.5, and only past it a lot (10,447 at 0.7, 608 footprints gone). 0.4 keeps a figure half a cell wide
+  straddling two cells and drops bars. Cells of 0.3 m and bands of 0.5 m made 36,171 boxes for the same cover; half a
+  metre is a body's width, a metre about the body points' spacing. The numbers: 2,249 boxes became 13,440 (122
+  footprints all gaps, dropped); data\tile_bounds.txt 645 KB (was 97); the generator 48 s, cached after. The Cells'
+  cage (tic01_o06_01) went from one 4.9 x 5 x 7 m box to five small frame boxes (its bars gone); the hall's column
+  (tic01_j02_01) a shaft 1 m deep from the wall, its base and the arch it carries (four boxes); the hall's pillars
+  (tic01_b11_01) one box each. Per area: the Test Grounds' hall 22 boxes became 88, its field 64 -> 192, the Cells 2
+  -> 8; the largest of the official campaigns' areas read (Chapters 1-4, XP1 1-2, Kingmaker, Witch's Wake, Shadowguard:
+  337 areas) Chapter 2's m2q2e, 100 -> 538, and XP1's wizard_004 534. The worst line's box tests (2,000 random lines up
+  to 30 m an area, culled by their bounds as the DLL culls): 44 in m2q2e (was 8), 12 in the Test Grounds - against
+  50,000 box tests a second, about 1,100 such lines; a busy scene's 800-odd lines a second stays under the cap but
+  nearer it. If it binds: an exact 2D cull of the line against each box's rectangle before the slab test, or the
+  tiles' boxes kept per tile so a line visits only the tiles it crosses. The DLL needed nothing new (more rows of the
+  same table; its launch line gives the table's summary, the dropped count in it). The Test Grounds: cover_tile3's
+  mark moved half a metre to the wall (x 6 -> 5.5): behind the shaft, where the old box was the column's base; a new
+  cover_tile4 in The Cells, its line through the cage's corner (the cage's walkmesh a diamond 4.9 x 5 m).
+  *Not built - the same fit for the placeables (owner, of the hall's statue: "the base of the statue might be wider,
+  but the statue itself is quite thinner"):* placeable_bounds.js would ask mdlmesh for a fit over each placeable
+  model's own bounds (every drawn triangle, no footprint), several rows per placeables.2da row; the DLL's bounds map
+  would hold a list per appearance and BoxesOf would place one box per part, each turned by the placeable's facing and
+  carrying its id (broken, destroyed and named as now). A day's work: the mesh reader's mode, the generator, the
+  DLL's map and loop, tests; the boxes per area about four times the placeables'.
 
 
 The last open Phase 1 item. Phase 1b (B1) already turned NWN's attack terms

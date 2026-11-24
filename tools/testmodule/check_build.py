@@ -144,15 +144,21 @@ else:
         lights = [(p["X"][1], p["Y"][1]) for p in git["Placeable List"][1] if p["TemplateResRef"][1] == "plc_brazier"]
         stations = [w for w in git["WaypointList"][1] if w["Tag"][1].startswith("n5test_cast_cover_tile")]
         if area.get("features"):
-            check("%s: a cover mark for each feature tile" % area["resref"], len(stations) == len(area["features"]),
+            check("%s: a cover mark for each feature tile" % area["resref"], len(stations) >= len(area["features"]),
                   [w["Tag"][1] for w in stations])
         for w in stations:
             tag, x, y = w["Tag"][1], w["XPosition"][1], w["YPosition"][1]
             fx, fy = w["XOrientation"][1], w["YOrientation"][1]
-            ahead = [c for c in centres if 2.0 <= (c[0] - x) * fx + (c[1] - y) * fy <= 2.5
-                     and abs(-(c[0] - x) * fy + (c[1] - y) * fx) <= 0.3]
-            check("%s: a feature's centre 2-2.5 m ahead" % tag, len(ahead) == 1, ahead)
             gx, gy = x + 5 * fx, y + 5 * fy
+            first = None
+            for s in range(101):  # where its line to the guard first passes over an obstacle
+                px, py = x + (gx - x) * s / 100, y + (gy - y) * s / 100
+                if any(walkmesh.crosses_2d((px, py, 0.0), (px, py, 0.0), [tuple(o[i:i + 3]) for i in range(0, len(o), 3)],
+                                           samples=1) for o in obstacles):
+                    first = 5.0 * s / 100
+                    break
+            check("%s: an obstacle 0.5-3 m ahead, on its line to the guard" % tag,
+                  first is not None and 0.5 <= first <= 3.0, first)
             check("%s: the mark and its guard's spot on walkable floor" % tag, on_floor(x, y) and on_floor(gx, gy))
             check("%s: the obstacle between the guard and the mark" % tag,
                   any(walkmesh.crosses_2d((gx, gy, 0.0), (x, y, 0.0),

@@ -28,7 +28,13 @@
 //                                         from it, not what floats over it): the list's lines "<file.mdl> <floor z>
 //                                         <x0> <x1> <y0> <y1> [<floor z> <x0> ...]" - for each footprint "column <file>
 //                                         <its index> <top> <cover along x> <cover along y>" (data/tile_columns.h's
-//                                         SideCoverage: how much of its sides it fills); "# model <file> unreadable <why>"
+//                                         SideCoverage: how much of its sides it fills), then its finer fit
+//                                         (data/tile_columns.h FitFootprint, owner 2026-11-24 "See through: B"): a line
+//                                         "fit <file> <its index> <x0> <x1> <y0> <y1> <z0> <z1>" per merged box, none for
+//                                         one that's all gaps, and "fills <file> <its index> <10 counts>" - its cells'
+//                                         fills in tenths (the count); "# model <file> unreadable <why>". Optional,
+//                                         for the count: the fill a cell is kept at, the plan cell, the band (defaults
+//                                         kFitFill, kFitPlanCell, kFitBand)
 //   mdlmesh --emitters <file.mdl>...      (#184: tools\data\spell_mask.js) each compiled model's emitter headers, the
 //                                         animations' copies too (ReadEmitterTextures): "# model <file> compiled", then
 //                                         "texture <node> <update> <texture>" ("-" for none); "# model <file> ascii"
@@ -206,7 +212,7 @@ int main(int argc, char** argv) {
   // (LD fix round 1: "--drop-events" short of an argument read "--drop-events" as the model).
   const std::string mode = argc >= 2 ? argv[1] : "";
   const bool usage = argc < 2 || (mode == "--model" && argc != 4) || (mode == "--anims" && argc < 3) ||
-                     (mode == "--drop-events" && argc != 6) || (mode == "--bounds" && argc < 3) || (mode == "--columns" && argc != 3) ||
+                     (mode == "--drop-events" && argc != 6) || (mode == "--bounds" && argc < 3) || (mode == "--columns" && (argc < 3 || argc > 6)) ||
                      (mode == "--emitters" && argc < 3) || (mode == "--mask" && argc < 5) ||
                      (mode.rfind("--", 0) == 0 && mode != "--model" && mode != "--anims" && mode != "--drop-events" &&
                       mode != "--bounds" && mode != "--emitters" && mode != "--mask" && mode != "--columns");
@@ -260,6 +266,10 @@ int main(int argc, char** argv) {
     return 0;
   }
   if (mode == "--columns") {
+    data::FitParams fit;  // (the count's: the kept fill, the plan cell and the band, when given)
+    if (argc >= 4) fit.fill = static_cast<float>(std::atof(argv[3]));
+    if (argc >= 5) fit.plan_cell = static_cast<float>(std::atof(argv[4]));
+    if (argc >= 6) fit.band = static_cast<float>(std::atof(argv[5]));
     std::ifstream list(argv[2]);
     std::string line;
     while (std::getline(list, line)) {
@@ -280,6 +290,15 @@ int main(int argc, char** argv) {
         data::SideCoverage(tris, x0, x1, y0, y1, floor_z, top, cover);
         std::printf("column %s %d %.3f %.3f %.3f %.3f %.3f\n", file.c_str(), i, top, cover[0], cover[1], cover[2],
                     cover[3]);
+        std::vector<float> fills;
+        for (const data::FitBox& b : data::FitFootprint(tris, x0, x1, y0, y1, floor_z, fit, nullptr, &fills)) {
+          std::printf("fit %s %d %.3f %.3f %.3f %.3f %.3f %.3f\n", file.c_str(), i, b.lo[0], b.hi[0], b.lo[1], b.hi[1],
+                      b.lo[2], b.hi[2]);
+        }
+        int tenths[10] = {0};
+        for (float f : fills) ++tenths[std::min(9, static_cast<int>(f * 10.0f))];
+        std::printf("fills %s %d %d %d %d %d %d %d %d %d %d %d\n", file.c_str(), i, tenths[0], tenths[1], tenths[2],
+                    tenths[3], tenths[4], tenths[5], tenths[6], tenths[7], tenths[8], tenths[9]);
       }
     }
     return 0;

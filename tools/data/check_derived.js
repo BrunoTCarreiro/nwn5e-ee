@@ -373,11 +373,14 @@ try {
     for (const name of ONE_BURST) assert.ok(NAMES.includes(name), name + " wasn't built");
     assert.match(r.out, /^build_derived: one burst \(tools\/data\/oneburst\.js\): 16 of the game's placeable models, their looping "dead" without its detonate \(\d+ events\), 14 compiled, 2 ascii$/m);
     assert.ok(!/one burst: skipped/.test(r.out), r.out);
-    // #166 step 3: the tile blockers' table beside data\files, the hall's west-wall column among its boxes (its no-walk
-    // footprint in tic01_j02_01's walkmesh, the column and the arch it carries 6 m up).
-    assert.match(r.out, /^build_derived: tile bounds \(tools\/data\/tile_bounds\.js\): \d+ boxes in \d+ of \d+ tile models \(\d+ tilesets\); /m);
+    // #166 step 3: the tile blockers' table beside data\files, fitted (the finer fit: "See through: B") - the hall's
+    // west-wall column a shaft from the floor's metre to five (tic01_j02_01), The Cells' cage (tic01_o06_01) no box
+    // wider than a metre and a half (its bars gone, its frame kept).
+    assert.match(r.out, /^build_derived: tile bounds \(tools\/data\/tile_bounds\.js\): \d+ boxes in \d+ of \d+ tile models \(\d+ tilesets\) - \d+ footprints' boxes fitted to their geometry, \d+ all gaps \(bars, railings\) dropped; /m);
     const tileTable = fs.readFileSync(path.join(path.dirname(OUT), "tile_bounds.txt"), "latin1");
-    assert.match(tileTable, /^tic01_j02_01 -1\.94\d* 0 -0\.5 0\.5 0 [3-9]/m, "the hall's wall column isn't in tile_bounds.txt");
+    assert.match(tileTable, /^tic01_j02_01 -0\.9\d* 0 -0\.5 0\.5 1 5$/m, "the hall's wall column's shaft isn't in tile_bounds.txt");
+    const cage = tileTable.split(/\r?\n/).filter((l) => l.startsWith("tic01_o06_01 ")).map((l) => l.split(" ").slice(1).map(Number));
+    assert.ok(cage.length && cage.every((b) => b[1] - b[0] <= 1.5 && b[3] - b[2] <= 1.5), "the cage's bars still boxed: " + JSON.stringify(cage));
     assert.match(total(r), new RegExp(`^build_derived: ${NAMES.length} files in build/data/files: ${NAMES.length} written, 0 unchanged$`));
     assert.deepStrictEqual(repoCopy(), before, "the copy's tools\\ or data\\ changed");
   });

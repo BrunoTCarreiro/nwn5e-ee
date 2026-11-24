@@ -104,7 +104,7 @@
         {"tag": "n5test_cast_cover_barrel", "name": "Cover mark: barrel", "x": 48, "y": 77, "facing": 0},
         {"tag": "n5test_cast_cover_breakable", "name": "Cover mark: breakable bookcase", "x": 36, "y": 20, "facing": 0},
         {"tag": "n5test_cast_fire", "name": "Fire mark: the breakable bookcase", "x": 30, "y": 24, "facing": 334},
-        {"tag": "n5test_cast_cover_tile3", "name": "Cover mark: the west wall's column", "x": 6, "y": 12.75, "facing": 90}
+        {"tag": "n5test_cast_cover_tile3", "name": "Cover mark: the west wall's column", "x": 5.5, "y": 12.75, "facing": 90}
       ]
     },
     {
@@ -138,12 +138,14 @@
                 "tile_main": [3, 2], "tile_src": [1, 1]},
       "placeables": [
         {"template": "plc_brazier", "x": 11.6, "y": 13.6, "bearing": 0},
-        {"template": "plc_brazier", "x": 41.5, "y": 12.75, "bearing": 0}
+        {"template": "plc_brazier", "x": 41.5, "y": 12.75, "bearing": 0},
+        {"template": "plc_brazier", "x": 13.0, "y": 11.2, "bearing": 0}
       ],
       "waypoints": [
         {"tag": "n5test_cast_cells", "name": "Cast mark: the cells", "x": 48, "y": 19, "facing": 180},
         {"tag": "n5test_cast_cover_tile1", "name": "Cover mark: tile block (o06)", "x": 11.6, "y": 17.1, "facing": 0},
-        {"tag": "n5test_cast_cover_tile2", "name": "Cover mark: tile block (h11)", "x": 45, "y": 12.75, "facing": 90}
+        {"tag": "n5test_cast_cover_tile2", "name": "Cover mark: tile block (h11)", "x": 45, "y": 12.75, "facing": 90},
+        {"tag": "n5test_cast_cover_tile4", "name": "Cover mark: the cage's bars (o06)", "x": 14.0, "y": 13.0, "facing": 0}
       ]
     }
   ]
