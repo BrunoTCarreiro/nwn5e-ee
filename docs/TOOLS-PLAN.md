@@ -217,12 +217,12 @@ quoted here, as in PLAN.md.
 - **Faster checks** (the owner, 2026-11-23: "is there anyway to make the checks faster?", then "yes, do 1 to 3 after
   the install"): test.bat and build.bat compile only what changed, build_derived.js caches each generator's output,
   scripts\check_all.py runs the checks side by side - the section "Faster checks (2026-11-23)" at the end.
-- **Save over a shipped name** (the owner's saved n5_swp_idle and n5_swp_hit drafts in buildfxedit\saved, served above
-  datailes by the dev layer, drew the old blade over the shipped sword - moved to saved_backup\ on 2026-11-23).
+- **Save over a shipped name** (the owner's saved n5_swp_idle and n5_swp_hit drafts in build\vfxedit\saved, served above
+  data\files by the dev layer, drew the old blade over the shipped sword - moved to saved_backup\ on 2026-11-23).
   *Decided (owner, 2026-11-24: "Go with your picks", on five recommendations):* Save warns when the name is one nwn5e ships, and offers
   a copy name (n5_swp_idle_2, say).
   *Built (nwn5e-tools d0015a7, 0a09f27, 3bd6d5f; #185):* vfx_bench/shipped.js reads the shipped model names fresh at each
-  request (about 50 ms): the checkout's datailes *.mdl and tools\datafx drafts, the build's datailes (build_derived.js's
+  request (about 50 ms): the checkout's data\files *.mdl and tools\data\vfx drafts, the build's data\files (build_derived.js's
   models), the private layer's files, build\served, and every model the visualeffects rows name (their *_Node columns
   but NWN5E_Node, LowQuality, LowViolence) - 2,477 names on the real checkout. Only a model name counts: a draft is
   saved\<name>.mdl. The effect Save answers 409 for a shipped name, with where it ships and a free copy name
