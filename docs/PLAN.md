@@ -2512,6 +2512,35 @@ monster AC by CR.
         drop, no Disadvantage").
       - Text: the pickup step's "picks up the ... again" drops "red-hot", since it's also said once the spell is over.
       - Tests Level2Build1bAnswers; 15 of 15 mutations caught.
+    - *Fixed (owner's S2-25c, 2026-11-24):* the owner on 0.99.141: "S2-25c: the wepon doesn change, at all, can it get
+      a red hue? we don't need a light on the axe, just a change of its color".
+      - **The heated object itself red-hot** (heat_look.cpp; rules::HeatMetalLook, HeatLookOnItem, HeatTintOver):
+        while the spell lasts the client tints the object's own model - its light reddened (the model's colour shift
+        times (1, 0.5, 0.3)) and a red-orange glow its texture takes (its illumination plus (0.85, 0.25, 0.03), so the
+        bright metal glows the most) - and gives it back its own values when the spell ends. No light and no flames:
+        the weapon's and shield's red light (ItemPropertyLight), armour's VFX_DUR_LIGHT_RED_5 and the pickup step's
+        light are gone. A puff of flame still marks where a dropped weapon lands.
+      - It follows the object (asked after each burn and every 0.4 s): in the main hand, in the off hand (a weapon or a
+        shield), worn (armour), on the ground (a dropped weapon, while the spell lasts); back to normal in a pack, once
+        the spell ends, or in another area than the caster's. A loaded game has nothing heated (the spell's state
+        isn't saved), so nothing stays red after a load; a caster gone (destroyed) cools its object within 2 s.
+      - How (nwmain.exe read, named from nwmain-linux's symbols): an item has one model of its own, in the hand or on
+        the ground - CNWCAnimBaseWield::ShowWieldedItems attaches the item's own model to the body's hand - found by the
+        item's id in the client's object array; a composite weapon's other parts hang off it. Its colour shift and
+        illumination (Gob::SetColorShifting / SetIllumination, the vtable slots checked against the exports) are set
+        after each client creature update (stealth_ghost.cpp's hook, now installed for this too when the ghost is off),
+        over the values the engine gives it (a hover's highlight still shows through). Armour has no model of its own:
+        a part-based body's armour pieces are appended into the body model, so the body model and its robe are tinted,
+        not passed on - the head, the held items and the cloak are models of their own and keep their colours. Bare
+        skin on the body's parts (hands, neck) tints too, and a creature whose appearance has no parts tints whole.
+      - Why not a script command: ReplaceObjectTexture on a creature reaches its body, head, tail, wings and cloak,
+        never its wielded items, and an item's texture list goes only with its own object update, not with the
+        appearance of the creature holding it; SetTextureOverride swaps a texture for every model that uses it, for
+        every player; SetMaterialShaderUniform* needs a material that declares the parameter, which the game's
+        weapons don't have. No texture copies are made (red-hot copies would be 86 textures, about 32 MB of TGA).
+      - Tests Level2HeatMetalLook; 13 of 13 mutations caught. Not launch-checked (built in a worktree): each engine
+        piece is checked at load ("heat look: Heat Metal's object drawn red-hot ...", or a SKIP line), and the log
+        names each tint ("heat look: item 0x..., the weapon in the main hand, red-hot ...", "... back to normal").
 
 - **The 2024 Cleric (#42), with its spells (owner, 2026-11-09: "go with cleric").** SRD 5.2.1 pp. 36-40, the Life
   Domain its one subclass; CM9 in faithful (NWN's domains, spontaneous Cure / Inflict and 3e Turn Undead absent).

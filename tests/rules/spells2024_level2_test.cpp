@@ -360,6 +360,50 @@ TEST(Level2HeatMetalMenu) {
   for (int other : {-1, 14, 16, 20, 25, 27, 36, 49, 69, 160}) CHECK_EQ(WeaponBaseItem(other), false);
 }
 
+// The owner's S2-25c (2026-11-24): the heated object itself red-hot - where it shows, the model tinted, the tint.
+TEST(Level2HeatMetalLook) {
+  // Held: the hand it's in (a shield in the off hand); worn: the body; in a pack (nothing holds it): none.
+  CHECK_EQ(HeatMetalLook(HeatedObject::kRightHand, false, true) == HeatLook::kMainHand, true);
+  CHECK_EQ(HeatMetalLook(HeatedObject::kLeftHand, false, true) == HeatLook::kOffHand, true);
+  CHECK_EQ(HeatMetalLook(HeatedObject::kShield, false, true) == HeatLook::kOffHand, true);
+  CHECK_EQ(HeatMetalLook(HeatedObject::kArmour, false, true) == HeatLook::kWorn, true);
+  CHECK_EQ(HeatMetalLook(HeatedObject::kNone, false, true) == HeatLook::kNone, true);
+  // Dropped: red-hot on the ground while the spell lasts.
+  CHECK_EQ(HeatMetalLook(HeatedObject::kNone, true, true) == HeatLook::kGround, true);
+  // Held wins over a stale ground flag; another area than the caster's: none, held or not.
+  CHECK_EQ(HeatMetalLook(HeatedObject::kRightHand, true, true) == HeatLook::kMainHand, true);
+  CHECK_EQ(HeatMetalLook(HeatedObject::kRightHand, false, false) == HeatLook::kNone, true);
+  CHECK_EQ(HeatMetalLook(HeatedObject::kArmour, false, false) == HeatLook::kNone, true);
+  CHECK_EQ(HeatMetalLook(HeatedObject::kNone, true, false) == HeatLook::kNone, true);
+  // The model: a weapon's or a shield's own, held or dropped; armour has none (the wearer's body, its robe).
+  CHECK_EQ(HeatLookOnItem(HeatLook::kMainHand) && HeatLookOnItem(HeatLook::kOffHand), true);
+  CHECK_EQ(HeatLookOnItem(HeatLook::kGround), true);
+  CHECK_EQ(HeatLookOnItem(HeatLook::kWorn) || HeatLookOnItem(HeatLook::kNone), false);
+  CHECK_EQ(std::string(kHeatLookRobe) == "robe", true);
+  // The tint: the light reddened, a red-orange glow added; over a plain model (shift 1, no glow) the constants.
+  const float plain_shift[3] = {1.0f, 1.0f, 1.0f};
+  const float no_glow[3] = {0.0f, 0.0f, 0.0f};
+  const HeatTint plain = HeatTintOver(plain_shift, no_glow);
+  for (int i = 0; i < 3; ++i) {
+    CHECK_EQ(plain.shift[i] == kHeatShift[i], true);
+    CHECK_EQ(plain.glow[i] == kHeatGlow[i], true);
+  }
+  CHECK_EQ(plain.glow[0] > plain.glow[1] && plain.glow[1] > plain.glow[2], true);  // red over orange over blue
+  CHECK_EQ(plain.shift[0] > plain.shift[1] && plain.shift[1] > plain.shift[2], true);
+  // Over a hovered creature's glow (1, 0.4, 0.4) and a half-tinted shift: added and multiplied, kept in range.
+  const auto near = [](float a, float b) { return a > b - 0.0001f && a < b + 0.0001f; };
+  const float hover[3] = {1.0f, 0.4f, 0.4f};
+  const float half[3] = {0.5f, 0.5f, 2.0f};
+  const HeatTint over = HeatTintOver(half, hover);
+  CHECK_EQ(near(over.shift[0], 0.5f) && near(over.shift[1], 0.25f), true);
+  CHECK_EQ(near(over.shift[2], 0.6f), true);  // 2.0 x 0.3
+  CHECK_EQ(near(over.glow[0], 1.85f) && near(over.glow[1], 0.65f) && near(over.glow[2], 0.43f), true);
+  const float big[3] = {3.0f, -1.0f, 1.9f};
+  const HeatTint kept = HeatTintOver(big, big);
+  CHECK_EQ(near(kept.shift[0], 1.0f) && near(kept.shift[1], 0.0f) && near(kept.shift[2], 0.57f), true);
+  CHECK_EQ(near(kept.glow[0], 2.0f) && near(kept.glow[1], 0.0f) && near(kept.glow[2], 1.93f), true);
+}
+
 // The owner's build 1b answers (2026-11-22): the damage Heat Metal's save needs, an NPC's repeats by chance, a touch
 // spell's walk.
 TEST(Level2Build1bAnswers) {

@@ -213,6 +213,10 @@ void FloatingDiskSpell(uint32_t self, void* caster, int row);  // rules_floating
 bool InstallFloatingDisk();
 // rules_rest.cpp (#39 level 2 build 1a): Prayer of Healing - one creature's Short Rest benefits, the line for it.
 std::string PrayerShortRest(void* creature, const std::string& who);
+// heat_look.cpp (the owner's S2-25c, 2026-11-24): Heat Metal's object drawn red-hot - a caster's look, held or worn by
+// `holder` (0 on the ground), the item `item`; kNone clears it.
+void SetHeatLook(uint32_t caster, uint32_t holder, uint32_t item, rules::HeatLook look);
+void ClearHeatLooks();
 
 namespace {
 
@@ -5382,7 +5386,6 @@ constexpr const char* kTagSpiritWeapon = "n5s_spiritweap";
 constexpr const char* kTagFlameBlade = "n5s_flameblade";
 constexpr const char* kTagBreath = "n5s_dragbreath";
 constexpr const char* kTagHeat = "n5s_heatmetal";
-constexpr const char* kTagHeatGlow = "n5s_heatglow";
 constexpr const char* kBladeResRef = "nw_wswsc001";  // the game's scimitar: "similar in size and shape to a scimitar"
 constexpr uint64_t kBladeEquipMs = 6000;              // the blade's equip on its way (the caster's queue cleared)
 
@@ -6419,9 +6422,11 @@ void TouchWalkEnd(uint32_t self) {
 // 2026-11-22 (owner: "A with the pickup step plus intelligence flavour, and A for the menu"): the object from its menu
 // (Weapon, Shield, Armour); a failed save drops a weapon to the ground at the creature's feet (SRD 5.2.1: "drop the
 // object if it can"); on its next turn the creature draws another weapon, leaves the hot one (Intelligence 8+, while
-// the spell lasts) or picks it up (rules::HeatMetalAfterDrop). The look, a placeholder for a later look pass: a dim red
-// light from the weapon or shield, a red light round the armour's wearer, a puff of flame where a dropped weapon lands
-// - no flames on the weapon (0.99.120's S2-25b: "the vfx need to be adjusted so the weapon just glows red").
+// the spell lasts) or picks it up (rules::HeatMetalAfterDrop). The look (0.99.141's S2-25c, owner 2026-11-24: "the
+// wepon doesn change, at all, can it get a red hue? we don't need a light on the axe, just a change of its color"): the
+// object itself red-hot - its own model tinted by the client (heat_look.cpp), in the hand, worn, or where it lies -
+// from where the object is now (HeatLookRefresh, rules::HeatMetalLook); no light, no flames on it (0.99.120's S2-25b:
+// "the vfx need to be adjusted so the weapon just glows red"). A puff of flame where a dropped weapon lands.
 
 struct Heat {
   uint32_t item = 0;
@@ -6433,7 +6438,7 @@ struct Heat {
   uint32_t rounds = 0;      // its cast's turn: the caster's ended rounds then, and when
   uint64_t at = 0;
   uint32_t npc_rounds = 0;  // an NPC caster's round it last burned in
-  bool worn = false;        // armour: its glow on the wearer, not the item
+  uint64_t look_at = 0;     // its look last refreshed (game ms)
 };
 std::unordered_map<uint32_t, Heat> g_heats;          // by caster
 std::unordered_map<uint32_t, uint64_t> g_heat_held;  // keeping hold of a heated object: until (game ms)
@@ -6489,7 +6494,8 @@ bool HeatMetalOrder(void* /*creature*/, uint32_t id, const SpellOrder& order) {
 }
 
 // Who holds or wears the heated object now ("id:slot:metres;" - slot 1 the main hand, 2 the off hand, 3 worn; none:
-// "" - in a pack or gone; n5s_ground 1: it lies on the ground), and how far from the caster (another area: 9999).
+// "" - in a pack or gone; n5s_ground 1: it lies on the ground, 2: on the ground in the caster's area), and how far from
+// the caster (another area: 9999).
 const char* const kHeatHolder = R"nss(
 object i = StringToObject("$ITEM"); string r = ""; int ground = 0;
 if (GetIsObjectValid(i)) {
@@ -6500,7 +6506,7 @@ if (GetIsObjectValid(i)) {
     else if (GetItemInSlot(INVENTORY_SLOT_LEFTHAND, p) == i) s = 2;
     else if (GetItemInSlot(INVENTORY_SLOT_CHEST, p) == i) s = 3;
   } else if (GetIsObjectValid(GetArea(i))) {
-    ground = 1;
+    ground = GetArea(i) == GetArea(OBJECT_SELF) ? 2 : 1;
   }
   if (s > 0) {
     float m = 9999.0;
@@ -6516,7 +6522,8 @@ struct Holder {
   uint32_t id = 0;
   rules::HeatedObject what = rules::HeatedObject::kNone;
   float metres = 0.0f;
-  bool ground = false;  // the object lies on the ground: no one in contact
+  bool ground = false;       // the object lies on the ground: no one in contact
+  bool ground_here = false;  // ... in the caster's area
 };
 
 Holder HeatHolder(uint32_t self, const Heat& heat) {
@@ -6526,7 +6533,9 @@ Holder HeatHolder(uint32_t self, const Heat& heat) {
   std::string code = kHeatHolder;
   Replace(&code, "$ITEM", ObjectHex(heat.item));
   Run(code, self, "Heat Metal's object");
-  holder.ground = engine::GetLocalInt(caster, "n5s_ground") == 1;
+  const int ground = engine::GetLocalInt(caster, "n5s_ground");
+  holder.ground = ground >= 1;
+  holder.ground_here = ground == 2;
   const std::vector<Entry> found = Entries(caster);
   if (found.empty()) return holder;
   holder.id = ParseId(found[0].target);
@@ -6542,25 +6551,6 @@ bool HeatCastThisTurn(uint32_t self, const Heat& heat) {
   return rules::SameTurn(heat.rounds, CombatRoundsEnded(self),
                          static_cast<long long>(GameMs()) - static_cast<long long>(heat.at));
 }
-
-// The glow: a weapon's or a shield's a dim red light of its own (an item property, tagged); armour's a red light round
-// its wearer (the spell's effect, so Concentration's end takes it off).
-const char* const kHeatGlow = R"nss(
-object i = StringToObject("$ITEM"); object t = StringToObject("$TARGET");
-if ($WORN) ApplyEffectToObject(DURATION_TYPE_TEMPORARY, TagEffect(SetEffectSpellId(EffectVisualEffect(VFX_DUR_LIGHT_RED_5), $ROW), "$TAG"), t, $SECONDS);
-else if (GetIsObjectValid(i)) AddItemProperty(DURATION_TYPE_TEMPORARY, TagItemProperty(ItemPropertyLight(IP_CONST_LIGHTBRIGHTNESS_DIM, IP_CONST_LIGHTCOLOR_RED), "$TAG"), i, $SECONDS);
-)nss";
-
-const char* const kHeatCool = R"nss(
-object i = StringToObject("$ITEM");
-if (GetIsObjectValid(i)) {
-  itemproperty p = GetFirstItemProperty(i);
-  while (GetIsItemPropertyValid(p)) {
-    if (GetItemPropertyTag(p) == "$TAG") RemoveItemProperty(i, p);
-    p = GetNextItemProperty(i);
-  }
-}
-)nss";
 
 // A failed save: the weapon falls to the ground at the creature's feet (SRD 5.2.1: "drop the object if it can") - the
 // item moved there at once (CopyObject, the held one destroyed), so no AI takes it straight back from its inventory
@@ -6581,31 +6571,17 @@ if (GetIsObjectValid(t) && GetIsObjectValid(i)) {
 SetLocalString(OBJECT_SELF, "n5s_dropped", r);
 )nss";
 
-void HeatCoolItem(uint32_t self, uint32_t item) {
-  std::string code = kHeatCool;
-  Replace(&code, "$ITEM", ObjectHex(item));
-  Replace(&code, "$TAG", kTagHeatGlow);
-  Run(code, self, "Heat Metal's cooling");
-}
+// The look: where the heated object is now, published for the client to draw it red-hot there (heat_look.cpp) - in a
+// hand, worn, on the ground; none in a pack, gone, or in another area than the caster's. Each refresh asks where it
+// is (HeatHolder): after each burn, and every kLookMs while the spell lasts.
+constexpr uint64_t kLookMs = 400;
 
-void HeatCool(uint32_t self, const Heat& heat) { HeatCoolItem(self, heat.item); }
-
-std::string HeatGlowSeconds(const Heat& heat) {
-  const long long left =
-      static_cast<long long>(rules::SpellSeconds(rules::kHeatMetalMinutes)) * 1000 -
-      (static_cast<long long>(GameMs()) - static_cast<long long>(heat.at));
-  return Float(left > 1000 ? static_cast<float>(left) / 1000.0f : 1.0f);
-}
-
-void HeatGlow(uint32_t self, const Heat& heat, uint32_t holder) {
-  std::string glow = kHeatGlow;
-  Replace(&glow, "$ITEM", ObjectHex(heat.item));
-  Replace(&glow, "$TARGET", ObjectHex(holder));
-  Replace(&glow, "$WORN", heat.worn ? "TRUE" : "FALSE");
-  Replace(&glow, "$ROW", std::to_string(heat.row));
-  Replace(&glow, "$TAG", kTagHeatGlow);
-  Replace(&glow, "$SECONDS", HeatGlowSeconds(heat));
-  Run(glow, self, "Heat Metal's glow");
+void HeatLookRefresh(uint32_t self, Heat& heat) {
+  const Holder holder = HeatHolder(self, heat);
+  const bool same_area = holder.id ? holder.metres < 9000.0f : holder.ground_here;
+  const rules::HeatLook look = rules::HeatMetalLook(holder.what, holder.ground, same_area);
+  SetHeatLook(self, holder.id, heat.item, look);
+  heat.look_at = GameMs();
 }
 
 // What a burn's damage took from its holder: the engine's damage handler's own measure (OnApplyDamage's listeners: hit
@@ -6657,7 +6633,6 @@ void HeatBurn(uint32_t self, const rules::Spell2024& spell, Heat& heat, const Ho
     const uint32_t ground = caster ? ParseId(engine::GetLocalString(caster, "n5s_dropped")) : 0;
     if (ground && ground != ee::kObjectInvalid) {
       heat.item = ground;  // the same object for Again: it lies on the ground now
-      HeatCoolItem(self, ground);
       void* creature = CreatureById(holder.id);
       if (creature && !IsPlayerCreature(creature)) {
         if (g_dropped.size() > 256) g_dropped.clear();
@@ -6689,6 +6664,7 @@ void HeatBurn(uint32_t self, const rules::Spell2024& spell, Heat& heat, const Ho
         how, heat.dc, Dice(heat.dice, spell.die).c_str(), amount, dealt,
         !landed ? "immune" : heard >= 0 ? "the engine's damage result" : "its hit points before and after", log.c_str());
   }
+  HeatLookRefresh(self, heat);  // where it is now: still held, or on the ground
 }
 
 // Heat Metal: Again (row 1275, feat 1577): on a later turn, a Bonus Action - its damage again, no slot.
@@ -6763,9 +6739,7 @@ void HeatMetal(uint32_t self, void* caster, const rules::Spell2024& spell) {
                          ChoiceName(choice), id);
       continue;
     }
-    const auto before = g_heats.find(self);
-    if (before != g_heats.end()) HeatCool(self, before->second);
-    Heat heat;
+    Heat heat;  // a new cast's object in place of the last one's (its look follows: HeatBurn's refresh)
     heat.item = item_id;
     heat.row = row;
     heat.choice = choice;
@@ -6775,11 +6749,9 @@ void HeatMetal(uint32_t self, void* caster, const rules::Spell2024& spell) {
     heat.rounds = CombatRoundsEnded(self);
     heat.npc_rounds = heat.rounds;
     heat.at = GameMs();
-    heat.worn = what == rules::HeatedObject::kArmour;
     Mark(self, spell, Hex(self), row,
          MarkLook{kTagHeat, "EffectIcon(EFFECT_ICON_DAMAGE_INCREASE)", SecondsScript(rules::kHeatMetalMinutes),
                   "VFX_IMP_FLAME_S"});
-    HeatGlow(self, heat, id);
     GrantFeat(caster, rules::kFeatHeatMetalAgain);
     if (g_heats.size() > 256) g_heats.clear();
     Heat& kept = g_heats[self] = heat;
@@ -6832,7 +6804,7 @@ AssignCommand(t, DelayCommand(6.0, SetCommandable(TRUE, t)));
 AssignCommand(t, SetCommandable(FALSE, t));
 )nss";
 
-// $GLOW: the weapon's red light again once it's back in the hand (the spell still lasting).
+// Back in the hand while the spell lasts, it's drawn red-hot there again (its look follows where it is).
 const char* const kPickUp = R"nss(
 object t = StringToObject("$TARGET"); object g = StringToObject("$ITEM");
 if (!GetIsObjectValid(t) || !GetIsObjectValid(g) || GetIsObjectValid(GetItemPossessor(g))) return;
@@ -6840,7 +6812,6 @@ $FOE
 AssignCommand(t, ClearAllActions());
 AssignCommand(t, ActionPickUpItem(g));
 AssignCommand(t, ActionEquipItem(g, $SLOT));
-if ($GLOW) AssignCommand(t, ActionDoCommand(AddItemProperty(DURATION_TYPE_TEMPORARY, TagItemProperty(ItemPropertyLight(IP_CONST_LIGHTBRIGHTNESS_DIM, IP_CONST_LIGHTCOLOR_RED), "$TAG"), g, $SECONDS)));
 AssignCommand(t, ActionDoCommand(SetCommandable(TRUE, t)));
 if (GetIsObjectValid(f) && !GetIsDead(f)) AssignCommand(t, ActionAttack(f));
 AssignCommand(t, DelayCommand(12.0, SetCommandable(TRUE, t)));
@@ -6899,9 +6870,6 @@ void DropUpdate(void* creature, uint32_t id, uint64_t now) {
       Replace(&code, "$TARGET", Hex(id));
       Replace(&code, "$ITEM", ObjectHex(drop.item));
       Replace(&code, "$SLOT", drop.off_hand ? "INVENTORY_SLOT_LEFTHAND" : "INVENTORY_SLOT_RIGHTHAND");
-      Replace(&code, "$GLOW", lasts ? "TRUE" : "FALSE");
-      Replace(&code, "$TAG", kTagHeatGlow);
-      Replace(&code, "$SECONDS", lasts ? HeatGlowSeconds(heat->second) : std::string("1.0"));
       Run(code, caster, "Heat Metal's pickup step");
       TellPlayer(drop.caster, PlayerText("spells2024.heat_metal_picks_up", {{"name", name}, {"object", object}}));
       break;
@@ -7196,12 +7164,13 @@ void HeatUpdate(void* creature, uint32_t id, uint64_t now) {
   if (it == g_heats.end()) return;
   Heat& heat = it->second;
   if (engine::IsDeadOrDying(creature) || !HasSpellEffect(creature, heat.row, -1, id)) {
-    HeatCool(id, heat);
+    SetHeatLook(id, 0, 0, rules::HeatLook::kNone);  // back to its own colour
     TakeFeat(creature, rules::kFeatHeatMetalAgain);
     g_heats.erase(it);
     if (LogSlot()) Log("spells2024: 0x%08X Heat Metal ends - the object cools", id);
     return;
   }
+  if (now >= heat.look_at + kLookMs) HeatLookRefresh(id, heat);  // dropped, picked up, unequipped, another area
   if (IsPlayerCreature(creature) || !Field<int32_t>(creature, ee::kCreatureInCombat)) return;
   const uint32_t rounds = CombatRoundsEnded(id);
   if (rounds == heat.npc_rounds) return;
@@ -7224,6 +7193,19 @@ void Level2bUpdate(void* creature) {
   if (!g_breaths.empty()) BreathUpdate(creature, id, now);
   if (!g_heats.empty() || !g_heat_held.empty()) HeatUpdate(creature, id, now);
   if (!g_dropped.empty()) DropUpdate(creature, id, now);  // Heat Metal's pickup step
+  static uint64_t swept = 0;
+  if (!g_heats.empty() && (now < swept || now >= swept + 2000)) {  // a caster gone (destroyed, not updated): its object cools
+    swept = now;
+    for (auto heat = g_heats.begin(); heat != g_heats.end();) {
+      if (CreatureById(heat->first)) {
+        ++heat;
+        continue;
+      }
+      SetHeatLook(heat->first, 0, 0, rules::HeatLook::kNone);
+      if (LogSlot()) Log("spells2024: 0x%08X Heat Metal's caster is gone - the object cools", heat->first);
+      heat = g_heats.erase(heat);
+    }
+  }
 }
 
 void Level2bGameStarted() {
@@ -7234,6 +7216,7 @@ void Level2bGameStarted() {
   ClearFlameBlades();
   g_breaths.clear();
   g_heats.clear();
+  ClearHeatLooks();
   g_heat_held.clear();
   g_dropped.clear();
   g_touch_walks.clear();

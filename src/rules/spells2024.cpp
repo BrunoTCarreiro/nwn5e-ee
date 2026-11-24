@@ -920,6 +920,31 @@ AfterDrop HeatMetalAfterDrop(bool carries_other_weapon, int intelligence, bool s
   return AfterDrop::kPickUp;
 }
 
+HeatLook HeatMetalLook(HeatedObject held, bool on_ground, bool same_area) {
+  if (!same_area) return HeatLook::kNone;
+  switch (held) {
+    case HeatedObject::kRightHand: return HeatLook::kMainHand;
+    case HeatedObject::kLeftHand:
+    case HeatedObject::kShield: return HeatLook::kOffHand;
+    case HeatedObject::kArmour: return HeatLook::kWorn;
+    case HeatedObject::kNone: break;
+  }
+  return on_ground ? HeatLook::kGround : HeatLook::kNone;
+}
+
+bool HeatLookOnItem(HeatLook look) {
+  return look == HeatLook::kMainHand || look == HeatLook::kOffHand || look == HeatLook::kGround;
+}
+
+HeatTint HeatTintOver(const float base_shift[3], const float base_glow[3]) {
+  HeatTint tint{};
+  for (int i = 0; i < 3; ++i) {
+    tint.shift[i] = std::min(1.0f, std::max(0.0f, base_shift[i] * kHeatShift[i]));
+    tint.glow[i] = std::min(2.0f, std::max(0.0f, base_glow[i] + kHeatGlow[i]));
+  }
+  return tint;
+}
+
 bool WeaponBaseItem(int base_item) {
   // Besides the metal ones: 6 heavy crossbow, 7 light crossbow, 8 longbow, 11 shortbow, 28 club, 31 dart, 50
   // quarterstaff, 61 sling, 108 whip.

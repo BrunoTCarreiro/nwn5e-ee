@@ -68,6 +68,11 @@
 #include "dev_seam.h"
 
 void AnimLayersClient(void* client_creature);  // anim_layers.cpp
+// heat_look.cpp (the owner's S2-25c, 2026-11-24): Heat Metal's object drawn red-hot, after a client creature's update
+// through this file's hook - installed for it too when the stealth ghost is off.
+void HeatLookClient(void* client_creature);
+bool HeatLookOn();
+bool InstallHeatLook();
 
 namespace {
 
@@ -104,6 +109,8 @@ using ModelReadyFn = void* (*)(void* model);
 
 ColorShiftFn g_color_shift = nullptr;
 CreatureUpdateFn g_creature_update = nullptr;
+bool g_ghost = false;      // the stealth ghost's steps in the update (StealthGhostOn at install)
+bool g_heat_look = false;  // Heat Metal's look's
 uintptr_t g_set_alpha = 0;  // the animation object's slot 29
 uintptr_t g_add_export = 0, g_remove_export = 0;
 
@@ -325,9 +332,12 @@ void ClientStep(void* creature) {
 
 int64_t CreatureUpdate(void* creature) {
   const int64_t result = g_creature_update(creature);
-  if (g_dev_seam.anim_client) g_dev_seam.anim_client(creature);  // !animtrace (dev layer): the traced model
-  AnimLayersClient(creature);  // a stuck weapon arm layer over an idle stopped
-  if (creature && (g_client_count > 0 || AnyoneHides())) ClientStep(creature);
+  if (g_ghost) {
+    if (g_dev_seam.anim_client) g_dev_seam.anim_client(creature);  // !animtrace (dev layer): the traced model
+    AnimLayersClient(creature);  // a stuck weapon arm layer over an idle stopped
+    if (creature && (g_client_count > 0 || AnyoneHides())) ClientStep(creature);
+  }
+  if (g_heat_look) HeatLookClient(creature);  // last: over what the engine and the steps above set
   return result;
 }
 
@@ -361,21 +371,33 @@ bool StealthGhostOn() {
 }
 
 void InstallStealthGhost() {
-  if (!StealthGhostOn()) return;
+  const bool ghost = StealthGhostOn();
+  const bool heat_look = HeatLookOn() && InstallHeatLook();
+  if (!ghost && !heat_look) return;
   // The animation object's alpha setter (slot 29), the client creature update (slot 29).
-  const uintptr_t set_alpha = VtableSlot(FindVtable("client animation object: its vtable (stealth ghost)", kRttiAnimBase),
-                                         kAnimSetAlphaSlot);
-  if (set_alpha && FunctionEntry(set_alpha) == set_alpha &&
-      ContainsBytes(set_alpha, set_alpha + sizeof(kSetAlphaEntry), kSetAlphaEntry, sizeof(kSetAlphaEntry))) {
-    g_set_alpha = set_alpha;
-  } else {
-    Log("SKIP stealth ghost: the animation object's alpha setter wasn't found - the ghost effect's own look");
+  if (ghost) {
+    const uintptr_t set_alpha = VtableSlot(
+        FindVtable("client animation object: its vtable (stealth ghost)", kRttiAnimBase), kAnimSetAlphaSlot);
+    if (set_alpha && FunctionEntry(set_alpha) == set_alpha &&
+        ContainsBytes(set_alpha, set_alpha + sizeof(kSetAlphaEntry), kSetAlphaEntry, sizeof(kSetAlphaEntry))) {
+      g_set_alpha = set_alpha;
+    } else {
+      Log("SKIP stealth ghost: the animation object's alpha setter wasn't found - the ghost effect's own look");
+    }
   }
   const uintptr_t update = VtableSlot(FindVtable("client creature: its vtable (stealth ghost)", kRttiClientCreature),
                                       kCreatureUpdateSlot);
   if (!update || FunctionEntry(update) != update ||
       !ContainsBytes(update, update + sizeof(kCreatureUpdateEntry), kCreatureUpdateEntry, sizeof(kCreatureUpdateEntry))) {
-    Log("SKIP stealth ghost: the client creature update wasn't found - the ghost effect's own look, no outline");
+    Log("SKIP stealth ghost: the client creature update wasn't found - the ghost effect's own look, no outline; "
+        "Heat Metal's object not drawn red-hot");
+    return;
+  }
+  g_ghost = ghost;
+  g_heat_look = heat_look;
+  if (!ghost) {
+    HookAddress("client creature update (Heat Metal's red-hot object)", update, reinterpret_cast<void*>(&CreatureUpdate),
+                reinterpret_cast<void**>(&g_creature_update));
     return;
   }
   HookExport("Gob::SetColorShifting (a hider's own model at its opacity)", kColorShifting,

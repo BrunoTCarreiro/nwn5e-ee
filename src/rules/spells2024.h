@@ -690,6 +690,26 @@ HeatedObject HeatMetalObjectFor(HeatChoice choice, int right_hand_base_item, int
 enum class AfterDrop { kDrawOther, kPickUp, kLeave };
 constexpr int kHeatMetalWaryIntelligence = 8;
 AfterDrop HeatMetalAfterDrop(bool carries_other_weapon, int intelligence, bool spell_lasts);
+// Heat Metal's look (owner, 2026-11-24, S2-25c: "can it get a red hue? we don't need a light on the axe, just a change
+// of its color"): the heated object itself red-hot while the spell lasts, no light and no flames - the game's own tint
+// on its model (heat_look.cpp). Where it shows, from where the object is: in the main hand, in the off hand (a shield
+// too), worn (armour), on the ground; nowhere in a pack, gone, or in another area than the caster's.
+enum class HeatLook { kNone, kMainHand, kOffHand, kWorn, kGround };
+HeatLook HeatMetalLook(HeatedObject held, bool on_ground, bool same_area);
+// The model it shows on: a weapon's or a shield's own (one model, in the hand or on the ground); armour has none - worn,
+// the wearer's body model (its armour pieces: the head, the held items and the cloak are models of their own) and its
+// robe, the model attached to the body by that name.
+bool HeatLookOnItem(HeatLook look);
+constexpr const char* kHeatLookRobe = "robe";
+// The tint over a model's own colour shift and illumination (RGB): the shift times kHeatShift (its light reddened),
+// the illumination plus kHeatGlow (a glow its texture takes: the bright metal glows the most), kept to 0..1 and 0..2.
+struct HeatTint {
+  float shift[3];
+  float glow[3];
+};
+constexpr float kHeatShift[3] = {1.0f, 0.5f, 0.3f};
+constexpr float kHeatGlow[3] = {0.85f, 0.25f, 0.03f};
+HeatTint HeatTintOver(const float base_shift[3], const float base_glow[3]);
 // A weapon a hand can hold (baseitems.2da): the metal ones, and the bows, crossbows, club, quarterstaff, sling, darts
 // and whip; not ammunition, shields or creature weapons.
 bool WeaponBaseItem(int base_item);
