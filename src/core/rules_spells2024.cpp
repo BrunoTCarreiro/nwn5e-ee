@@ -7652,7 +7652,8 @@ std::string CounterNames(void* creature, int pick) {
   return names.empty() ? PlayerText("spells2024.counterspell_word_none") : names;
 }
 
-// !counter: Counterspell's settings - always / never / level <spell>, from <1-9 | off>, aimed <on | off>, none: them.
+// !counter: Counterspell's settings - always / never / level <spell>, from <1-9 | off>, aimed <on | off>, reset (the
+// defaults back: a test row's start), none: them.
 std::vector<std::string> CounterCommand(void* creature, const std::string& args) {
   std::string word, rest;
   const size_t space = args.find(' ');
@@ -7681,6 +7682,21 @@ std::vector<std::string> CounterCommand(void* creature, const std::string& args)
     if (value != "on" && value != "off") return {PlayerText("spells2024.counterspell_usage")};
     SetCounterAimedOnly(creature, value == "on");
     return {PlayerText(value == "on" ? "spells2024.counterspell_aimed_on" : "spells2024.counterspell_aimed_off")};
+  }
+  if (word == "reset") {
+    static const std::vector<std::string> labels = GameTableColumn("spells", "Label");
+    int picks = 0;
+    for (size_t row = 0; row < labels.size(); ++row) {
+      const std::string record = CounterRecordName(static_cast<int>(row));
+      if (engine::GetLocalInt(creature, record.c_str()) == 0) continue;
+      SetRecord(creature, record.c_str(), 0);
+      ++picks;
+    }
+    SetRecord(creature, kVarCounterLevel, 0);
+    SetRecord(creature, kVarCounterAimed, 0);
+    Log("counterspell: 0x%08X settings reset - from level 3+, aimed anywhere, %d pick(s) cleared",
+        Field<uint32_t>(creature, ee::kObjectId), picks);
+    return {PlayerText("spells2024.counterspell_reset")};
   }
   if (!word.empty()) return {PlayerText("spells2024.counterspell_usage")};
   const rules::CounterSettings settings = CounterSettingsOf(creature, true);

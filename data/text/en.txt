@@ -650,7 +650,7 @@ spells2024.counterspell_always | generated | nwn5e: Counterspell - {spell}: alwa
 spells2024.counterspell_never | generated | nwn5e: Counterspell - {spell}: never countered.
 spells2024.counterspell_by_level | generated | nwn5e: Counterspell - {spell}: countered by its level (Combat configuration's Counterspell level).
 spells2024.counterspell_no_spell | generated | nwn5e: !counter - no spell named "{name}".
-spells2024.counterspell_usage | generated | nwn5e: !counter always <spell> | never <spell> | level <spell> | from <1-9 | off> | aimed <on | off> - alone, your Counterspell settings.
+spells2024.counterspell_usage | generated | nwn5e: !counter always <spell> | never <spell> | level <spell> | from <1-9 | off> | aimed <on | off> | reset (the defaults) - alone, your Counterspell settings.
 spells2024.counterspell_level | generated | nwn5e: Counterspell - an enemy's spell of level {level} or higher is countered (a spell you picked Never, never).
 spells2024.counterspell_level_off | generated | nwn5e: Counterspell - off by level: only the spells you picked Always are countered.
 spells2024.counterspell_aimed_on | generated | nwn5e: Counterspell - only a spell aimed at you or your party.
@@ -659,6 +659,7 @@ spells2024.counterspell_status | generated | nwn5e: Counterspell - from level: {
 spells2024.counterspell_word_on | generated | on
 spells2024.counterspell_word_off | generated | off
 spells2024.counterspell_word_none | generated | none
+spells2024.counterspell_reset | generated | nwn5e: Counterspell - back to the defaults: from level 3+, a spell aimed at anyone, no spell picked Always or Never.
 spells2024.smite_armed | generated | nwn5e: {spell} armed (a level {slot} slot) - your next hit with {ride}, while you have the slot and your Bonus Action, spends both.
 spells2024.bless_bane_save | generated | nwn5e: Bless / Bane: {die} on that save (the DC it shows is moved by that).
 

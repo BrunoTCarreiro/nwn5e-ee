@@ -4136,7 +4136,8 @@ owner asks for it sooner.
     spell (Dragon's Breath's types, a sub-radial's) is kept by its master.
   - **(3)** The checkbox "Counterspell: aimed at us", or `!counter aimed on | off`: only a spell aimed at you or your
     party - one at a point when you or your party are in its Sphere or Cube.
-  - `!counter` alone lists the settings.
+  - `!counter` alone lists the settings; `!counter reset` puts the defaults back (a test row's start: !test doesn't
+    clear records).
 - **Test helpers:**
   - `!spawn <blueprint> counter`: three Counterspells of its own (CNWSCreatureStats::AddSpellLikeAbilityToList).
   - `!castat <row> slot`: the nearest creature casts it from its own spells, with its slot spent and the whole cast
