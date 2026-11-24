@@ -929,6 +929,12 @@ constexpr uint32_t kCastFlagFake = 0x80000000u;
 // clear it; DecrementSpellReadyCount spends nothing while it is set). RunActions puts an action still under way
 // back at the head of the queue (RunActions +0x104D), so a running cast is the queue's first node between ticks.
 constexpr size_t kCreatureCastUseSpent = 0x81c;
+// int32 on the object (CNWSObject): its running cast has been made - CNWSObject::SpellCastAndImpact sets it to 1 as it
+// returns (0x14049CA37; called with it set, it does nothing else), AIActionCastSpell clears it as a cast starts
+// (0x1403AF0EC) and ends the cast action only once it's set (0x1403B01E7, 0x1403B02D2); while it's 0 each update
+// calls SpellCastAndImpact again (0x1403B039E) - an instant cast's action ends at once anyway. Counterspell skips a
+// countered cast's impact and sets it (the owner's CS tests, 2026-11-24).
+constexpr size_t kObjectSpellCastMade = 0x224;
 // void CNWSCreature::SendFeedbackMessage(uint16 id, CNWCCMessageData*, CNWSPlayer*); 0x16 is the engine's own
 // refusal of a cast with no uses left (HandlePlayerToServerInputMessage).
 constexpr const char* kCreatureSendFeedbackMessage =

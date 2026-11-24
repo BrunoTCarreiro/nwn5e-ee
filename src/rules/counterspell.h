@@ -51,4 +51,24 @@ bool CounterableComponents(const std::string& vs, bool material);
 constexpr size_t kSpellsSeenKept = 7;
 void NoteSpellSeen(std::vector<int>* seen, int spell, size_t keep);
 
+// Why a creature with Counterspell doesn't counter a cast (the owner's CS tests, 2026-11-24: nothing logged when it
+// had no slot): the first of these, in this order - the settings before the slot and the Reaction, so the reason
+// given is the real one (a Haste on itself with "aimed at us" on is "not aimed", whatever else is missing).
+enum class CounterSkip { kNone, kNotEnemy, kOutOfRange, kCantSee, kIncapacitated, kSettings, kNoSlot, kNoReaction };
+struct CounterFacts {
+  bool enemy = true;           // it counts the caster an enemy
+  bool in_range = true;        // within 60 feet
+  bool sees = true;            // it sees the caster
+  bool incapacitated = false;
+  bool wanted = true;          // its settings want this cast countered
+  bool has_source = true;      // a level 3+ slot with it, or a use of its own
+  bool reaction_ready = true;  // its Reaction left this round
+};
+CounterSkip FirstCounterSkip(const CounterFacts& facts);
+const char* CounterSkipText(CounterSkip skip);  // the log's words ("not its enemy" ...)
+
+// A player told once, in chat, when it would have countered an enemy's cast but had no slot or use left (`skip`
+// kNoSlot), and again only once it has one again (`has_source`). `told` its flag, kept by the caller; true: tell it now.
+bool TellNoSlotNow(CounterSkip skip, bool has_source, bool* told);
+
 }  // namespace rules

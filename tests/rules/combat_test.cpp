@@ -118,17 +118,20 @@ TEST(ExtraAttackFromSeveralClassesDoesNotStack) {
 }
 
 // 0.60.7 (the owner's M8-1: Deflect Attacks once, then "reaction spent" rounds later, standing still): a
-// reaction a rule took is back after a round's time when none of the creature's rounds ended since. Breaks
-// caught: back before 6 s, never back, back after a round of its own ended (the engine's refill decides then),
-// back when no rule took it (an opportunity attack's).
+// reaction a rule took is back after a round's time with no round of the creature's own running. The owner's
+// CS tests (2026-11-24): whatever rounds ran in between (one taken in a fight's last round came back only at a
+// new round's start), and never while a round of its own runs (that round's start refilled it: not two in a
+// round). Breaks caught: back before 6 s, never back, back while a round runs, back when no rule took it only
+// after 6 s (an opportunity attack's is back at once).
 TEST(ReactionBackWhenNotFighting) {
-  CHECK_EQ(ReactionBackWithoutRounds(true, false, 6000, false), true);
-  CHECK_EQ(ReactionBackWithoutRounds(true, false, 26000, false), true);
-  CHECK_EQ(ReactionBackWithoutRounds(true, false, 5999, false), false);
-  CHECK_EQ(ReactionBackWithoutRounds(true, true, 26000, false), false);
-  CHECK_EQ(ReactionBackWithoutRounds(true, false, 2000, true), false);  // a rule's, this round
+  CHECK_EQ(ReactionBackWithoutRounds(true, 6000, false), true);
+  CHECK_EQ(ReactionBackWithoutRounds(true, 26000, false), true);  // a fight's rounds ended since: back as well
+  CHECK_EQ(ReactionBackWithoutRounds(true, 5999, false), false);
+  CHECK_EQ(ReactionBackWithoutRounds(true, 0, false), false);
+  CHECK_EQ(ReactionBackWithoutRounds(true, 2000, true), false);   // a rule's, this round
+  CHECK_EQ(ReactionBackWithoutRounds(true, 26000, true), false);  // a round started since: its refill was spent
   // #54 (0.63.1): spent otherwise - back while none of its rounds runs; the engine's refill while they do.
-  CHECK_EQ(ReactionBackWithoutRounds(false, false, 26000, false), true);
-  CHECK_EQ(ReactionBackWithoutRounds(false, false, 0, false), true);
-  CHECK_EQ(ReactionBackWithoutRounds(false, false, 26000, true), false);
+  CHECK_EQ(ReactionBackWithoutRounds(false, 26000, false), true);
+  CHECK_EQ(ReactionBackWithoutRounds(false, 0, false), true);
+  CHECK_EQ(ReactionBackWithoutRounds(false, 26000, true), false);
 }

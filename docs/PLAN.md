@@ -4149,6 +4149,48 @@ owner asks for it sooner.
 - Tests CounterspellSettings, CounterspellReachAndSeen, SpawnOptionsParse, Spells2024Table; 29 of 29 mutations
   caught.
 
+*Fixed (owner's CS tests, 2026-11-24):* CS-1 to CS-9 marked passed (CS-1: "doesn't countering the invisibility sphere
+count as a success?" - yes; CS-8, CS-9 "assumed pass"; "CS-6: pass"). The 11:27-11:42 log (overwritten by the next
+launch; read before it was) showed five faults:
+- **The countered spell still landed.** The drow's Invisibility Sphere, countered as it began (11:30:09.958, save
+  failed), "dissipated" at 11:30:11.896 - and 22 ms later the same cast was decided again ("no Reaction left this
+  round") and took effect: its sphere's DC was computed at 11:30:11.924, 6 ms on, with no conjuring between - not a
+  recast, and not its next round (its casts began on a 6-s beat: 11:29:45.8, 51.8, 30:03.9, 09.9, then 15.9). The
+  engine: CNWSObject::SpellCastAndImpact sets the object's +0x224 "cast made" flag as it returns (0x14049CA37), and
+  AIActionCastSpell ends a cast action only once it's set (0x1403B01E7, 0x1403B02D2), else calls SpellCastAndImpact
+  again on its next update (0x1403B039E). Skipping the impact left it 0. Now the skip sets it
+  (ee_layout.h kObjectSpellCastMade): the action ends as a cast's does - the action wasted, nothing spent, no effect;
+  an impact asked again within 1 s for that cast is skipped too (logged). A new cast is decided anew. No other rule
+  for "the action is wasted" is needed: the countered cast took the caster's action, as any cast does.
+- **The order of the reasons.** The 11:37:46 Haste (cast on the orc itself, "aimed at us" on) said "no Reaction left
+  this round"; the settings come first now (rules::FirstCounterSkip: not its enemy, past 60 feet, can't see,
+  Incapacitated, its settings, no slot or use, no Reaction). That Reaction was rightly spent: the game was paused
+  11:37:32.7-11:37:46.5, so 2.7 s of game time had gone since the 11:37:29.968 counter (the 11:30:11.918 one: 2.0 s).
+- **The Reaction out of a fight** (every reaction: Shield, Counterspell, Uncanny Dodge, Deflect Attacks, Retaliation).
+  One a rule took came back after 6 s only if none of the creature's rounds had ended since, so one taken in a
+  fight's last round stayed spent until a new round started. rules::ReactionBackWithoutRounds: while a round of its
+  own runs, never (that round's start refilled it - not two in a round; before, one a rule took 6 s earlier came
+  back even then); with none running, a rule's after 6 s of game time whatever rounds ran since, any other at once.
+- **Silent skips.** With no level 3 slot left nothing was logged (Light 11:34:30-52, Haste 11:36:56, Dispel Magic
+  11:37:11, Haste 11:40:33). Every creature with Counterspell within 40 m now gets a line for each cast it doesn't
+  counter - "counterspell: 0x... doesn't counter 0x...'s <spell> (level N, X m away) - <reason>" (the settings' own
+  reason; no Reaction with how long ago a rule took it) - and each counter names "its enemy, X m away". A player
+  that would have countered but has no slot left is told once in chat (spells2024.counterspell_no_slot, generated),
+  again only after it has one again (rules::TellNoSlotNow). The watchers' script also reads GetHasSpell(Counterspell),
+  so creatures without it cost nothing more.
+- **Enemies only:** the 11:39:39 Haste came from 0x79 (nw_orca, spawned neutral at 11:39:12) 1.2 s of game time
+  after the Fire Bolt at it (11:39:25; the first orc, 0x75, turned and shot back 1.1 s after its own). 0.99.138 listed
+  only creatures that count the caster an enemy (GetIsEnemy), so it was one; no neutral was countered.
+- **`!castat <row> slot` on an AI caster:** "2 of it before" both times, while nw_drowmage005's own end-of-round AI
+  cleared the order and cast Ultravision, Darkness, Protection from Elements and Invisibility Sphere (the second order
+  at 11:30:03.815, its own cast 62 ms later). Its actions are locked now: SetCommandable FALSE after the order
+  (CNWSObject::ClearAllActions does nothing while the +0xEC flag is 0 - 0x140490BA3 - nor does a script's cast order,
+  0x1405118FC), TRUE again by an action after the cast, or 12 s on.
+- **`!spawn ... counter`:** its uses carry save DC 14 (a level 5 caster's: 8 + PB 3 + 3; the record n5t_counter_dc),
+  not the orc's own 10 - both of 11:32's Fireball counters were saved against DC 10.
+- Tests ReactionBackWhenNotFighting, CounterspellSkipsAndNoSlotTold; 12 of 12 mutations caught; test.bat 775 ok.
+  Tests CS-7b (CS-7's retest), CS-10, CS-11, CS-12.
+
 ## Open decisions (owner)
 
 Still open (2026-10-29) - 2, 6 and 7, tracked as issues #22, #38 and #51. 1, 3,

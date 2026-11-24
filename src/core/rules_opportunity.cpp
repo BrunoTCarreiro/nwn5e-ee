@@ -45,7 +45,6 @@
 #include "game_clock.h"
 #include "hooks.h"
 #include "log.h"
-#include "mastery.h"
 #include "reactions.h"
 #include "records.h"
 #include "rules/combat.h"
@@ -177,48 +176,43 @@ bool SpringAttackInMovement(void*, int feat, uintptr_t caller, int* answer) {
   return true;
 }
 
-// The reactions rules took: the creature's ended rounds then, and when (game ms).
-struct ReactionTaken {
-  uint32_t rounds = 0;
-  uint64_t at = 0;
-};
-std::unordered_map<uint32_t, ReactionTaken> g_reactions_taken;  // the engine's thread
+// When (game ms) a rule last took each creature's reaction.
+std::unordered_map<uint32_t, uint64_t> g_reactions_taken;  // the engine's thread
+
+// Spent (none left this round): back with no round of its own running (rules::ReactionBackWithoutRounds) - a rule's
+// a round's time after it took it, whatever rounds ran since (the owner's CS tests, 2026-11-24).
+bool ReactionBack(void* creature, void* round) {
+  const auto taken = g_reactions_taken.find(Field<uint32_t>(creature, ee::kObjectId));
+  const bool by_rule = taken != g_reactions_taken.end();
+  return rules::ReactionBackWithoutRounds(by_rule, by_rule ? static_cast<long long>(GameMs() - taken->second) : 0,
+                                         Field<int32_t>(round, kRoundRunning) != 0);  // #54 (0.63.1)
+}
 
 }  // namespace
 
 bool TakeReaction(void* creature) {
   void* round = creature ? Field<void*>(creature, ee::kCreatureCombatRound) : nullptr;
   if (!round) return false;
-  const uint32_t id = Field<uint32_t>(creature, ee::kObjectId);
-  const uint32_t rounds = CombatRoundsEnded(id);
-  const uint64_t now = GameMs();
   int left = Field<int32_t>(round, ee::kRoundOpportunitiesLeft);
   if (left <= 0) {
-    const auto taken = g_reactions_taken.find(id);
-    // No round of its own ended since a rule took it, and a round's time went by: not fighting - it's back.
-    const bool by_rule = taken != g_reactions_taken.end();
-    const bool running = Field<int32_t>(round, kRoundRunning) != 0;  // #54 (0.63.1)
-    if (!rules::ReactionBackWithoutRounds(by_rule, by_rule && taken->second.rounds != rounds,
-                                          by_rule ? static_cast<long long>(now - taken->second.at) : 0, running)) {
-      return false;
-    }
+    if (!ReactionBack(creature, round)) return false;
     left = 1;
   }
   SetField<int32_t>(round, ee::kRoundOpportunitiesLeft, left - 1);
-  g_reactions_taken[id] = ReactionTaken{rounds, now};
+  g_reactions_taken[Field<uint32_t>(creature, ee::kObjectId)] = GameMs();
   return true;
 }
 
 bool ReactionReady(void* creature) {
   void* round = creature ? Field<void*>(creature, ee::kCreatureCombatRound) : nullptr;
   if (!round) return false;
-  if (Field<int32_t>(round, ee::kRoundOpportunitiesLeft) > 0) return true;
-  const uint32_t id = Field<uint32_t>(creature, ee::kObjectId);
-  const auto taken = g_reactions_taken.find(id);
-  const bool by_rule = taken != g_reactions_taken.end();
-  return rules::ReactionBackWithoutRounds(by_rule, by_rule && taken->second.rounds != CombatRoundsEnded(id),
-                                         by_rule ? static_cast<long long>(GameMs() - taken->second.at) : 0,
-                                         Field<int32_t>(round, kRoundRunning) != 0);
+  return Field<int32_t>(round, ee::kRoundOpportunitiesLeft) > 0 || ReactionBack(creature, round);
+}
+
+long long ReactionTakenMsAgo(void* creature) {
+  const auto taken = creature ? g_reactions_taken.find(Field<uint32_t>(creature, ee::kObjectId))
+                              : g_reactions_taken.end();
+  return taken == g_reactions_taken.end() ? -1 : static_cast<long long>(GameMs() - taken->second);
 }
 
 bool ReactionSwitchOn(void* creature, rules::Reaction reaction) {

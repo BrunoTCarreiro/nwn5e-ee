@@ -195,6 +195,7 @@ void OwnFeatCastFromHiding(void* creature, int spell, int feat);
 void OwnCastCancelled(void* creature);
 void* GameObjectById(uint32_t id);  // light_sources.cpp (build 2c: an area of effect by its id)
 // Below (#39 level 3 build 1b): Counterspell's settings, a player character's records.
+bool CounterspellKnown(void* creature);
 void SetCounterPick(void* creature, int base, int pick);
 void SetCounterFromLevel(void* creature, int from_level);
 void SetCounterAimedOnly(void* creature, bool on);
@@ -7256,7 +7257,12 @@ void Level2bGameStarted() {
 constexpr const char* kVarCounterLevel = "nwn5e_counter_level";
 constexpr const char* kVarCounterAimed = "nwn5e_counter_aimed";
 constexpr const char* kVarCounterPrefix = "nwn5e_counter_";
+// The owner's CS tests (2026-11-24): a `!spawn ... counter` creature's DC (GiveCounterspellUses) - an orc's own was
+// 10, so the caster's save rarely failed. A level 5 caster's (its uses' caster level): 8 + PB 3 + a +3 ability.
+constexpr const char* kVarCounterTestDc = "n5t_counter_dc";
+constexpr int kCounterTestDc = 14;
 constexpr uint64_t kCounterMemoryMs = 30000;  // a decision, or a stop, kept this long for its cast
+constexpr uint64_t kCounterRetryMs = 1000;    // a skipped impact asked again this soon: the same cast (skipped too)
 constexpr float kCounterLogMetres = 40.0f;     // the watchers looked for (past 60 feet: logged, for the tests)
 
 struct CastNote {  // a creature's last cast order (OrderGuard's): its target and point, its slot level
@@ -7274,8 +7280,13 @@ struct CounterDecision {
   bool stop = false;             // countered: its impact skipped
   bool own = false;              // decided at its order (nwn5e's own cast: a feat's use, a spot)
   const void* action = nullptr;  // the cast action it was heard from (the same cast heard again: decided)
+  bool skipped = false;          // a stop whose impact was skipped (`at` then): asked again soon, skipped again
 };
 std::unordered_map<uint32_t, CounterDecision> g_counter;   // caster -> its cast decided
+std::unordered_map<uint32_t, bool> g_no_slot_told;        // player -> told it had no slot (rules::TellNoSlotNow)
+int g_counter_logged = 0;
+// Counterspell's lines have a budget of their own (every reason it isn't taken is logged): the spells' 400 not spent.
+bool LogCounter() { return g_counter_logged < 1500 && ++g_counter_logged; }
 
 struct EngineVector {
   float x, y, z;
@@ -7364,14 +7375,20 @@ bool CounterspellSourceOf(void* creature, ShieldSource* out) {
   return false;
 }
 
-// The creatures that could counter `caster`'s cast: alive, its enemies, seeing it, within $REACH metres (40: those
-// past 60 feet are only logged); "id:0:metres;" (sorted below, nearest first).
+// The creatures that might counter `caster`'s cast: alive, within $REACH metres (40: those past 60 feet are only
+// logged); "id:flags:metres;" (sorted below, nearest first) - flags 1: it counts the caster an enemy, 2: it sees it,
+// 4: it has a Counterspell ready (GetHasSpell: a prepared copy, a slot for it, a use of its own).
+// The owner's CS tests (2026-11-24): the others are logged too (not its enemy, can't see it), so nothing is silent.
 const char* const kCounterNear = R"nss(
 string r = "";
 object t = GetFirstObjectInShape(SHAPE_SPHERE, $REACH, GetLocation(OBJECT_SELF), FALSE, OBJECT_TYPE_CREATURE);
 while (GetIsObjectValid(t)) {
-  if (t != OBJECT_SELF && !GetIsDead(t) && GetIsEnemy(OBJECT_SELF, t) && GetObjectSeen(OBJECT_SELF, t)) {
-    r += ObjectToString(t) + ":0:" + FloatToString(GetDistanceBetween(OBJECT_SELF, t), 0, 2) + ";";
+  if (t != OBJECT_SELF && !GetIsDead(t)) {
+    int f = 0;
+    if (GetIsEnemy(OBJECT_SELF, t)) f = f + 1;
+    if (GetObjectSeen(OBJECT_SELF, t)) f = f + 2;
+    if (GetHasSpell($SPELL, t) > 0) f = f + 4;
+    r += ObjectToString(t) + ":" + IntToString(f) + ":" + FloatToString(GetDistanceBetween(OBJECT_SELF, t), 0, 2) + ";";
   }
   t = GetNextObjectInShape(SHAPE_SPHERE, $REACH, GetLocation(OBJECT_SELF), FALSE, OBJECT_TYPE_CREATURE);
 }
@@ -7418,10 +7435,16 @@ float CounterAreaMetres(int base) {
   return row < sizes.size() ? static_cast<float>(atof(sizes[row].c_str())) : 0.0f;
 }
 
+// A decision still standing for `caster`'s cast of `spell` - not one whose impact was already skipped (that cast is
+// over: a new one of the same spell is decided anew, even if its action reuses the same memory).
 bool CounterIsLater(uint32_t caster, int spell, uint64_t now) {
   const auto it = g_counter.find(caster);
-  return it != g_counter.end() && it->second.spell == spell && now < it->second.at + kCounterMemoryMs;
+  return it != g_counter.end() && it->second.spell == spell && !it->second.skipped &&
+         now < it->second.at + kCounterMemoryMs;
 }
+
+// A test spawn's uses (GiveCounterspellUses): it "has" Counterspell, used up or not - so "no use left" is logged.
+bool CounterTestSpawn(void* creature) { return engine::GetLocalInt(creature, kVarCounterTestDc) > 0; }
 
 // The counter itself: 0 none came, 1 countered (the caster's save failed), 2 the caster's save succeeded.
 int TryCounter(void* caster, uint32_t caster_id, int row, int cast_level, uint32_t target, const CastNote* note,
@@ -7434,12 +7457,14 @@ int TryCounter(void* caster, uint32_t caster_id, int row, int cast_level, uint32
   if (!rules::CounterableComponents(components == "****" ? "" : components, false)) return 0;
   std::string code = kCounterNear;
   Replace(&code, "$REACH", Float(kCounterLogMetres));
+  Replace(&code, "$SPELL", std::to_string(rules::kCounterspell));
   Run(code, caster_id, "Counterspell's watchers");
   std::vector<Entry> near_by = Entries(caster);
   std::sort(near_by.begin(), near_by.end(), [](const Entry& a, const Entry& b) { return a.side < b.side; });
   const std::string name = SpellNameOf(base);
   for (const Entry& one : near_by) {  // the "Spells seen" page: the last spells enemies cast near a player
-    void* watcher = rules::CounterspellReaches(one.side, kSlack) ? CreatureById(ParseId(one.target)) : nullptr;
+    const bool counts = (one.value & 3) == 3 && rules::CounterspellReaches(one.side, kSlack);
+    void* watcher = counts ? CreatureById(ParseId(one.target)) : nullptr;
     if (watcher && IsPlayerCreature(watcher)) {
       if (g_seen.size() > 64) g_seen.clear();
       rules::NoteSpellSeen(&g_seen[ParseId(one.target)], base, rules::kSpellsSeenKept);
@@ -7449,44 +7474,63 @@ int TryCounter(void* caster, uint32_t caster_id, int row, int cast_level, uint32
     const uint32_t id = ParseId(one.target);
     void* watcher = CreatureById(id);
     if (!watcher || engine::IsDeadOrDying(watcher)) continue;
-    if (!rules::CounterspellReaches(one.side, kSlack)) {
-      ShieldSource unused;  // (not "far": a Windows macro)
-      if (LogSlot() && CounterspellSourceOf(watcher, &unused)) {
-        Log("counterspell: 0x%08X can't counter 0x%08X's %s - %.1f m away, past its 60 feet", id, caster_id,
-            name.c_str(), one.side);
-      }
-      continue;
-    }
-    const bool player = IsPlayerCreature(watcher);
-    if (IncapacitatedByCondition(watcher)) continue;
+    // The owner's CS tests (2026-11-24): every reason a creature with Counterspell doesn't counter is logged, the
+    // first of them (rules::FirstCounterSkip: the settings before the slot and the Reaction).
+    if (!CounterspellKnown(watcher) && (one.value & 4) == 0 && !CounterTestSpawn(watcher)) continue;  // none at all
     ShieldSource source;
-    if (!CounterspellSourceOf(watcher, &source)) continue;
-    if (!ReactionReady(watcher)) {
-      if (LogSlot()) {
-        Log("counterspell: 0x%08X can't counter 0x%08X's %s - no Reaction left this round", id, caster_id, name.c_str());
-      }
-      continue;
-    }
+    const bool has_source = CounterspellSourceOf(watcher, &source);
+    const bool player = IsPlayerCreature(watcher);
+    rules::CounterFacts facts;
+    facts.enemy = (one.value & 1) != 0;
+    facts.in_range = rules::CounterspellReaches(one.side, kSlack);
+    facts.sees = (one.value & 2) != 0;
+    facts.incapacitated = IncapacitatedByCondition(watcher);
+    facts.has_source = has_source;
     const rules::CounterSettings settings = CounterSettingsOf(watcher, player);
     const rules::CounterPick pick = CounterPickFor(watcher, player, base);
     bool aimed = true;
-    if (settings.aimed_only) {
-      std::string check = kCounterAimed;
-      Replace(&check, "$TARGET", Hex(target ? target : ee::kObjectInvalid));
-      Replace(&check, "$AREA", Float(note ? CounterAreaMetres(base) : 0.0f));
-      Replace(&check, "$X", Float(note ? note->x : 0.0f));
-      Replace(&check, "$Y", Float(note ? note->y : 0.0f));
-      Replace(&check, "$Z", Float(note ? note->z : 0.0f));
-      Run(check, id, "Counterspell's aim");
-      aimed = engine::GetLocalInt(watcher, "n5s_aimed") != 0;
+    std::string why;
+    if (facts.enemy && facts.in_range && facts.sees && !facts.incapacitated) {  // its settings, then its Reaction
+      if (settings.aimed_only) {
+        std::string check = kCounterAimed;
+        Replace(&check, "$TARGET", Hex(target ? target : ee::kObjectInvalid));
+        Replace(&check, "$AREA", Float(note ? CounterAreaMetres(base) : 0.0f));
+        Replace(&check, "$X", Float(note ? note->x : 0.0f));
+        Replace(&check, "$Y", Float(note ? note->y : 0.0f));
+        Replace(&check, "$Z", Float(note ? note->z : 0.0f));
+        Run(check, id, "Counterspell's aim");
+        aimed = engine::GetLocalInt(watcher, "n5s_aimed") != 0;
+      }
+      facts.wanted = rules::CounterspellWanted(settings, pick, cast_level, aimed);
+      why = pick == rules::CounterPick::kNever          ? "never countered (its pick)"
+            : settings.aimed_only && !aimed             ? "not aimed at it or its party"
+            : settings.from_level == 0                  ? "its Counterspell level is off"
+            : pick == rules::CounterPick::kAlways       ? "always countered (its pick)"
+                                                        : "level " + std::to_string(cast_level) + ", its level " +
+                                                              std::to_string(settings.from_level) + "+";
+      facts.reaction_ready = ReactionReady(watcher);
     }
-    if (!rules::CounterspellWanted(settings, pick, cast_level, aimed)) {
-      if (LogSlot()) {
-        Log("counterspell: 0x%08X lets 0x%08X's %s (level %d) go - %s", id, caster_id, name.c_str(), cast_level,
-            pick == rules::CounterPick::kNever                        ? "never countered (its pick)"
-            : settings.aimed_only && !aimed                           ? "not aimed at it or its party"
-            : settings.from_level == 0                                ? "its Counterspell level is off"
-                                                                      : "below its Counterspell level");
+    const rules::CounterSkip skip = rules::FirstCounterSkip(facts);
+    // The owner's CS tests: a player told once when it would have countered but has no slot left (again once it has).
+    if (player && rules::TellNoSlotNow(skip, has_source, &g_no_slot_told[id])) {
+      TellPlayer(id, PlayerText("spells2024.counterspell_no_slot", {{"caster", NameOfId(id, caster_id)},
+                                                                     {"spell", name}}));
+    }
+    if (skip != rules::CounterSkip::kNone) {
+      if (LogCounter()) {
+        std::string reason = rules::CounterSkipText(skip);
+        if (skip == rules::CounterSkip::kSettings) reason += ": " + why;
+        if (skip == rules::CounterSkip::kNoReaction) {
+          const long long ago = ReactionTakenMsAgo(watcher);
+          if (ago >= 0) {
+            char at[160];
+            sprintf_s(at, " (a rule took it %.1f s of game time ago; back 6 s after with no round of its own running, "
+                          "else at its next round's start)", ago / 1000.0);
+            reason += at;
+          }
+        }
+        Log("counterspell: 0x%08X doesn't counter 0x%08X's %s (level %d, %.1f m away) - %s", id, caster_id,
+            name.c_str(), cast_level, one.side, reason.c_str());
       }
       continue;
     }
@@ -7502,10 +7546,12 @@ int TryCounter(void* caster, uint32_t caster_id, int row, int cast_level, uint32
       t_reaction_spend = false;
     }
     if (!spent) {
-      if (LogSlot()) Log("counterspell: 0x%08X - its slot couldn't be spent", id);
+      if (LogCounter()) Log("counterspell: 0x%08X - its slot couldn't be spent", id);
       continue;
     }
-    const int dc = SpellSaveDcForClassSlot(watcher, source.innate ? -1 : source.class_slot);
+    // The owner's CS tests: a test spawn's uses carry a level 5 caster's DC (GiveCounterspellUses), not the orc's own.
+    const int test_dc = source.innate ? engine::GetLocalInt(watcher, kVarCounterTestDc) : 0;
+    const int dc = test_dc > 0 ? test_dc : SpellSaveDcForClassSlot(watcher, source.innate ? -1 : source.class_slot);
     const int save = SaveAgainst(id, "n5_s_counter", rules::Ability::kConstitution, Hex(caster_id), dc);
     std::string look = kCounterLook;
     Replace(&look, "$CASTER", Hex(caster_id));
@@ -7517,13 +7563,10 @@ int TryCounter(void* caster, uint32_t caster_id, int row, int cast_level, uint32
     const std::string line = PlayerText(key, {{"name", watcher_name}, {"caster", caster_name}, {"spell", name}});
     TellPlayer(id, line);
     if (caster_id != id) TellPlayer(caster_id, line);
-    if (LogSlot()) {
-      const std::string why = pick == rules::CounterPick::kAlways
-                                  ? std::string("always countered (its pick)")
-                                  : "from level " + std::to_string(settings.from_level) + "+";
-      Log("counterspell: 0x%08X counters 0x%08X's %s (level %d; %s; %s, its Reaction and %s) - a Constitution save, DC "
-          "%d: %s", id, caster_id, name.c_str(), cast_level, how, why.c_str(),
-          source.innate ? "one of its own uses" : "a level 3+ slot", dc,
+    if (LogCounter()) {
+      Log("counterspell: 0x%08X counters 0x%08X's %s (level %d; its enemy, %.1f m away; %s; %s; its Reaction and %s) "
+          "- a Constitution save, DC %d%s: %s", id, caster_id, name.c_str(), cast_level, one.side, how, why.c_str(),
+          source.innate ? "one of its own uses" : "a level 3+ slot", dc, test_dc > 0 ? " (a test spawn's)" : "",
           save == 0 ? "failed - the spell dissipates, no slot of its spent" : "succeeded - the spell goes on");
     }
     return save == 0 ? 1 : 2;  // its save made, or immune (2), or the caster gone (-1): the spell goes on
@@ -7568,6 +7611,24 @@ void CounterCastBegins(void* creature, uint32_t spell) {
   if (result == 1) SetField<int32_t>(creature, ee::kCreatureCastUseSpent, 1);  // the engine spends nothing
 }
 
+// A countered cast's impact skipped - and the cast marked made (ee_layout.h kObjectSpellCastMade), as
+// SpellCastAndImpact marks it before it returns. The owner's CS tests (2026-11-24): skipped alone, the flag stayed 0
+// and AIActionCastSpell called SpellCastAndImpact again on its next update (the drow's Invisibility Sphere, 22 ms
+// later, decided anew - no Reaction left - and cast). Marked, the action ends as a cast's does: wasted.
+void SkipCounteredImpact(void* object, uint32_t id, int row, uint64_t now, bool again) {
+  SetField<int32_t>(object, ee::kObjectSpellCastMade, 1);
+  CounterDecision& decided = g_counter[id];
+  decided.spell = row;
+  decided.stop = true;
+  decided.skipped = true;
+  decided.at = now;
+  if (LogCounter()) {
+    Log(again ? "counterspell: 0x%08X's %s - its impact asked again for the same cast: skipped again, no effect"
+              : "counterspell: 0x%08X's %s dissipates - no effect (its cast action ends, wasted)",
+        id, SpellNameOf(CounterBaseRow(row)).c_str());
+  }
+}
+
 // CNWSObject::SpellCastAndImpact: a countered cast's impact skipped; a cast not heard beginning decided now.
 void SpellCastAndImpactHook(void* object, uint32_t spell, EngineVector target, uint32_t target_id, uint8_t multiclass,
                             uint32_t item, int a, int b, uint8_t c, int d) {
@@ -7575,14 +7636,16 @@ void SpellCastAndImpactHook(void* object, uint32_t spell, EngineVector target, u
   const uint64_t now = GameMs();
   const int row = static_cast<int>(spell);
   const auto it = g_counter.find(id);
-  if (it != g_counter.end() && it->second.spell == row && now < it->second.at + kCounterMemoryMs) {
-    const bool stop = it->second.stop;
-    g_counter.erase(it);
-    if (stop) {
-      if (LogSlot()) Log("counterspell: 0x%08X's %s dissipates - no effect", id, SpellNameOf(CounterBaseRow(row)).c_str());
+  const bool decided = it != g_counter.end() && it->second.spell == row &&
+                       now < it->second.at + (it->second.skipped ? kCounterRetryMs : kCounterMemoryMs);
+  if (decided) {
+    if (it->second.stop) {
+      SkipCounteredImpact(object, id, row, now, it->second.skipped);
       return;
     }
+    g_counter.erase(it);
   } else if (Faithful() && CreatureById(id)) {
+    if (it != g_counter.end() && it->second.skipped) g_counter.erase(it);  // that cast is over
     CastNote note;
     note.target = target_id;
     note.x = target.x;
@@ -7590,6 +7653,7 @@ void SpellCastAndImpactHook(void* object, uint32_t spell, EngineVector target, u
     note.z = target.z;
     if (TryCounter(CreatureById(id), id, row, CounterCastLevel(row, 0), target_id, &note,
                    "as it took effect (its cast not heard beginning: a use it took is spent)") == 1) {
+      SkipCounteredImpact(object, id, row, now, false);
       return;
     }
   }
@@ -7626,7 +7690,7 @@ bool CounteredOwnCast(void* creature, uint32_t id, const SpellOrder& order, int 
   g_counter[id] = CounterDecision{impact_row, GameMs(), false, true, nullptr};
   if (result != 1) return false;
   SpendBonusAction(creature, name);  // wasted; no slot spent
-  if (LogSlot()) Log("counterspell: 0x%08X's %s dissipates - its Bonus Action wasted, no slot spent", id, name);
+  if (LogCounter()) Log("counterspell: 0x%08X's %s dissipates - its Bonus Action wasted, no slot spent", id, name);
   return true;
 }
 
@@ -7789,9 +7853,10 @@ void GiveCounterspellUses(uint32_t creature_id, int uses) {
   void* stats = creature ? StatsOf(creature) : nullptr;
   static const auto add = reinterpret_cast<AddSpellLikeFn>(EngineExport(kAddSpellLikeAbility));
   if (!stats || !add) return;
-  for (int i = 0; i < uses; ++i) add(stats, static_cast<uint32_t>(rules::kCounterspell), 1, 5);
-  Log("counterspell: 0x%08X given %d Counterspell(s) of its own (a test spawn; it counters from level 3+)",
-      creature_id, uses);
+  for (int i = 0; i < uses; ++i) add(stats, static_cast<uint32_t>(rules::kCounterspell), 1, 5);  // caster level 5
+  engine::SetLocalInt(creature, kVarCounterTestDc, kCounterTestDc);  // the owner's CS tests: its own DC was 10
+  Log("counterspell: 0x%08X given %d Counterspell(s) of its own (a test spawn; it counters from level 3+, save DC %d - "
+      "a level 5 caster's)", creature_id, uses, kCounterTestDc);
 }
 
 namespace {

@@ -2,6 +2,7 @@
 #include "rules/counterspell.h"
 #include "rules/grapple.h"
 
+#include <string>
 #include <vector>
 
 using namespace rules;
@@ -77,4 +78,58 @@ TEST(CounterspellReachAndSeen) {
   CHECK_EQ(seen.size(), 3u);
   CHECK_EQ(seen[0], 101);
   CHECK_EQ(kSpellsSeenKept, 7u);
+}
+
+// The owner's CS tests (2026-11-24): why a counter isn't taken - the first reason, the settings before the slot and the
+// Reaction; a player told once when it has no slot left. Breaks caught: a reason out of order (CS-7's Haste on itself
+// reported as "no Reaction"), a neutral's cast countered, the no-slot line every cast or never again after a rest.
+TEST(CounterspellSkipsAndNoSlotTold) {
+  CounterFacts all;
+  CHECK_EQ(FirstCounterSkip(all) == CounterSkip::kNone, true);
+  CounterFacts f;
+  f.enemy = false;
+  f.in_range = false;
+  f.wanted = false;
+  CHECK_EQ(FirstCounterSkip(f) == CounterSkip::kNotEnemy, true);  // a neutral caster: never countered
+  f = CounterFacts();
+  f.in_range = false;
+  f.sees = false;
+  CHECK_EQ(FirstCounterSkip(f) == CounterSkip::kOutOfRange, true);
+  f = CounterFacts();
+  f.sees = false;
+  f.incapacitated = true;
+  CHECK_EQ(FirstCounterSkip(f) == CounterSkip::kCantSee, true);
+  f = CounterFacts();
+  f.incapacitated = true;
+  f.wanted = false;
+  CHECK_EQ(FirstCounterSkip(f) == CounterSkip::kIncapacitated, true);
+  f = CounterFacts();
+  f.wanted = false;  // CS-7's Haste on itself with aimed at us on, and no Reaction: the settings are the reason
+  f.has_source = false;
+  f.reaction_ready = false;
+  CHECK_EQ(FirstCounterSkip(f) == CounterSkip::kSettings, true);
+  f = CounterFacts();
+  f.has_source = false;
+  f.reaction_ready = false;
+  CHECK_EQ(FirstCounterSkip(f) == CounterSkip::kNoSlot, true);
+  f = CounterFacts();
+  f.reaction_ready = false;
+  CHECK_EQ(FirstCounterSkip(f) == CounterSkip::kNoReaction, true);
+  CHECK_EQ(std::string(CounterSkipText(CounterSkip::kNoReaction)) == "no Reaction left this round", true);
+  CHECK_EQ(std::string(CounterSkipText(CounterSkip::kNotEnemy)) == "not its enemy", true);
+  CHECK_EQ(std::string(CounterSkipText(CounterSkip::kOutOfRange)) == "past its 60 feet", true);
+  // The no-slot line: once, then again only after a slot came back.
+  bool told = false;
+  CHECK_EQ(TellNoSlotNow(CounterSkip::kNoSlot, false, &told), true);
+  CHECK_EQ(told, true);
+  CHECK_EQ(TellNoSlotNow(CounterSkip::kNoSlot, false, &told), false);  // the next cast: not again
+  CHECK_EQ(TellNoSlotNow(CounterSkip::kSettings, false, &told), false);
+  CHECK_EQ(TellNoSlotNow(CounterSkip::kNone, true, &told), false);     // a rest: slots back
+  CHECK_EQ(told, false);
+  CHECK_EQ(TellNoSlotNow(CounterSkip::kNoSlot, false, &told), true);   // run out again: told again
+  bool fresh = false;
+  CHECK_EQ(TellNoSlotNow(CounterSkip::kSettings, false, &fresh), false);  // not wanted anyway: nothing to say
+  CHECK_EQ(TellNoSlotNow(CounterSkip::kNotEnemy, false, &fresh), false);
+  CHECK_EQ(fresh, false);
+  CHECK_EQ(TellNoSlotNow(CounterSkip::kNoSlot, false, nullptr), false);
 }

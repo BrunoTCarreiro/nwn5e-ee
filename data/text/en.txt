@@ -660,6 +660,7 @@ spells2024.counterspell_word_on | generated | on
 spells2024.counterspell_word_off | generated | off
 spells2024.counterspell_word_none | generated | none
 spells2024.counterspell_reset | generated | nwn5e: Counterspell - back to the defaults: from level 3+, a spell aimed at anyone, no spell picked Always or Never.
+spells2024.counterspell_no_slot | generated | nwn5e: Counterspell - no level 3+ spell slot left to counter {caster}'s {spell}.
 spells2024.smite_armed | generated | nwn5e: {spell} armed (a level {slot} slot) - your next hit with {ride}, while you have the slot and your Bonus Action, spends both.
 spells2024.bless_bane_save | generated | nwn5e: Bless / Bane: {die} on that save (the DC it shows is moved by that).
 

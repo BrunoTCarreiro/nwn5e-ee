@@ -767,23 +767,32 @@ std::vector<std::string> FearCommand(void* creature, const std::string& args) {
 // spell at you, or with self at itself, known or not (a cheat cast, instant): Entangle on you to try its Escape,
 // Invisibility on an enemy for Faerie Fire's outline. #39 level 3 build 1b: "!castat <row> slot" - cast from its own
 // spells (its slot or use spent, the whole cast played: Counterspell's moment), told how many it has before.
+// The owner's CS tests (2026-11-24): a hostile caster's own AI cleared the order (nw_drowmage005 cast Ultravision,
+// Darkness, Invisibility Sphere - its end-of-round script's ClearAllActions and its own casts). Its actions are locked
+// until the cast is made: SetCommandable FALSE after the order (ClearAllActions does nothing while the object's +0xEC
+// commandable flag is 0, 0x140490BA3, nor does a script's cast order, 0x1405118FC), TRUE again by an action queued
+// after the cast - and by a delayed command 12 s on, should the cast never run.
 std::vector<std::string> CastFromSlotAt(void* creature, int row) {
   const uint32_t id = ObjectIdOf(StatsOf(creature));
-  char code[900];
+  char code[1200];
   sprintf_s(code,
             "object pc = OBJECT_SELF; object c = GetNearestCreature(CREATURE_TYPE_IS_ALIVE, TRUE, pc, 1);"
             " SetLocalString(pc, \"n5t_cast_by\", \"\"); SetLocalInt(pc, \"n5t_cast_left\", 0);"
             " if (!GetIsObjectValid(c) || GetDistanceBetween(pc, c) > 30.0) return;"
             " SetLocalString(pc, \"n5t_cast_by\", GetName(c)); int n = GetHasSpell(%d, c);"
             " SetLocalInt(pc, \"n5t_cast_left\", n); if (n <= 0) return;"
+            " SetCommandable(TRUE, c);"
             " AssignCommand(c, ClearAllActions(TRUE));"
-            " AssignCommand(c, ActionCastSpellAtObject(%d, pc, METAMAGIC_ANY, FALSE, 0, PROJECTILE_PATH_TYPE_DEFAULT, FALSE));",
+            " AssignCommand(c, ActionCastSpellAtObject(%d, pc, METAMAGIC_ANY, FALSE, 0, PROJECTILE_PATH_TYPE_DEFAULT, FALSE));"
+            " AssignCommand(c, ActionDoCommand(SetCommandable(TRUE)));"
+            " AssignCommand(c, SetCommandable(FALSE));"
+            " DelayCommand(12.0, SetCommandable(TRUE, c));",
             row, row);
   RunScriptChunk(code, id);
   const std::string by = engine::GetLocalString(creature, "n5t_cast_by");
   const int left = engine::GetLocalInt(creature, "n5t_cast_left");
-  Log("test: 0x%08X !castat %d slot - %s, %d of it before (cast from its own spells)", id, row,
-      by.empty() ? "no creature within 30 m" : by.c_str(), left);
+  Log("test: 0x%08X !castat %d slot - %s, %d of it before (cast from its own spells; its actions locked until the cast "
+      "is made, at most 12 s)", id, row, by.empty() ? "no creature within 30 m" : by.c_str(), left);
   if (by.empty()) return {PlayerText("test_commands.castat_slot_nobody")};
   const std::string spell = SpellNameOf(row);
   if (left <= 0) return {PlayerText("test_commands.castat_slot_none", {{"name", by}, {"spell", spell}})};

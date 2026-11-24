@@ -49,6 +49,42 @@ bool CounterableComponents(const std::string& vs, bool material) {
   return material;
 }
 
+CounterSkip FirstCounterSkip(const CounterFacts& facts) {
+  if (!facts.enemy) return CounterSkip::kNotEnemy;
+  if (!facts.in_range) return CounterSkip::kOutOfRange;
+  if (!facts.sees) return CounterSkip::kCantSee;
+  if (facts.incapacitated) return CounterSkip::kIncapacitated;
+  if (!facts.wanted) return CounterSkip::kSettings;
+  if (!facts.has_source) return CounterSkip::kNoSlot;
+  if (!facts.reaction_ready) return CounterSkip::kNoReaction;
+  return CounterSkip::kNone;
+}
+
+const char* CounterSkipText(CounterSkip skip) {
+  switch (skip) {
+    case CounterSkip::kNone: return "nothing in the way";
+    case CounterSkip::kNotEnemy: return "not its enemy";
+    case CounterSkip::kOutOfRange: return "past its 60 feet";
+    case CounterSkip::kCantSee: return "it can't see the caster";
+    case CounterSkip::kIncapacitated: return "it's Incapacitated";
+    case CounterSkip::kSettings: return "its settings";
+    case CounterSkip::kNoSlot: return "no level 3+ spell slot or use of it left";
+    case CounterSkip::kNoReaction: return "no Reaction left this round";
+  }
+  return "";
+}
+
+bool TellNoSlotNow(CounterSkip skip, bool has_source, bool* told) {
+  if (!told) return false;
+  if (has_source) {
+    *told = false;  // a slot or use again: the next time it runs out, told again
+    return false;
+  }
+  if (skip != CounterSkip::kNoSlot || *told) return false;
+  *told = true;
+  return true;
+}
+
 void NoteSpellSeen(std::vector<int>* seen, int spell, size_t keep) {
   if (!seen || spell < 0) return;
   seen->erase(std::remove(seen->begin(), seen->end(), spell), seen->end());

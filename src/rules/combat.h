@@ -51,14 +51,18 @@ struct ClassLevels {
 // Attack from several classes does not add up.
 int AttacksPerAttackAction(const std::vector<ClassLevels>& classes);
 
-// D2's one reaction a round, spent (0.60.7): one a rule took comes back once a
-// round's time (6 s) went by with none of the creature's own combat rounds
-// ended since - it isn't fighting, so the engine's round start never refilled
-// it. #54 (0.63.1; the owner's RE-7: Retaliation "didn't proc" on a Barbarian
-// standing still): one spent otherwise (an opportunity attack, or none of its
-// rounds ran yet) comes back while no round of its own runs - the engine only
-// refills it as one starts; while its rounds run, the engine's refill.
+// D2's one reaction a round, spent: whether it's back with no round of the
+// creature's own to refill it (the engine refills it only as one starts).
+// - While a round of its own runs: no - that round's start refilled it, so a
+//   second would be two in one round.
+// - No round running, a rule took it (TakeReaction): back once a round's time
+//   (6 s of game time) went by since - 0.60.7 (the owner's M8-1), and, the
+//   owner's CS tests (2026-11-24), whether or not rounds of its own ran in
+//   between: one taken in a fight's last round came back only when a new round
+//   started (before, "a round ended since" kept it spent).
+// - No round running, spent otherwise (an opportunity attack, or none of its
+//   rounds ran yet): back - #54 (0.63.1; the owner's RE-7).
 constexpr long long kReactionRoundMs = 6000;
-bool ReactionBackWithoutRounds(bool taken_by_rule, bool round_ended_since, long long ms_since, bool round_running);
+bool ReactionBackWithoutRounds(bool taken_by_rule, long long ms_since, bool round_running);
 
 }  // namespace rules
