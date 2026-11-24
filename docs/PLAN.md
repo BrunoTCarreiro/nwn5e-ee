@@ -3453,6 +3453,299 @@ close, then attacked).
 starting with the area spells cover and the masks now serve - Fireball, Lightning Bolt - and Counterspell. A plan with
 the owner's questions comes first; nothing is built before the owner's go.
 
+*Level 3's brief (2026-11-24; SRD 5.2.1; nothing built - a plan for the owner's questions below).* 42 spells.
+- **16 have an NWN version.**
+  - 13 by the same name: Animate Dead, Bestow Curse, Call Lightning, Dispel Magic, Fear, Fireball, Glyph of Warding,
+    Haste, Lightning Bolt, Remove Curse, Slow, Stinking Cloud, Vampiric Touch.
+  - 3 renamed: Clairaudience/Clairvoyance into Clairvoyance, Magic Circle against Alignment into Magic Circle,
+    Protection from Elements into Protection from Energy.
+  - Lesser and Greater Dispelling become Dispel Magic's upcasting; Mass Haste has no 2024 version.
+- **26 are new.**
+- **Level 1's and level 2's decisions stand:** 2024's lists; NWN-only spells off in faithful; every spell at least a
+  visual and a line; level 2's Q5 for the out-of-combat ones (real where NWN can, else castable with a line and a flag,
+  #73). Faithful only: NWN mode keeps NWN's spells.
+- **Concentration's list** already has NWN's Bestow Curse, Call Lightning, Clairvoyance, Fear, Haste, Mass Haste,
+  Protection from Elements, Slow, Stinking Cloud and Vampiric Touch. The new rows join it.
+- **Sizes:** S - level 2's patterns, a day or less; M - a new mechanism on nwn5e's parts; L - new engine work.
+
+The builds, and why each goes where it does:
+- **1a, the area spells cover and the masks now serve (S each).** NWN's own area spells already leave out a creature
+  behind Total Cover from the point of origin (spell_gather.cpp, #166 / #184 A). Fireball's burst is masked
+  (spell_masks.cpp row 58). So the 2024 numbers are what's left, and the two are the 2024 Sphere and Line on that code.
+  - **Fireball** (row 58, NW_S0_Fireball; Wizard / Sorcerer 3)
+    - NWN: 1d6 a caster level (10d6 at most) Fire in a 20-foot sphere (6.67 m) at a point; Reflex half.
+    - 2024: 8d6 Fire, a Dexterity save for half; the same 20-foot-radius Sphere; 150 feet; 1d6 more a slot level
+      above 3; flammable objects not worn or carried start burning.
+    - Reuses: nwn5e's own script on Shatter's sphere gather (rules_spells2024.cpp kShatterGather, objects included),
+      the 2024 Dexterity save and Evasion, the mask as it is, Scorching Ray's FirePlayAt for the fire lights (Q3).
+  - **Lightning Bolt** (row 101, NW_S0_LghtnBolt; Wizard / Sorcerer 3)
+    - NWN: 1d6 a level (10d6 at most) Electrical in a 30 x 3 m rectangle from the caster; Reflex half.
+    - 2024: 8d6 Lightning, a Dexterity save for half, a 100-foot x 5-foot Line (30.5 x 1.5 m) from you; 1d6 more a
+      slot level above 3.
+    - Reuses: the Cones' kGather (along and side of each creature from the caster; a Line is a rectangle on it),
+      area_origin's Line (from the caster's eyes) and the cover rule for walls (Q2). The beam's look stops where the
+      Line does.
+- **1b, Counterspell (L).** It's the one reaction against a cast, and every cast path has to meet it: the engine's cast
+  action, and the casts nwn5e makes itself (HE-1's lesson: the Bonus Action feat path, Spiritual Weapon at a spot).
+  - **Counterspell** (new; NWN's Counterspell is a radial mode - Spell Special Abilities - with a Spellcraft check and
+    a dispel or the same spell; Sorcerer, Wizard; the Warlock's waits for a Warlock)
+    - 2024: a Reaction when you see a creature within 60 feet casting a spell with V, S or M. It makes a
+      Constitution save against your DC. On a failure the spell dissipates, the action, Bonus Action or Reaction used
+      is wasted, and its slot isn't expended. Somatic only; no upcasting text; it can't stop a spell cast without
+      components (Subtle Spell's hook).
+    - Reuses: the reaction framework (reactions.h TakeReaction / ReactionReady, the switches in Combat
+      configuration). Shield's source and spending (ShieldSourceOf, SpendOrderSlot with t_reaction_spend: a
+      Reaction's slot isn't this turn's one spell with a slot). The cast action's hook (cast_action.h, every tick of
+      a cast) and the engine's own "a cast begins" broadcast (CNWSCreature::BroadcastCounterSpellData, already found
+      for Spellcraft's identify, rules_skill_dcs.cpp). The perception code's sight (engine::Sees). The 2024 save
+      hook for the Constitution save.
+    - New: stopping a cast once it has begun, with its slot kept (NWN spends it as the cast lands - to verify in the
+      engine), and the decision when to counter (Q1).
+- **2, damage and healing (S-M each), on level 2's 1a / 1b patterns:** the later-use feat (Strike, Again), Healing
+  Word's Bonus Action path, the sphere gather, Concentration.
+  - **Call Lightning** (row 11, NW_S0_CallLghtn; Druid 3)
+    - NWN: 1d6 a level (10d6 at most) Electrical to the enemies in a 20-foot sphere, once.
+    - 2024: a storm cloud for Concentration up to 10 minutes. A bolt at a point under it, each creature within 5
+      feet a Dexterity save, 3d10 (half on a success); again as a Magic action while it lasts; +1d10 outdoors in a
+      storm (NWN's area weather: rain or snow); 1d10 more a slot level above 3.
+    - Reuses: Heat Metal: Again's later-use feat (a quickbar and menu action while it lasts, rules::SpellRowIsALaterUse)
+      and the sphere gather.
+  - **Vampiric Touch** (row 188, NW_S0_VampTch; Wizard / Sorcerer 3)
+    - NWN: a touch attack, 1d6 per two levels Negative, temporary HP to the caster.
+    - 2024: a melee spell attack, 3d6 Necrotic, half regained as HP; again as a Magic action each turn
+      (Concentration, 1 minute); 1d6 more a slot level above 3.
+    - Reuses: Spiritual Weapon: Strike's later-use feat and the spell attack (RollSpellAttackD20).
+  - **Spirit Guardians** (new; Cleric)
+    - 2024: a 15-foot Emanation round you (Concentration, 10 minutes). Others' Speed halved in it. A Wisdom save,
+      3d8 Radiant (Necrotic if you're evil) or half, when it enters a creature's space, when one enters it or ends
+      its turn there, once a turn per creature; you choose who's unaffected; 1d8 more a slot level above 3.
+    - Reuses: the lasting-area code (Entangle's per-creature terrain set; an area of effect on the caster moves with
+      it), the movement rate adjusters (Difficult Terrain's), area_origin's Emanation (kCreature).
+  - **Mass Healing Word** (new; Bard, Cleric)
+    - 2024: a Bonus Action, Verbal only; up to six creatures within 60 feet regain 2d4 + your modifier; 1d4 more a
+      slot level above 3.
+    - Reuses: Healing Word's Bonus Action path (rules::BonusActionSpells, its feat) and, for picking, the target
+      window (#171) if Q8 says so.
+  - **Revivify** (new; Cleric, Druid, Paladin, Ranger)
+    - 2024: touch a creature dead within the last minute; it revives with 1 HP; a 300 GP diamond consumed.
+    - Reuses: the dying rules (rules_dying.cpp: a player's death, a henchman's down state - the time of death to
+      keep) and the consumed components (#38, material_components).
+- **3, buffs and conditions (S-M each).** These lean on level 2's build 2b (the conditions), not built yet (Q9), and
+  on the action economy.
+  - **Haste** (row 78, NW_S0_Haste; Wizard / Sorcerer 3, Bard 3 in NWN - 2024 has no Bard)
+    - NWN: an extra attack a round and faster movement.
+    - 2024 (Concentration, 1 minute): Speed doubled, +2 AC, Advantage on Dexterity saves, and an extra action each
+      turn - only Attack (one attack), Dash, Disengage, Hide or Utilize. At its end the target is Incapacitated with
+      Speed 0 until the end of its next turn.
+    - Reuses: extra_attack's per-round attack count, Dash and Disengage (disengage.cpp), the save hooks (Q6).
+    - Mass Haste: off in faithful.
+  - **Slow** (row 166, NW_S0_Slow; Wizard / Sorcerer 3, Bard 3)
+    - NWN: up to a creature a level in an area, Will save, EffectSlow.
+    - 2024 (Concentration, 1 minute): up to six creatures in a 40-foot Cube, a Wisdom save (again at the end of each of
+      its turns). Speed halved, -2 AC and Dexterity saves, no Reactions, an action or a Bonus Action (not both), one
+      attack, a 25% chance a Somatic spell fails.
+    - Reuses: the reaction framework (none for it), the Bonus Action rules, the conditions' spell failure (CN8's
+      cast hook).
+  - **Fear** (row 54, NW_S0_Fear; Bard 3, Wizard 4)
+    - NWN: a 5 m sphere at a point, Will save, Frightened.
+    - 2024 (Concentration, 1 minute): a 30-foot Cone from you, a Wisdom save, drop what it holds and Frightened; it
+      Dashes away; out of your sight at a turn's end, it saves again.
+    - Reuses: the Cones' gather, the Frightened rules (FearSource and its sight), Heat Metal's drop to the ground
+      (kHeatDrop: the held item copied there), NWN's Frightened effect (it flees).
+  - **Hypnotic Pattern** (new; Bard, Sorcerer, Wizard; S and M only - no Verbal, so it keeps a hide)
+    - 2024 (Concentration, 1 minute): a 30-foot Cube, those who see it a Wisdom save, Charmed, Incapacitated with
+      Speed 0. It ends on damage or when shaken awake (an action).
+    - Reuses: Sleep's and Hideous Laughter's held conditions (g_held, woken by damage: ConditionDamageHeard).
+  - **Bestow Curse** (row 4, NW_S0_BesCurse; Bard 3, Cleric 3, Wizard 4)
+    - NWN: -2 to every ability (EffectCurse) until removed.
+    - 2024: a touch, a Wisdom save, Concentration (1 minute). One of four: Disadvantage on one ability's checks and
+      saves; Disadvantage on its attacks against you; a Wisdom save each turn or the Dodge action; +1d8 Necrotic on
+      your hits. Level 4: 10 minutes; 5-6: 8 hours, no Concentration; 7-8: 24 hours; 9: until dispelled.
+    - Reuses: a menu (ChoiceCantrip, Dragon's Breath's way), the advantage and save sources, Hunter's Mark's extra
+      damage on a hit (BuffHit).
+  - **Protection from Energy** (row 137, NW_S0_ProEle; Cleric, Druid, Ranger, Sorcerer, Wizard)
+    - NWN: absorbs elemental damage of every type.
+    - 2024 (Concentration, 1 hour): Resistance to one type - Acid, Cold, Fire, Lightning or Thunder.
+    - Reuses: the type menu (Dragon's Breath's kDamageType) and a resistance provider (resistance.h).
+  - **Beacon of Hope** (new; Cleric)
+    - 2024 (Concentration, 1 minute): any creatures within 30 feet have Advantage on Wisdom saves and Death Saving
+      Throws and regain the most HP any healing can give.
+    - Reuses: the save hooks, the death saves (rules_dying), Supreme Healing's maximum dice (rules_cleric.cpp).
+  - **Blink** (new; Sorcerer, Wizard)
+    - 2024 (1 minute): a d6 at the end of each of your turns; 4-6, you're on the Ethereal Plane until the start of
+      your next turn, then back within 10 feet.
+    - Reuses: the round's end (EndCombatRound, Stealth Attack's), NWN's EffectEthereal.
+- **4, lasting areas and walls (M each).** On the lasting-area code (Entangle, Grease, Fog Cloud) and the masks'
+  kLasting; Daylight waits on level 2's Darkness (2c).
+  - **Stinking Cloud** (row 171, NW_S0_StinkCld; Bard, Sorcerer, Wizard)
+    - NWN: a lasting cloud, Fortitude or Dazed.
+    - 2024 (Concentration, 1 minute): a 20-foot-radius Sphere, Heavily Obscured. Starting a turn in it: a
+      Constitution save or Poisoned, with no action or Bonus Action that turn. Gust of Wind disperses it.
+    - Reuses: its mask (spell_masks.cpp row 171) and Fog Cloud's Heavily Obscured.
+  - **Sleet Storm** (new; Druid, Sorcerer, Wizard)
+    - 2024 (Concentration, 1 minute): a 20-foot-radius, 40-foot-tall Cylinder; Heavily Obscured; flames doused;
+      Difficult Terrain; entering it or starting a turn in it, a Dexterity save or Prone and Concentration lost.
+    - Reuses: Fog Cloud's obscurement, Create Water's rain (kRain douses burning creatures and fire lights),
+      Grease's Prone and Difficult Terrain, area_origin's Cylinder (kTop).
+  - **Wind Wall** (new; Druid, Ranger)
+    - 2024 (Concentration, 1 minute): a wall up to 50 feet long, 15 high, 1 thick, shaped along the ground. A
+      Strength save, 4d8 Bludgeoning or half, when it appears. It keeps fog and gases off, blocks small fliers, and
+      ordinary arrows and bolts shot through it miss.
+    - Reuses: the cover lines (a shot's line crossing the wall: rules_cover.cpp's tests), the fog areas' removal
+      (Destroy Water's fog clearing).
+  - **Plant Growth** (new; Bard, Druid, Ranger)
+    - 2024: Overgrowth (an Action) - a 100-foot-radius Sphere of plants where moving costs 4 feet a foot; Enrichment
+      (8 hours) - out of combat, a line.
+    - Reuses: the Difficult Terrain adjuster at a quarter, the lasting areas.
+  - **Daylight** (new; Cleric, Druid, Paladin, Ranger, Sorcerer)
+    - 2024 (1 hour): a 60-foot-radius Sphere of Bright Light and 60 feet of Dim, at a point or from an object;
+      Darkness of level 3 or lower it touches is dispelled.
+    - Reuses: the Light cantrip's lights (light_sources.cpp, the stealth light levels).
+- **5, ending magic and wards (M each).** Dispel Magic, Remove Curse and Nondetection need every spell's level on what
+  it made (its effects, nwn5e's areas and markers). Glyph and Magic Circle are long casts with a consumed component.
+  - **Dispel Magic** (row 41, NW_S0_DisMagic; Lesser 94, Greater 67; Bard, Cleric, Druid, Paladin, Ranger, Sorcerer,
+    Wizard)
+    - NWN: targeted or a 5 m area, a caster-level check against each effect's caster level.
+    - 2024: one creature, object or magical effect within 120 feet. Each spell of level 3 or lower on it ends; a
+      higher one ends on a spellcasting check against DC 10 + its level; a higher slot ends any of that level or
+      lower.
+    - Reuses: the effects' spell ids (effects.h), Concentration's held spells, the Spiritual Weapon marker and the
+      lasting areas as "magical effects" (Q10).
+  - **Remove Curse** (row 146, NW_S0_RemEffect; Cleric, Paladin, Wizard): NWN removes curse effects. 2024: every curse
+    on one creature or object ends (a cursed item's Attunement broken). Reuses: NWN's script, plus Bestow Curse's
+    marks.
+  - **Magic Circle** (row 322, NW_S0_ProtCircl, its Good / Evil sub-rows 104 / 105; Cleric, Paladin, Wizard)
+    - NWN: a moving aura of Protection from Alignment.
+    - 2024 (1 hour, a 1-minute cast, 100 GP consumed): a 10-foot-radius, 20-foot-tall Cylinder on the ground. Chosen
+      Celestials, Elementals, Fey, Fiends or Undead can't willingly enter it, have Disadvantage on attacks against
+      those inside, and can't charm, frighten or possess them; or reversed (they can't leave). An hour more a slot
+      level above 3.
+    - Reuses: a menu, the lasting areas, the action guards on moves (action_guard.h).
+  - **Glyph of Warding** (row 549, X2_S0_GlphWard; Bard, Cleric, Wizard)
+    - NWN: an area trap of Sonic damage.
+    - 2024 (a 1-hour cast, 200 GP consumed): an Explosive Rune - 5d8 of a chosen type in a 20-foot Sphere, a
+      Dexterity save, 1d8 more a slot level above 3 - or a Spell Glyph holding a level 3 or lower spell; hidden (a
+      Perception check against your DC), triggered as you set it.
+    - Reuses: LongCastOrder (the clock moves its hour), #38's consumed components, the sphere gather, Fireball's
+      damage. The Spell Glyph is L (a stored cast): Q11.
+  - **Nondetection** (new; Bard, Ranger, Wizard; 25 GP consumed): 8 hours hidden from Divination spells. Reuses:
+    nwn5e's Detect Magic / Detect Evil and Good / Locate checks skip its target (S).
+- **6, moves, summons and shapes (M-L each; NWN's limits, Q7).**
+  - **Fly** (new; Sorcerer, Wizard): Concentration (10 minutes), a Fly Speed of 60 feet and hovering; one more
+    creature a slot level above 3. Reuses: Levitate's lift (level 2's build 3, not built), the movement rate.
+  - **Gaseous Form** (new; Sorcerer, Wizard): Concentration (1 hour). A mist with a 10-foot Fly Speed; Resistance to
+    Bludgeoning, Piercing and Slashing; immune to Prone; Advantage on Strength, Dexterity and Constitution saves;
+    no attacks, spells or talking. Reuses: a resistance provider, the save hooks, an action guard (no attacks or
+    casts).
+  - **Animate Dead** (row 2, NW_S0_AnimDead; Cleric 3, Wizard 5)
+    - NWN: a summoned skeleton or zombie, no corpse needed, one summon at a time.
+    - 2024 (a 1-minute cast): a Small or Medium Humanoid's corpse or bones within 10 feet becomes a Skeleton or a
+      Zombie, commanded with a Bonus Action, for 24 hours; recast to keep up to four; two more a slot level above 3.
+    - Reuses: the familiar's companion code (rules_familiar.cpp), the SRD stat blocks (Phase 8's conversion).
+  - **Conjure Animals** (new; Druid, Ranger)
+    - 2024 (Concentration, 10 minutes): a Large spectral, intangible pack that moves with you (up to 30 feet).
+      Creatures it comes within 10 feet of, or who come within 10 feet of it or end a turn there, make a Dexterity
+      save or take 3d10 Slashing, once a turn; Advantage on your Strength saves within 5 feet of it; 1d10 more a slot
+      level above 3.
+    - Reuses: Spiritual Weapon's marker (an effect on an invisible object, its flights) and Spirit Guardians' once a
+      turn.
+  - **Phantom Steed** (new; Wizard; a 1-minute cast or Ritual): a riding horse for an hour, Speed 100 feet, gone on
+    any damage. With Find Steed (level 2's Q2 A: a companion, riding later).
+  - **Major Image** (new; Bard, Sorcerer, Wizard; Concentration, 10 minutes; level 4+ slot: until dispelled, no
+    Concentration): an image up to a 20-foot Cube with sound, moved as a Magic action. Reuses: Silent Image's images
+    and Move (build 4b) and Minor Illusion's sound (S).
+- **7, out of combat (S each; level 2's Q5).**
+  - Clairvoyance (row 20, NW_S0_ClairAdVo: NWN's is +10 Listen and Spot; 2024's is a sensor up to a mile away, a
+    10-minute cast, a 100 GP focus).
+  - Create Food and Water; Meld into Stone (a Ritual); Sending; Speak with Dead; Speak with Plants; Tongues; Water
+    Breathing and Water Walk (Rituals).
+  - Tiny Hut (a 1-minute cast or Ritual: a 10-foot Emanation that bars all from outside and level 3 and lower spells,
+    8 hours - with Rope Trick's hiding place, level 2's Q4 A).
+  - Each is real where NWN can do it (Tiny Hut's barrier and rest, Meld into Stone's hiding, Tongues for a module's
+    language checks if any), else a visual, a line and a flag.
+- **The list switch at the pass's end** (level 1's 0.99.53 way):
+  - 2024's class lists, from the SRD.
+  - NWN's level 3 spells with no 2024 version off in faithful (21 rows: Flame Arrow, Invisibility Purge,
+    Invisibility Sphere, Negative Energy Protection, Poison, Prayer, Remove Blindness/Deafness, Remove Disease,
+    Searing Light, Summon Creature III, Negative Energy Burst, Quillfire, Wounding Whispers, Greater Magic Fang,
+    Infestation of Maggots, Healing Sting, Scintillating Sphere, Blade Thirst, Keen Edge, Magic Vestment, Darkfire).
+  - Cure and Inflict Serious Wounds into upcasting (Cure / Inflict Wounds at level 3, level 1's way).
+  - Mass Haste off; Lesser and Greater Dispelling into Dispel Magic.
+  - The spells 2024 moves to other levels: Q5.
+  - Paladins and Rangers get level 3 slots at 9, by the 2024 tables already served.
+
+Asked (each explained first; the recommendation last):
+- **Q1 Counterspell - when it's taken.** NWN can't hold an enemy's cast while a player decides, so a prompt would race
+  the cast.
+  - A: automatic, Shield's way. A switch in Combat configuration's Reactions, on by default. With Counterspell
+    prepared, a slot of 3+ and your Reaction free, it counters an enemy you can see, within 60 feet, as its cast of a
+    level 1+ spell begins (cantrips aren't worth a level 3 slot), whoever the spell is aimed at.
+  - B: as A, but only spells aimed at you or an ally.
+  - C: a short prompt (NUI, about a second, within the cast's conjuring), the cast going on if unanswered.
+  - Also: NPC casters with Counterspell counter the player's spells by the same rule (Shield's Q3 A); NWN's
+    Counterspell mode (3e: Spellcraft) is off in faithful and kept in NWN mode.
+  - Recommended: A, NPCs too.
+- **Q2 Lightning Bolt and walls.** SRD 5.2.1's area rule (Total Cover from the point of origin leaves a spot out)
+  already cuts a Line at a wall or a shut door.
+  - A: the Line stops at the first wall or shut door - no one beyond it is hit, and its beam is drawn to there; 5 feet
+    wide (NWN's rectangle is 3 m, 2024's 1.5 m).
+  - B: the full 100 feet through walls, as NWN's.
+  - Recommended: A.
+- **Q3 Fireball's "flammable objects start burning".**
+  - A: unlit fire lights in the Sphere light (Scorching Ray's way), and wooden dressing made breakable
+    (plot_dressing_breakable) burns for a few rounds.
+  - B: the fire lights only, burning dressing later with the objects work.
+  - C: neither.
+  - Recommended: B.
+- **Q4 The 26 spells NWN lacks.**
+  - A: all of them, each its 2024 effect where NWN can do it, else a visual, a line and a flag (level 1's rule).
+  - B: the combat ones now, the rest dropped.
+  - Recommended: A.
+- **Q5 Whose lists get what.** 2024's lists from the SRD: Bard, Cleric, Druid, Paladin, Ranger, Sorcerer and Wizard
+  (the Warlock's entries wait for a Warlock). Eight NWN level 3 spells are 2024 spells of other levels: Gust of Wind,
+  Find Traps, Spike Growth and Greater Magic Weapon (Magic Weapon's upcasting) at level 2, in its own list switch;
+  Charm Monster, Confusion and Dominate Animal (Dominate Beast) at level 4; Contagion at level 5.
+  - A: they stay NWN's spells at NWN's level until their own level's pass, so no caster loses them now.
+  - B: off at level 3 in faithful now.
+  - Recommended: A.
+- **Q6 Haste's extra action.** NWN has one action a round.
+  - A: the extra action is one more weapon attack each round, automatically, plus Speed doubled, +2 AC, Advantage on
+    Dexterity saves and the end's lethargy (Incapacitated, Speed 0 for a round). Dash or Disengage instead is a Haste
+    action on the quickbar.
+  - B: the extra attack only.
+  - Recommended: A.
+- **Q7 What NWN can't do as written.**
+  - Fly - A: lifted (a visual rise, Levitate's), its 60 feet a faster move, ground areas don't touch it, still within
+    reach for melee; B: a visual and a line.
+  - Animate Dead - A: a corpse or bones within 10 feet (a Small or Medium Humanoid's) rises as the SRD's Skeleton or
+    Zombie, each a commanded associate for 24 hours, several at once (upcast); B: NWN's summon, the SRD's stat block.
+  - Conjure Animals - A: the SRD's spectral pack (no creatures: Spiritual Weapon's marker, the damage round it); B: a
+    summoned pack.
+  - Phantom Steed: as Find Steed (a companion; riding later).
+  - Recommended: A on each.
+- **Q8 Mass Healing Word's six.**
+  - A: the six most hurt allies within 60 feet you can see, at once.
+  - B: the target window (#171's) to pick them.
+  - Recommended: A, a Bonus Action stays quick; B later if wanted.
+- **Q9 The order.** Level 2's builds 2a to 4 aren't built, and several level 3 spells lean on them: Daylight on
+  Darkness (2c), Tiny Hut on Rope Trick (3), Fly on Levitate (3), Phantom Steed on Find Steed (3), Slow, Fear and
+  Hypnotic Pattern on 2b's conditions.
+  - A: level 3's 1a and 1b now, then each level 2 build before the level 3 build that leans on it: 2b then 3, 2c then
+    4, level 2's 3 then 6.
+  - B: level 3 to the end first, the shared parts built there.
+  - Recommended: A.
+- **Q10 Dispel Magic's target.**
+  - A: one creature, placeable or area of effect (a Fog Cloud, a Stinking Cloud, the Spiritual Weapon's marker).
+    Every spell on it of level 3 or lower (or the slot's) ends; a higher one on a spellcasting check, DC 10 + its
+    level. NWN's area dispel goes.
+  - B: NWN's area dispel with 2024's rule for each spell.
+  - Recommended: A.
+- **Q11 Glyph of Warding's Spell Glyph.**
+  - A: both kinds, the Spell Glyph holding a prepared spell of level 3 or lower cast into it (as Glyph of Warding's
+    own slot is spent), set off on the one who triggers it.
+  - B: the Explosive Rune only, the Spell Glyph later.
+  - Recommended: B now (the rune is level 2's areas; the stored cast is a mechanism of its own).
+
 ## Open decisions (owner)
 
 Still open (2026-10-29) - 2, 6 and 7, tracked as issues #22, #38 and #51. 1, 3,
