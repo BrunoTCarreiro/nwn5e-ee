@@ -4164,6 +4164,82 @@ leaves the party and turns hostile, warned an hour before); C7 A (a visual, an S
 hook); C8 A (every type but Ooze, Elemental and Construct). Built with level 3's build 6 (Q9 A's order), unless the
 owner asks for it sooner.
 
+*Built (the body-keeping; owner, 2026-11-24: "Revivify: B", with C1 A and "C2: always, 40 max for now"):* ahead of
+build 6, so an ordinary NPC's body stays where Revivify reaches it within its minute. Faithful spellcasting only (NWN
+mode keeps NWN's decay), whatever dying's mode. rules/body_keeping.h (which deaths, what after the death, the bag's
+time, the minute, the cap: pure), core/rules_body_keeping.cpp (the engine's side), called before and after the engine's
+death from rules_dying.cpp's OnApplyDeath hook (the one hook on it: MinHook takes a function once).
+- **The engine, checked again** (D; the investigation's reads, and):
+  - OnApplyDeath runs the creature's OnDeath inside it (CNWSObject::RunEventScript 10, 0x42AD5C), before the decay
+    is queued (0x42B43B-0x42B447): what an OnDeath did is seen after the call.
+  - *A correction:* CServerAIMaster::AddEventDeltaTime adds its delay with CWorldTimer::AddWorldTimes, which refuses a
+    time of a game day or more (0x596B46-0x596B51, the day's milliseconds at +0x30) and then queues nothing
+    (0x557183). The "far decay, days away" can't be: a DecayTime stretched past a game day queues no decay at all.
+    That's what's wanted anyway - event 11 deletes a destroyable creature living or dead (0x38F0F7-0x38F0FC), so a
+    decay still waiting would delete a revived one.
+  - A damage kill applies the same death effect, spectacular (integer 0) past half the HP maximum and -10 HP
+    (OnApplyDamage 0x429640-0x4296AA).
+  - IsRaiseable is read with 1 for its default (ReadStatsFromGff 0x410063-0x410082): a blueprint's creature can be
+    raised unless its module says no.
+  - SpawnBodyBag, SetIsDestroyable's +0xF0/+0xF4/+0xF8, the update carrying +0xF8 to the clients, DestroyObject's
+    event 11, the dead creature's AIUpdate: as the investigation read them. A Lootable body's bag is the invisible
+    appearance 157 (GetBodyBagAppearance), so a bag can't be linked by faking Lootable.
+- **Which bodies:** an NPC that isn't a player character or an associate, destroyable and not Lootable as it dies, not
+  a gory death, its DecayTime under a game day. Its DecayTime is stretched past a game day for the engine's call and
+  put back after it.
+- **After the death:** still destroyable and not Lootable, its OnDeath having changed none of its flags - kept: the
+  local n5kb_kept on it, selectable when dead for Revivify's minute (rules::ClickableNow, 60 s), then back to its own
+  flag so its bag beside it is easy to click. An OnDeath that kept the body (non-destroyable) or changed its flags: the
+  engine's decay queued as the engine would have (event 11, its DecayTime) - the module's. Made Lootable: the
+  engine's bag, no decay, as ever. An OnDeath that destroys the body: its DestroyObject takes it, the bag with it.
+  A script changing a kept body's flags later makes it the module's too (its decay as it was due, if before its bag).
+- **Its bag:** at the death plus its DecayTime of game time (5 s for most), CNWSObject::SpawnBodyBag - the Remains as
+  always, where the body lies, the body beside it. A body with nothing droppable gets none, as ever. Its droppable
+  items (slot and id) and gold are noted on it first. The body then lies without the droppable things it wore (they're
+  in the bag).
+- **Revived** (Revivify, or any raising): what's left of its belongings in its bag goes back to it - each noted item
+  still there (the equipped ones equipped again) and the bag's gold; what a player took stays taken; a container stays
+  in the bag. Its flags and locals go back to what they were. SRD 5.2.1's Revivify says nothing of gear (KB-2 below).
+  Revived before its bag: it has everything still.
+- **Let go:** each second, every kept body in an area no player character is in - the engine's event 11 at once, its
+  bag made already (SpawnBodyBag finds nothing droppable: no second bag; a bag if a script put something on it). A body
+  let go before its bag gets the bag then. While no player character is in any area (between areas, a load), nothing
+  is done until one has landed.
+- **The cap:** 40 an area (rules::kKeptBodiesPerArea, "for now"): a 41st lets the area's oldest go the same way.
+- **Saves:** a kept body saves with its locals and no decay waiting. After a load, once a player character is in an
+  area, every area's objects are looked through for the mark (the areas' list by GetFirstArea, their objects from the
+  area's own list): found, kept again, its death's time unknown - its bag now if it had none, clickable no longer,
+  Revivify's "already dead when this game was loaded". Those in areas with no player character then go. A save loaded
+  without nwn5e keeps its kept bodies (no decay was queued): cosmetic.
+- **Left alone:** player characters, associates, Lootable bodies, a body its module keeps or destroys, a gory death.
+  nwn5e's own area searches (cover, Sneak Attack's ally, the Short Rest's enemy, Cleave ...) already skip the dead;
+  the engine's rest check (GetNearestEnemy) skips them too.
+- **Revivify:** unchanged (rules_spells2024.cpp not touched). Its click (the body selectable for its minute) and its
+  ground cast within 5 feet both find a kept body; it's raiseable unless its module says no.
+- **The cost:** a dead creature still runs its AIUpdate and is drawn, so an area holds at most 40; once a second nwn5e
+  reads each kept body's few fields and the players' areas. A persistent world's respawner that waits for a body to be
+  gone (rather than an encounter's count, which drops at death) waits until the area empties.
+- **Test helpers:** `!bodies` (this area's kept bodies), `!bodies cap <1-40>` ([debug] test_commands: a lower cap this
+  session), `!spawn <blueprint> loot | dies | gone` (25 GP, a potion and a longsword it holds, all droppable; an
+  ordinary death 2 s after it appears; an OnDeath, n5_kb_gone, that destroys its body).
+- **Text:** the `!bodies` lines and the spawn notes generated, for review (docs/TEXT-REVIEW.md).
+- Tests BodyKeepingWhichDeaths, BodyKeepingAfterTheDeath, BodyKeepingBagAndClick, BodyKeepingCapLetsTheOldestGo,
+  BodyKeepingKeptAgainAndForgotten, BodyKeepingLetGoWhereNoPlayer, SpawnOptionsParse's new words; 28 of 28 mutations caught (a 29th showed the cap's clamp under 1 was
+  dead code: taken out); test.bat 803 ok.
+- *Asked (each explained first; the recommendation last):*
+  - **KB-1 How long a kept body can be clicked.** Clicking it is Revivify's way (the ground within 5 feet works too);
+    a clickable body lies over its bag and takes the click meant for it. Built: clickable for Revivify's minute, then
+    not. A: as built. B: always (its name on hover; its bag harder to click). C: never (Revivify at the ground only).
+    Recommended: A (Animate Dead and Speak with Dead aim at the ground, C4 A).
+  - **KB-2 A revived creature's belongings.** Its bag took its droppable things at the usual time. Built: what's left
+    in the bag goes back (the equipped equipped again), what you took stays yours. A: as built. B: everything stays in
+    the bag - it revives with only what couldn't be dropped (SRD 5.2.1 says nothing either way). Recommended: A.
+  - **KB-3 Revivify after a load.** The death's time isn't saved, so a body from a save is "already dead when this
+    game was loaded" even a few seconds after the kill. A: as built. B: its death's game time saved on the body and
+    read back (with build 2's death record, rules_spells2024.cpp). Recommended: A now, B with build 6 if wanted.
+  - **KB-4 Persistent worlds.** A respawner waiting for the body to be gone waits until the area empties. A: as built.
+    B: a module switch (a module local) turning the body-keeping off. Recommended: A until a server needs B.
+
 *Built (level 3's build 1a):*
 - **Fireball** (row 58, NWN's rewritten: data/rows/spells.if_spells2024.l3b1a.txt; Sorcerer, Wizard; Long range).
   - Its bead flies as NWN's. Its burst at the point is the game's VFX_FNF_FIREBALL, masked (spell_masks.cpp row 58:
