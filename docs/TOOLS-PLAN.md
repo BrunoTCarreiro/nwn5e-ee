@@ -194,6 +194,26 @@ quoted here, as in PLAN.md.
   (zotbord's cylinder). Offered A (shapes get Texture) and B (A, and a colour baked into the greyscale or white copy, so
   it holds in any light and highlighted; Tint keys then multiply over the baked colour).
   *Decided (owner, 2026-11-24):* "your recommendations" - B.
+  *Built (B; tools/data b1f8ea3 and 9b66ff2 on branch bake, nwn5e-tools 1eb4e88, 0acd96d, a9a9737 on its bake):* a shape's card gains **Texture as** (Own, Greyscale, White -
+  a library texture's only; `shape.look`) and, with Greyscale or White, **Its colour** (in its material, or baked into the
+  copy; `shape.colour_in`); a model part's card gains Its colour (`"colour_in": "texture"`). floatdisk.js: a shape's look
+  copy through gameTextures (n5l_, the look and a baked colour hashed in, DC's clamp 2 sideways within one repeat and DC's
+  TXI - decal dropped, its blending kept; a moving one's material names it as texture0; W1's breath copies the unclamped
+  look copy); bakedPicture (the grey or white times the colour, each channel rounded, alpha kept); the material white where
+  the colour is baked - a shape's selfillum its Glow and ambient/diffuse 1 - Glow, a model part's textured meshes their own
+  material untinted (Additive: lit at white), an untextured mesh keeping its tint; whiteName/whiteTexture a colour (the
+  plain colour). Every name before is kept (no colour, or white, hashes nothing). A dyed part: White baked is the plain
+  colour; Greyscale stays refused (its bake has no copy key). A mesh beat's Tint keys multiply the material over a baked
+  colour (colour x tint). The bench draws `<texture>#greyscale#r,g,b`, Play's bake route makes the same copies, Save and
+  build writes them (spell mesh: beside the drafts; placeable: data\files, git-ignored); nothing of the game's committed.
+  zotbord's cylinder Greyscale and baked (composer check_build): its copy n5l_0de38e22a9a1 (128 x 128) has R <= B and G <= B
+  in every pixel, every hued pixel within 4.33 degrees of its Colour's hue (238.3) - the tint over fxpa_flame02 before was
+  up to 157.7 degrees off, 12,542 of its 16,384 pixels redder than blue. Checks: floatdisk check.js 147 ok (10 new),
+  composer check.js 27, check_build all pass (2 new), floatdisk check_build, check_derived; nwn5e-tools check_composer (also
+  fixed, 67c0847: its disk adapter round trip compared composition.json as a Windows checkout has it, CRLF, with
+  compositionText's LF), check_composer_server 67 ok, composer_check 117 ok, browser_check 156 ok; mutation 18 of 18 breaks
+  caught (13 tools/data, 5 bench - the page's stage-picture break first missed: its check now compares the baked
+  picture's bytes). No src change: test.bat not needed. Needs no install; the owner's bench restarted after the merge.
 - **Faster checks** (the owner, 2026-11-23: "is there anyway to make the checks faster?", then "yes, do 1 to 3 after
   the install"): test.bat and build.bat compile only what changed, build_derived.js caches each generator's output,
   scripts\check_all.py runs the checks side by side - the section "Faster checks (2026-11-23)" at the end.
