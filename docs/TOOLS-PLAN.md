@@ -3835,3 +3835,198 @@ far-end effect beside the hit (yes); Q2 reattachable 1 for beam effects only (ev
 Play in game at the nearest living creature within 30 m, else a neutral orc spawned 6 m ahead and removed after; Q7 the
 sound picked on the bench. Q3 (several beams), Q4 (the hold and fade) and Q6 (Eldritch Blast's style) wait for part
 (b) and the owner's look at `!beamproof 447`.
+
+## Wind (2026-11-24, #187)
+
+The owner, 2026-11-24: "also, did you end up adding the wind nodes to the vfx bench?", then, told what exists (an
+Explosion's Blast radius and Blast length, as the game's WIND_Dummy), "sure, give me wind. is it possible to have a kind of
+upwards draft for example?". Marks: **D** checked in the files or the code, **I** inferred, **UNSURE** needs a test.
+
+**The answer in short.** The engine's wind is a 3D push, so an updraft exists - for cloth, capes, hair, a tree's dangly
+leaves and particles flagged to take the wind - but never for grass or water, which take only its flat part. The bench now
+adds a wind node in one click (Build from parts, Wind), makes it blow while the effect lasts (Again every), picks which way
+it pushes (Outward, Up, or a way), and can flag an emitter's particles to be blown (Blown by the wind).
+
+### 1. How the engine's wind works (D unless marked)
+
+Read in the unstripped Linux build of the same game (`bin/linux-x86/nwmain-linux`, with llvm-objdump; its symbols name
+the functions) and in base_shaders.bif's water shaders. nwn5e-tools PARTICLES.md, "Wind", has the addresses.
+- **The blast's gust:**
+  - *Where:* ExplosionEmitter::Update calls WindManager::AddPointSourceWind(the emitter's world position, blastRadius,
+    blastLength, 1.0) when its detonate event fires.
+  - *Only with Rate 1 or more:* it tests int(birthrate) first. Below 1 the event is spent, with no particles and no gust.
+    vim_protevil's WIND_Dummy has Rate 1.
+  - *Direction:* away from that point, in 3D (pointSourceWindVector: normalize(p - c)). Above it, the push is up.
+  - *Falloff:* linear, (radius - d) / radius.
+  - *Over time:* whole for its length, then gone. There is no fade (updateTimer only counts the time left down).
+  - *Strength:* none of its own. The magnitude is always 1, and gusts add up.
+  - *Its turn:* the area's yaw and pitch noise turns it too.
+- **The area's wind:**
+  - *The .are's WindPower:* CNWArea::SetWind. 0 is none. 1 is direction normalize(1, 1, 0), magnitude 1, yaw 100, pitch
+    3. 2 is magnitude 2, yaw 150, pitch 5.
+  - *SetAreaWind(oArea, vDirection, fMagnitude, fYaw, fPitch):* sets the server area's custom wind. The server sends it
+    to every player in that area. The client runs `setglobalwind` with vDirection x fMagnitude, as given (not
+    normalised, z included), and `setglobalwindvariation fYaw fPitch` (degrees).
+  - *What each argument does:*
+    - vDirection x fMagnitude is the wind vector W.
+    - Each point's W is scaled by a gust noise (a 16 x 16 field, blended over 0.5 s).
+    - fYaw turns it at random about the world's z, up to about that many degrees, less where the noise is strong.
+    - fPitch does the same about the world's **x** axis, not the wind's own side axis.
+  - *Up:* a z in vDirection pushes up. So does a pitch, for a wind blowing along y.
+- **What reacts:**
+  - *Grass:* CAurTriangleList::UpdateGrassForWind. It bends by W (held to 5) plus the gusts at its base, by x and y alone.
+    The z is stored and never read.
+  - *Dangly meshes:* PartDanglyMesh::Animate takes the whole 3D wind x 20. That is cloth, capes, robes and hair.
+  - *Trees:* their leaves move if they are dangly meshes (I: which of the game's trees are dangly wasn't counted).
+  - *Particles of an emitter flagged affectedByWind:* each frame, after the velocity step, the wind is added to the
+    position, never the velocity.
+    - The area's wind is W x noise x dt: a drift in metres a second.
+    - A gust is unscaled: up to 1 m a frame near its middle. That's a shove, and it's frame-rate dependent.
+    - The game's own ASCII effect models flag 507 of their 510 emitters. nwn5e's writer always wrote 0.
+  - *Water:* the shader takes the area wind's flat direction and force for its waves. Each gust within reach (32 at
+    most) makes a splash and a ripple ring.
+  - *Creatures:* with the creature-wind option, each one adds a 1 m gust at itself every frame.
+
+### 2. Is an updraft possible?
+
+- **Where it works (D):**
+  - *Cloth, capes, hair and dangly leaves:* a gust from below pushes them up, and so does an area wind with a z.
+  - *Particles flagged affectedByWind:* the same.
+- **Where it doesn't (D):**
+  - *Grass:* the engine drops the z, so round a gust from below grass bends outward. Nothing can make it rise.
+  - *Water:* the same.
+- **How it looks in game: UNSURE** (rows W-3).
+- **A rising column of particles today, without wind:**
+  - Pick Build from parts' Rising from an area, or Stream.
+  - Set Gravity below 0: the particles speed up as they rise.
+  - Raise the Speed.
+
+### 3. A lasting wind: the routes
+
+- **(a) Repeated detonations, keyed in the effect. Built.**
+  - *How:* the model gets a detonate event at each gust, in the impact and evenly through the loop.
+  - *Cost:* a writer change in nwn5e-ee, below. Each gust is one point source while it blows. The water shader reads
+    32 of them at most.
+  - *Several effects:* each blows its own gusts where it is, and they add up.
+  - *Several areas:* nothing to restore; it follows the character.
+  - *Shipping:* it ships in the model, so it works for a real spell without the dev layer.
+  - *Its look:* gusts, not a steady flow. Each is whole, then gone. An Again every shorter than the gust overlaps them
+    and evens it out.
+- **(b) The area's wind, set by the dev layer while the effect plays, and restored after. Not built.**
+  - *Shipping:* Play in game only. A shipped spell would need its own script.
+  - *Reach:* area-wide. Every blade of grass and every cape in the area moves, not just the ones round the caster.
+  - *Several effects:* the area holds one value, so they'd need a count, and the last one out restores it.
+  - *Restoring:* there's no GetAreaWind in nwscript. The dev layer would read CNWSArea's fields, whose Windows layout
+    wasn't checked (UNSURE). Leaving the area or saving while it's set needs handling too.
+  - *What it gives:* the only uniform direction, up included, and a gentle drift for flagged particles.
+- **(c) A gob's own wind (Gob::SetWind).** A model can't reach it (I).
+
+### 4. Built
+
+**nwn5e-ee, branch wind (src/data/vfx_model.h, .cpp; tests/data/vfx_model_test.cpp). Nothing else changed.**
+- **VfxEmitter::blast_every:** the draft's `blast_every = P`, after the blast's lines, only when set. The reader's rule:
+  0 or below, not a number, or past 1000 reads as 0. Under 0.1 reads as kVfxBlastEveryMin, 0.1.
+- **VfxEmitter::wind:** the draft's `wind`, last on the flags line. The model writes `affectedByWind 1`.
+- **BlastTimes:** when a repeating Explosion goes off.
+  - *Which emitters:* one with blast_every and no birthrate keys of its own.
+  - *In the impact:* from its first, every P, while it's on.
+  - *In the loop:* round(duration / P) evenly, from min(0.26 s, half a step) in, past the 0.25 s blend. Never closer
+    than 0.1 s. Worked out in double, as the bench does.
+- **WriteVfxModel:**
+  - *Its events:* their detonate events, in the impact and the duration.
+  - *Its own rate:* keyed on only round each of its own events, with the late burst's shape.
+  - *Every other burst:* keyed on only round its own event (the late-burst rule), and off in a loop that has those
+    events. Otherwise their events would set each other off: an event fires every Explosion of the model.
+  - *Old effects:* an effect without blast_every or wind takes the code path it took before, so its bytes are the
+    same.
+- **Not touched:** the model readers, src/core and dllmain.cpp.
+
+**nwn5e-tools, branch wind (vfx_bench).**
+- **core.js:** the draft keys, `blastEvery` and `blastTimes`, line for line with the C++.
+- **sim.js:**
+  - *Going off:* a repeating one goes off at each of its times, its first in the impact and the rest through the loop
+    and the Loop box's jump.
+  - *Rate:* nothing goes off with Rate under 1. That's a fix: the stage used to ring a WIND_Dummy with Rate 0.
+  - *Rings:* one for each gust.
+  - *Blown particles:* the gusts move a wind-blown emitter's particles each step.
+  - *The play's length:* the stage plays to the last gust's end.
+- **view.js:** the push as arrows.
+  - *On the ground:* 8 arrows at half the reach, showing the flat part (what grass gets).
+  - *On the figure:* 3 arrows up it, showing the whole push (what cloth gets).
+- **parts.js:** the wind node: WIND_Dummy's fields, with the reach, length, Again every and which way it pushes.
+- **The card (app.js, index.html, style.css):**
+  - *Build from parts' Wind:* Outward, Up, Forward, Back, To its right and To its left, with Reach, Each gust lasts and
+    Again every, and the Add wind button.
+  - *The emitter card:* Again every; a note when Rate under 1 means it never goes off; and Blown by the wind, in Motion.
+- **Docs:** README; PARTICLES.md, "Wind".
+
+**Which way it pushes is where it sits.** A gust pushes away from itself, so:
+- *Outward* puts it 0.4 m up, WIND_Dummy's place.
+- *Up* puts it under the ground, a quarter of its reach down.
+- *A way* puts it a quarter of its reach the other way.
+
+**Not built:**
+- The area-wind route (b).
+- A gust strength: the engine has none.
+- Reading the game's own affectedByWind into the library. That needs a library format bump. A game effect saved by the
+  bench loses it, as before.
+- On the stage: the area's wind, and the gusts' push on point-to-point particles.
+
+### 5. Checks
+- **test.bat** (the branch fast-forwarded to main f2d6c5f): 783 tests, 0 failed. Four of them are new:
+  VfxBlastEveryAndWindThroughTheDraft, VfxModelWritesAffectedByWind, VfxBlastTimesInEachAnimation and
+  VfxModelWritesRepeatedBlasts.
+- **A scratch build** (NWN5E_TOOLS = the tools branch; into the job's scratch_wind): clean, with the dev layer on. It
+  wasn't installed or launched.
+- **check.js:** 590 drafts (2036 emitters) read and written back, 294 textures decoded, 0 failed. Every draft nwn5e
+  wrote keeps its bytes.
+- **The rest of the bench's checks** all pass: check_effect.js, check_beats.js, check_parts.js, check_chunks.js,
+  check_area.js, check_area_tiles.js, check_composer.js, check_composer_server.js, check_shipped.js (17),
+  check_textures.js, browser_check.mjs (157), composer_check.mjs, and spell_bench's particles_check.js.
+  - An unrelated browser step, softParticlesNotForLightenPunchThroughOrSplats, failed once while a build ran beside it.
+    It passed on its own.
+- **Mutations:** each break was made in the new code alone, one at a time.
+  - *C++:* 14 of 14 caught (vfx_model.cpp: BlastEvery, BlastTimes, the events, the rate windows, the other bursts'
+    keys, the draft lines and the affectedByWind flag).
+  - *JS:* 17 of 17 caught (core.js, sim.js, view.js, parts.js).
+    - One break showed `slice(1)` in sim.js blastsCrossed was dead code, so it went.
+    - Another showed no check covered a step round the loop's end, so it got one.
+  - *app.js:* 1 of 1 caught: Add wind not selecting its beat is caught by windAddsOneClick.
+
+### 6. Rows
+Each needs the game running with a DLL built from these branches (the dev layer writes the model with this writer).
+In the game for each: New Game -> Other Modules -> nwn5e Test Grounds; type `!go field`; walk into the long grass a few
+metres from the trees.
+
+- **W-1 (one gust).**
+  - *Setup:* close the bench's window, then start it with vfx_bench.bat. Click New (the top bar). Pick its sparks beat on
+    the timeline and click Remove.
+  - *Do:* press Esc. In Build from parts, under Wind, click Outward. Leave Reach 8, Each gust lasts 1.3 and Again every
+    0. Click Add wind.
+  - *Expect on the stage:* a new beat, wind_out, selected, with no particles. At the start there's a faint blue ring 8 m
+    round the feet, 8 arrows on the ground pointing outward and 3 arrows up the figure pointing up. All of it is gone
+    1.3 s later.
+  - *Then in game:* click Play in game. One gust: the grass within about 8 m bends outward from you for about 1.3 s,
+    then springs back. The leaves of trees close by may stir. Report whether a cloak or hair lifts.
+- **W-2 (a lasting wind).**
+  - *Setup:* close the bench's window, then start it with vfx_bench.bat. Click New. Pick its sparks beat and click
+    Remove. In the Effect card, keep Stays (D) and tick Permanent (until Stop).
+  - *Do:* press Esc. Under Wind, click Outward, set Again every to 1 and leave Reach 8 and Each gust lasts 1.3. Click
+    Add wind.
+  - *Expect on the stage:* the wind_out card shows Again every 1. With Loop ticked, rings come at the start and then
+    about every second, for as long as it plays. Two overlap at times; the arrows stay.
+  - *Then in game:* click Play in game. The grass round you stays bent outward, pulsing about once a second, until you
+    click Stop in game. Within about 1.3 s of Stop it springs back.
+- **W-3 (an updraft, and leaves it throws).**
+  - *Setup:* close the bench's window, then start it with vfx_bench.bat. Click New. Keep Stays (D) and tick Permanent
+    (until Stop).
+  - *Do:*
+    - Press Esc. Under Wind, click Up. Set Reach 12, Each gust lasts 1.5 and Again every 1. Click Add wind.
+    - Press Esc again. In Build from parts pick Particle Leaves, Emission Drifting motes and Motion Still (Height 1).
+      Click Add as a new emitter.
+    - In that emitter's card, under Motion, tick Blown by the wind.
+  - *Expect on the stage:* wind_up's ring and arrows. The 3 arrows up the figure point straight up, and the ground
+    arrows point outward. Each second the drifting leaves are thrown upward and out.
+  - *Then in game:* click Play in game. Each second the leaves near you are flung upward, several metres. A cloak, robe
+    or long hair lifts. The grass round you bends outward, not up: the engine can't push grass up. Report how strong the
+    leaves' throw looks; the game's push is per frame, so it is stronger at a lower frame rate.
