@@ -114,6 +114,13 @@ quoted here, as in PLAN.md.
   *Confirmed (owner, 2026-11-22: "confirmed keys pahse 3 choices"):* Key on an emitter also records its colour and size;
   a colour or size change on a group of copies moves their keys; game effects that key their own colour or size animate
   in the preview.
+  *Opacity keyed (the owner, 2026-11-24: "for the n5_zot effect I'm trying to get the magic circle (in the "runes") row
+  to disappear before the loop starts - just like the 3d dome - but I can't figure out a way to do this. Is the becaue
+  opacity is still unkeyable?"):* yes - phase 3 keyed an emitter's colour and size, not its Opacity at birth / at the
+  end (only shown, and scaled, where a game effect keys its own); the dome is a plane, faded by its own timing. The
+  draft (`<anim>_alpha_start`, `_alpha_end`) and WriteVfxModel (alphaStartkey / alphaEndkey) already carry them.
+  *Decided (owner, 2026-11-24):* "yes, make opacity keyable" - an emitter's Opacity at birth and at the end keyed as
+  its colour and size are.
 - **A chunk model's own emitters** (#172, DE-1's smoke; the owner, 2026-11-22: "Adding a new node that explodes rock
   chunks works but the node also sends up smoke in-game when it should only use the meshes"). Found: a chunk emitter
   draws no sprite (RenderNothing; its texture - fxpa_cloud02 too, which the game doesn't have - does nothing), but each
