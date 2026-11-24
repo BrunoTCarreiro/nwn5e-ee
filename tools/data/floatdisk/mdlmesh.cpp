@@ -27,7 +27,8 @@
 //                                         stands over each footprint (data/tile_columns.h: what stands on it or rises
 //                                         from it, not what floats over it): the list's lines "<file.mdl> <floor z>
 //                                         <x0> <x1> <y0> <y1> [<floor z> <x0> ...]" - for each footprint "column <file>
-//                                         <its index> <top>"; "# model <file> unreadable <why>"
+//                                         <its index> <top> <cover along x> <cover along y>" (data/tile_columns.h's
+//                                         SideCoverage: how much of its sides it fills); "# model <file> unreadable <why>"
 //   mdlmesh --emitters <file.mdl>...      (#184: tools\data\spell_mask.js) each compiled model's emitter headers, the
 //                                         animations' copies too (ReadEmitterTextures): "# model <file> compiled", then
 //                                         "texture <node> <update> <texture>" ("-" for none); "# model <file> ascii"
@@ -274,7 +275,11 @@ int main(int argc, char** argv) {
       const std::vector<data::ColumnTri> tris = DrawnTriangles(effect);
       float floor_z = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0;
       for (int i = 0; words >> floor_z >> x0 >> x1 >> y0 >> y1; ++i) {
-        std::printf("column %s %d %.3f\n", file.c_str(), i, data::StandingTop(tris, x0, x1, y0, y1, floor_z));
+        const float top = data::StandingTop(tris, x0, x1, y0, y1, floor_z);
+        float cover[4] = {0, 0, 0, 0};
+        data::SideCoverage(tris, x0, x1, y0, y1, floor_z, top, cover);
+        std::printf("column %s %d %.3f %.3f %.3f %.3f %.3f\n", file.c_str(), i, top, cover[0], cover[1], cover[2],
+                    cover[3]);
       }
     }
     return 0;

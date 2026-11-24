@@ -138,11 +138,12 @@ function derive({ res, names, reader, twoDa }) {
     fs.writeFileSync(listFile, list.join("\n") + "\n");
     const said = execFileSync(reader, ["--columns", listFile], { encoding: "latin1", windowsHide: true, maxBuffer: 64 << 20 });
     for (const line of said.split(/\r?\n/)) {
-      let m = line.match(/^column (.+) (\d+) (-?[\d.]+)$/);
+      let m = line.match(/^column (.+) (\d+) (-?[\d.]+)(?: ([\d.]+) ([\d.]+)(?: ([\d.]+) ([\d.]+))?)?$/);
       if (m) {
         const model = path.basename(m[1], ".mdl").toLowerCase();
         if (!tops.has(model)) tops.set(model, []);
-        tops.get(model)[Number(m[2])] = Number(m[3]);
+        tops.get(model)[Number(m[2])] = { top: Number(m[3]), cover: m[4] === undefined ? null : [Number(m[4]), Number(m[5])],
+          solid: m[6] === undefined ? null : [Number(m[6]), Number(m[7])] };
         continue;
       }
       m = line.match(/^# model (.+?) unreadable/);
@@ -159,13 +160,15 @@ function derive({ res, names, reader, twoDa }) {
   ];
   const f = (x) => (Math.round(x * 1000) / 1000).toString();
   let rows = 0, low = 0, footprintsSeen = 0;
+  const boxes = [];  // every footprint measured: { model, print, top, cover }
   const tilesWith = new Set();
   for (const w of wanted) {
     const t = tops.get(w.model);
     if (!t) continue;
     w.prints.forEach((p, i) => {
       footprintsSeen++;
-      const top = t[i];
+      const top = t[i] && t[i].top;
+      boxes.push({ model: w.model, print: p, top, cover: t[i] && t[i].cover, solid: t[i] && t[i].solid });
       if (top === undefined || top - p[4] < MIN_HEIGHT) { low++; return; }
       out.push(`${w.model} ${f(p[0])} ${f(p[1])} ${f(p[2])} ${f(p[3])} ${f(p[4])} ${f(top)}`);
       rows++;
@@ -174,7 +177,7 @@ function derive({ res, names, reader, twoDa }) {
   }
   out.push(`# rows ${rows} tiles ${tilesWith.size} of ${models.size} in ${tilesets.length} tilesets; footprints ${footprintsSeen}, ` +
     `${low} under ${MIN_HEIGHT} m; models unread ${misses}, binary walkmeshes skipped ${binary}`);
-  return { text: out.join("\n") + "\n", rows, tiles: tilesWith.size, models: models.size, tilesets: tilesets.length,
+  return { text: out.join("\n") + "\n", boxes, rows, tiles: tilesWith.size, models: models.size, tilesets: tilesets.length,
     footprints: footprintsSeen, low, misses, binary };
 }
 

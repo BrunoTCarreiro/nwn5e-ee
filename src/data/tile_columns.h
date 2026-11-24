@@ -24,4 +24,15 @@ constexpr float kColumnGap = 0.25f;
 // The top of what stands on the footprint (x0..x1, y0..y1 at `floor_z`): `floor_z` when nothing does.
 float StandingTop(const std::vector<ColumnTri>& tris, float x0, float x1, float y0, float y1, float floor_z);
 
+// The see-through check (owner, 2026-11-24: "Go with your picks" - a box that is mostly gaps - bars, railings, grates,
+// an open fence - dropped, a solid one kept): how much of the box's sides what stands on the footprint fills, seen
+// square to them - its silhouette along x (on the box's y-z face) and along y (on its x-z face), each the share of a
+// kCoverGrid x kCoverGrid grid of points over the face, from the floor to `top`, that a triangle covers. out[0] along x,
+// out[1] along y; 0 when nothing stands there. out[2], out[3]: each silhouette's solidity - within its own extent,
+// each grid row's and column's covered share from its first covered point to its last, the rows' mean and the
+// columns' mean, the lower (bars low, a small solid thing in a big box high). The count only (2026-11-24).
+constexpr int kCoverGrid = 24;
+void SideCoverage(const std::vector<ColumnTri>& tris, float x0, float x1, float y0, float y1, float floor_z, float top,
+                  float out[4]);
+
 }  // namespace data
