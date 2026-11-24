@@ -8063,6 +8063,66 @@ slightly wider"; at station 3, "it's a column connected to the wall by an arch" 
   2 stones (a grave marker), 1 metal frame, 7 other - narrow solid things, a fifth to two-fifths of a 0.5 m cell wide or
   straddling two, fall under the 0.4 fill and go; a tree trunk is the SRD's own example of Three-Quarters Cover.
   Choices put to the owner.
+  *Fixed (no version):* the fit fix - bugs in the decided design (B keeps "a solid one", and "a thin figure on a wide
+  base keeps its shape"), so built without a new pick: src/data/tile_columns (tests TileFitTightFallback,
+  TileFitShapePick, TileFitHangingChain; TileFitFootprints' cage now "nothing across the gaps"), mdlmesh --columns and
+  --bitmaps, tile_bounds.js, check_derived.js.
+  - **The tight fallback.** Where the kept cells leave a narrow solid thing out - a trunk or a sapling, a cactus, a
+    post, a bed post - it's boxed at its own extent: each solid piece of what stands on the footprint (triangles joined
+    by their shared corners), at four heights a band, the segments it cuts (those within 2 cm one section: a trunk's
+    ring, a stem, a branch); a band's overlapping sections one box, from its lowest height to its highest and never
+    past the piece's own bottom or top; kept where the kept cells cover under three-quarters of it and the cells under
+    it have real fill; stacked on the piece's box in the band under it while their union is at most twice the smaller
+    (a trunk narrowing up stays one box, a post carrying a crossbar keeps its own width under it). A section wider than
+    0.75 m either way is the cells' to fit (an arch's span: a solid thing that wide fills its cells).
+  - **Solid or a plane, by evidence, not names.** The material: a mesh's transparencyhint above 0, or a texture whose
+    alpha cuts it out - its alpha channel's mean under 0.6 (BioWare's DDS header gives it; a TGA's pixels): 283 of the
+    tile models' textures, tree foliage (0.22-0.52), grass cards (0.44), ferns (0.30), grates, rails, cages, fences,
+    chains; the solid things' atlases with a few cut-out bits sit at 0.63-0.92, bark, wood and walls at 1.00.
+    tile_bounds.js asks mdlmesh --bitmaps for the textures, then hands --columns the cut-out ones. The geometry: a
+    piece is solid when its faces lie in three planes or more and it's 2 cm deep or more (its least extent along its
+    own faces' normals) - a trunk, a post, a cactus stem, a trunk drawn as its front half; a sheet (one plane, a
+    two-sided one's back faces in it), a fold, a corner of two sheets or two crossed (two planes), a slat under 2 cm,
+    isn't. The see-through never stands as a fallback box.
+  - **The fill gate (the data's pick).** "Real fill" is one of a cell's 16 rays blocked: at 0.15 four bed posts, a
+    cactus and a sapling stayed dropped (their cells' fill 1/8 and 1/16) and the table had 15,112 boxes; at 1/16 none
+    did, 15,332; with no gate 15,360. The thinnest things the rays never meet (a stem between two rays 12.5 cm apart)
+    stay unboxed: they block next to nothing either.
+  - **The two measurement bugs.** The triangles are picked over the footprint's own shape (its walkmesh faces, within
+    0.2 m: a planter's rim 10-15 cm off its octagon counts, the stone block 25 cm and more off tic01_o06_01's diamond
+    doesn't), not its rectangle. A see-through piece reaching more than 0.75 m under the floor hangs into a pit and
+    doesn't stand (the pit's chain, 1.4 m down to the 7 m fitting); a solid one does (of the 138 footprints with a
+    piece that far down, the rest are a dock's planks and posts in the water, a canal's rim, a well's).
+  - **Bars.** A bar is a solid thing too: one the rays meet is boxed at its own few centimetres, sight still passing
+    between bars (the gaps are never boxed); most of the game's bars, grates, rails and cages are see-through by their
+    material anyway.
+  - **The numbers (2026-11-24's count).** 13,440 boxes became 15,332 (data\tile_bounds.txt 736 KB; the generator about
+    45 s, cached); 2,242 footprints fitted, 9 dropped as all gaps (was 122). Of the 122: trunks and saplings 56 of 56
+    back (tcm02_a22_02's 6 x 12 cm sapling, trm02_f02_02's, trs02_j02_01's three), cacti 13 of 13 (ttd01_c02_01,
+    i01_01, s04_01: clumps of stems 2-5 cm, boxed stem by stem), posts, poles, spears and tusks 9 of 12 (tti01_l04_01,
+    ttr01_u07_01; not ttd01_p16_01's pole drawn as one triangle, a plane, nor two tusk clusters, low or flat), bed posts
+    and shelves 6 of 6 (tin01/tni01_d02_03), stones 2 of 2 (tno01_o10_18's grave marker, ttu01_v18_01's rock), the
+    metal frame (tdm01_s11_01), the chains' two (tdc01_s08_01: the metal stand the chain hangs from, 13 cm; the chain
+    itself see-through), foliage and grass 19 of 23 (six of them posts with flowers at their foot, a mushroom, and 12
+    clumps of grass and reeds modeled as closed opaque tubes 7-11 cm wide - no alpha channel, no transparencyhint: the
+    evidence can't tell them from a sapling; the grass and fern cards stay dropped), other 4 of 7 (not a hollow log
+    1.3 m long, a cobbled patch 0.3 m high, a trim's flat strips). Six kept before have nothing now, all the shape pick
+    or the pit: the pit twice (tic01/tni02_o06_01), a stream's plane off the shape three times (tno01_b54_02,
+    trm02/trs02_g24_02), a neighbour's rock in a rectangle's corner (ttu01_p05_01).
+  - **Shrunk trunks among the kept.** The cells had cut trunks in the kept footprints too: of the 2,127 kept, 1,093 got
+    fallback boxes, 410 of the 535 with a tree's bark on them (the Field's own tree, ttr01_o01_01: its trunk above
+    1.9 m and its limbs, four boxes).
+  - **Per area and the cost.** The largest, Chapter 2's m2q2e, 538 -> 680 boxes, its worst line's tests 44 -> 49; the
+    worst line anywhere Chapter 1's warehouse, 41 -> 51 (475 boxes); XP1's wizard_004 534 -> 573; the Test Grounds'
+    field 191 -> 456 (63 tiles of ttr01_o01_01), the hall 88 -> 176, the Cells 8 -> 3. At 51 tests the cap (50,000 box
+    tests a second) holds about 980 such lines a second. Every Test Grounds cover station's line meets the same tile
+    boxes as before (cover_tile3's two, the column) but cover_tree's, which meets the trunk's.
+  - **The widths (the same count).** 2 cm deep: 4 cm changed 6 boxes; 0.75 m wide: 1.5 m added 428 boxes (rocks' open
+    shells, hollow logs - things their cells saw mostly gaps in). Without the cut-out textures 138 boxes
+    more: foliage drawn with transparencyhint 0 (a crown as a cone, grass cards) boxed as solid.
+  - **The Test Grounds.** A tree tile in the Field (ttr01_t17_01 at 6,1: four young trees, trunks 0.2-0.3 m, two of
+    them dropped by the finer fit, the station's among them) and its station cover_tree: the trunk 2.3 m ahead, the guard 5 m. (The Field's other
+    63 tiles carry a big tree each, ttr01_o01_01, whose trunk the cells had kept.)
   *Not built - the same fit for the placeables (owner, of the hall's statue: "the base of the statue might be wider,
   but the statue itself is quite thinner"):* placeable_bounds.js would ask mdlmesh for a fit over each placeable
   model's own bounds (every drawn triangle, no footprint), several rows per placeables.2da row; the DLL's bounds map
