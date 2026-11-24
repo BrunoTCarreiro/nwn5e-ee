@@ -93,14 +93,17 @@ else:
         check("%s: a name !go takes" % tag, len(tag) - len("n5test_cast_") <= 20)
 
     # #166 tile blockers, step 1 (owner, 2026-11-23: "plan the tile blockers" - "do steps 1 and 2"): the tile
-    # stations (n5test_cast_cover_tile*) - an obstacle in a tile's own walkmesh, tall (walkmesh.features: the Cells'
-    # feature tiles, each at its spot as laid out) or flat (walkmesh.footprints: the hall's wall columns); each mark
+    # stations (n5test_cast_cover_tile*, and the Field's n5test_cast_cover_tree: the fit fix, 2026-11-24) - an obstacle
+    # in a tile's own walkmesh, tall (walkmesh.features: the Cells' feature tiles, each at its spot as laid out) or flat
+    # (walkmesh.footprints: the hall's wall columns, the Field's tree tile's trunks); each mark
     # facing one's centre 2-2.5 m ahead, the mark and its guard's spot (5 m ahead) on walkable floor, the obstacle
     # between them (seen from above, the guard's line crosses it), a brazier within 4 m, a name !go takes.
     game = gamedata.Game(game_dir)
     materials = walkmesh.surfacemat(game.resource("surfacemat", 2017).decode("latin1"))
-    tile_areas = [a for a in layout["areas"]
-                  if a.get("features") or any(w["tag"].startswith("n5test_cast_cover_tile") for w in a["waypoints"])]
+    def tile_station(tag):
+        return tag.startswith("n5test_cast_cover_tile") or tag == "n5test_cast_cover_tree"
+
+    tile_areas = [a for a in layout["areas"] if a.get("features") or any(tile_station(w["tag"]) for w in a["waypoints"])]
     for area in tile_areas:
         tileset = gamedata.read_set(game.resource(area["tileset"], gamedata.SET).decode("latin1"))
         are = gffjson.read_gff(entries[(area["resref"], 2012)])["root"]
@@ -122,9 +125,11 @@ else:
                 elif materials.get(m, (1, 1))[1] == 1:
                     walkable.append(at)
             found = walkmesh.features(faces, materials)
+            flat = walkmesh.footprints(faces, materials)
             if wanted:
-                check("%s: %s has a feature in its walkmesh" % (area["resref"], model), len(found) >= 1, len(found))
-            for f in found + walkmesh.footprints(faces, materials):
+                check("%s: %s has an obstacle in its walkmesh (a feature or a flat footprint)" % (area["resref"], model),
+                      len(found) + len(flat) >= 1, (len(found), len(flat)))
+            for f in found + flat:
                 b = f["box"]
                 centres.append(walkmesh.placed(((b[0] + b[1]) / 2, (b[2] + b[3]) / 2, 0.0), tx, ty, k))
                 obstacles.append([walkmesh.placed(p, tx, ty, k) for tri in f["faces"] for p in tri])
@@ -142,7 +147,7 @@ else:
 
         git = gffjson.read_gff(entries[(area["resref"], 2023)])["root"]
         lights = [(p["X"][1], p["Y"][1]) for p in git["Placeable List"][1] if p["TemplateResRef"][1] == "plc_brazier"]
-        stations = [w for w in git["WaypointList"][1] if w["Tag"][1].startswith("n5test_cast_cover_tile")]
+        stations = [w for w in git["WaypointList"][1] if tile_station(w["Tag"][1])]
         if area.get("features"):
             check("%s: a cover mark for each feature tile" % area["resref"], len(stations) >= len(area["features"]),
                   [w["Tag"][1] for w in stations])

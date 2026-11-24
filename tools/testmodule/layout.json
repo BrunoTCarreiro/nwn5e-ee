@@ -13,6 +13,7 @@
       "tileset": "ttr01",
       "terrain": {"g": "Grass"},
       "corners": ["ggggggggg", "ggggggggg", "ggggggggg", "ggggggggg", "ggggggggg", "ggggggggg", "ggggggggg", "ggggggggg", "ggggggggg"],
+      "features": [{"tile": [6, 1], "model": "ttr01_t17_01", "orientation": 0}],
       "flags": 4,
       "light": {"is_night": 0, "day_night": 0, "lighting_scheme": 0, "shadow_opacity": 40, "sun_shadows": 1,
                 "sun_ambient": 7895160, "sun_diffuse": 15263976, "sun_fog": 0, "sun_fog_color": 0,
@@ -21,9 +22,11 @@
       "placeables": [
         {"template": "plc_flag1", "x": 34, "y": 30, "bearing": 0},
         {"template": "plc_flag1", "x": 34, "y": 40, "bearing": 0},
-        {"template": "plc_flag1", "x": 34, "y": 50, "bearing": 0}
+        {"template": "plc_flag1", "x": 34, "y": 50, "bearing": 0},
+        {"template": "plc_brazier", "x": 64.0, "y": 10.5, "bearing": 0}
       ],
-      "waypoints": [{"tag": "n5test_cast_field", "name": "Cast mark: the field", "x": 40, "y": 20, "facing": 90}]
+      "waypoints": [{"tag": "n5test_cast_field", "name": "Cast mark: the field", "x": 40, "y": 20, "facing": 90},
+                    {"tag": "n5test_cast_cover_tree", "name": "Cover mark: a tree's trunk (t17)", "x": 65.1, "y": 12.66, "facing": 0}]
     },
     {
       "resref": "n5test_hall",

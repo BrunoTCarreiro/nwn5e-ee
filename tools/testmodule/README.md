@@ -60,8 +60,13 @@ In the game: **New Game → Other Modules → nwn5e Test Grounds**.
     shaft, standing or crouched; half a metre out from the wall, only its base covers you.
   - `!go cover_tile4`, in The Cells: tic01_o06_01's pit - a no-walk hole in the floor (its walls below the floor) with
     a chain hanging into it from a fitting at the ceiling - its line across the pit's southern part, south of the
-    chain: nothing stands in the way, so you're seen across it (no cover). The chain's densest stretches are three
-    small boxes; the stone block in the room's north-west corner is the walkmesh's own (Total by the tileset).
+    chain: nothing stands in the way, so you're seen across it (no cover). Nothing of it is boxed (the fit fix: the
+    chain's mesh is drawn see-through and hangs into the pit, and the stone block beside it is off the pit's diamond);
+    the stone block in the room's north-west corner is the walkmesh's own (Total by the tileset).
+  - `!go cover_tree`, in the Field (its tile 6,1: ttr01_t17_01, four young trees; the Field's other tiles' big trees
+    were boxed before): a tree's trunk 2.3 m ahead, 0.2-0.3 m across - a flat no-walk patch in the walkmesh whose
+    trunk the finer fit dropped, boxed since the fit fix at its own width, a box a band up to 2.7 m: behind it,
+    Three-Quarters or Total Cover from the guard 5 m ahead.
   - breakable (#184): in the lower hall among the pillars, a bookcase that isn't plot (15 HP) - to break under a spell
     or a weapon: cover from it drops at once, and a lasting spell's look (a Fog Cloud) fills in behind it.
 - The Spell & Attack Bench's Play in game stands you on the area's mark first.
