@@ -3751,6 +3751,12 @@ Q6 A, Q7 A for Fly, Conjure Animals and Phantom Steed, Q8 A, Q9 A (1a and 1b now
 - **Q1:** "Can we select the level threshold of the spell that would trigger the counter? Or mauybe more fine grained
   somehow, like "fireball" specifically." Open: the answer, settings on Counterspell (a lowest level, spells always or
   never countered), put to the owner on 2026-11-24. Decided before 1b is built.
+  *Decided (owner, 2026-11-24):* "it's good", on the proposal: Counterspell taken automatically (Q1 A) under four
+  settings beside the other reaction switches. (1) Counter from level: Off, or 1+ to 9+, default 3+. (2) Always and
+  never countered, by spell name, over the level - set on a "Spells seen" radial page (the last spells enemies cast
+  near you, each Always, Never or By level) or by `!counter always <spell>`. (3) Only spells aimed at me or my party:
+  on or off, default off. (4) NPCs with Counterspell use the same defaults. The spell's name and level are known as
+  its cast begins - no check to recognise it.
 - **Q3:** "All flamable objects start burning, if they can be lit they are also lit. Being on fire should also make an
   object a source of light if it doesn't yet." A flammable object in Fireball's area that isn't worn or carried
   starts burning (SRD 5.2.1's Burning hazard: 1d4 Fire damage at the start of each of its turns until put out); one
