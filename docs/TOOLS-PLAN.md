@@ -174,6 +174,18 @@ quoted here, as in PLAN.md.
   datailes by the dev layer, drew the old blade over the shipped sword - moved to saved_backup\ on 2026-11-23).
   *Decided (owner, 2026-11-24: "Go with your picks", on five recommendations):* Save warns when the name is one nwn5e ships, and offers
   a copy name (n5_swp_idle_2, say).
+  *Built (nwn5e-tools d0015a7, 0a09f27, 3bd6d5f; #185):* vfx_bench/shipped.js reads the shipped model names fresh at each
+  request (about 50 ms): the checkout's datailes *.mdl and tools\datafx drafts, the build's datailes (build_derived.js's
+  models), the private layer's files, build\served, and every model the visualeffects rows name (their *_Node columns
+  but NWN5E_Node, LowQuality, LowViolence) - 2,477 names on the real checkout. Only a model name counts: a draft is
+  saved\<name>.mdl. The effect Save answers 409 for a shipped name, with where it ships and a free copy name
+  (<name>_2, _3 ..., free in saved\, the shipped list and the game's effect models, cut to 16 characters);
+  `?overwriteShipped=1` saves, asked again at every save. The page's box: Save as <copy> (the default), Save over the
+  shipped effect (the status red, naming the files to delete to undo it), Cancel or Esc. A draft in Yours under a
+  shipped name reads "a name nwn5e ships" and warns when opened. The Composer's spell meshes ask before an n5m_ name
+  nwn5e ships (Save over or Cancel); an area's effects skip shipped names as they skip other areas'. Checks:
+  check_shipped.js (17), check_composer_server.js, browser_check.mjs (155 ok), the other bench checks; 18 of 18
+  breaks caught. check_composer.js's "the disk's adapter round trip" fails on main before this too (open).
 
 ## Handoff, 2026-11-21 (the animation session -> the mechanics session)
 
