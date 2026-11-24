@@ -1009,6 +1009,11 @@ int NpcBonusRepeatChance(int intelligence, int wisdom, int base, int per_mod) {
 
 bool NpcBonusRepeats(int chance, int d100) { return d100 >= 1 && d100 <= chance; }
 
+bool NpcRepeatRoundNow(uint32_t rounds_then, uint32_t rounds_now, long long ms_since) {
+  if (rounds_now != rounds_then) return ms_since >= kNpcRepeatHalfRoundMs;
+  return ms_since >= kNpcRepeatNoRoundMs;
+}
+
 TouchReach BonusSpellTouchReach(int feet, bool out_of_reach, bool walked) {
   if (!out_of_reach) return TouchReach::kCast;
   const bool touch = feet > 0 && feet <= kDragonsBreathTouchFeet;  // within 5 feet: a touch

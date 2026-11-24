@@ -4496,6 +4496,39 @@ build 2" block, rules/spells2024.h's numbers.
   - **B2-3 Call Lightning's cloud.** Built over the first point aimed at (within 120 feet), later bolts within 60 feet
     of it. A: as built. B: the cloud over the caster (every bolt within 60 feet of where it stood). Recommended: A.
 
+*Fixed (owner's CL-7, 2026-11-24):* the owner on 0.99.149: "CL-7: didn't manage to get casted on again" ("The rest are
+fine").
+- **What the log showed.**
+  - The orc archer 0x69 (nw_orcb) cast Call Lightning by `!castat 11` at 22:52:46 and again at 22:53:08, and held it
+    until 22:55:14: a failed Concentration save, "Call Lightning ends - the storm clears (1 bolt(s))".
+  - From 22:53:10 to 22:53:55 it shot at the player every 5.0 s from about 14 m, with nothing paused. The player stood
+    at the cloud's centre (bolt 1 "0.0 m from the cloud's centre") and never attacked (no trace line).
+  - The spells' log budget had room (104 "spells2024:" lines of its 400), yet the session has no "by chance" line.
+  - So the repeat's per-round driver ran (it noticed the storm's end) but never reached the chance roll. Before the
+    roll it had four gates: the engine's "in combat" flag (+0x700); a combat round of the orc's counted since its last
+    ask (CombatRoundsEnded, counted only at CNWSCombatRound::EndCombatRound); a living enemy attack target; and under
+    the cloud and seen.
+  - The last two held by the log's positions (the target at the cloud's centre, no "target unseen" in its attacks).
+    The stop was in the first two.
+  - The orc's attacks came 5.0 s apart, not on NWN's 6-second round. Heat Metal's and Spiritual Weapon's NPC repeats,
+    the same driver, passed (S2-34c, S2-19r) against melee orcs the player fought back. The archer that was never
+    fought back is the case where no round end was counted.
+  - DT-6 didn't run its repeat either. Its orc (0x65, also an archer) did nothing for the first four `!castat 188` (it
+    was searching a Fog Cloud for the player). It cast at 22:57:16, missed, and was down at 22:57:19, before any later
+    round of its own. DT-6 passed on the cast alone.
+- **The fix.** One driver for the four NPC repeats - Spiritual Weapon: Strike, Heat Metal: Again, Call Lightning: Again
+  and Vampiric Touch: Again (NpcRepeatTurn; rules::NpcRepeatRoundNow).
+  - Fighting is the in-combat flag or an attack target.
+  - A round is a counted round end, half a round (3 s of game time) after the last ask, or, with none counted, 7 s of
+    game time; the cast counts as the first ask. A melee NPC whose rounds end every 6 s is asked as before.
+  - Each reason a repeat isn't tried is logged once a caster ("... not tried this round - <reason>"), and a clock
+    ask says "no round end counted for it in 7 s of game time: asked by the clock". A retest will show which gate it
+    was.
+- **CL-1's green rain** is the placeholder's own art: row 119 borrows Storm of Vengeance's models (vps_storm), whose
+  rain is the game's green acid rain. It's not a tint or a row error, so it's left for the look pass with the cloud and
+  the darkening.
+- Test NpcRepeatRoundAsked; 6 of 6 mutations caught; test.bat 800 ok. Retests CL-7b, DT-6b.
+
 ## Open decisions (owner)
 
 Still open (2026-10-29) - 2, 6 and 7, tracked as issues #22, #38 and #51. 1, 3,

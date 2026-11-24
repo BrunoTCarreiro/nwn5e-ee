@@ -215,3 +215,16 @@ TEST(Level3Build2Quickbar) {
   CHECK_EQ(std::find(all.begin(), all.end(), kFeatCallLightningAgain) != all.end(), true);
   CHECK_EQ(std::find(all.begin(), all.end(), kFeatVampiricTouchAgain) != all.end(), true);
 }
+
+// The owner's CL-7 (2026-11-24: "didn't manage to get casted on again"): an NPC caster's repeat asked once a round of
+// its own - a counted round end, half a round after the last ask; with none counted (CL-7's archer), every 7 s.
+TEST(NpcRepeatRoundAsked) {
+  CHECK_EQ(NpcRepeatRoundNow(4, 5, 6000), true);   // a round ended since: asked
+  CHECK_EQ(NpcRepeatRoundNow(4, 5, 3000), true);
+  CHECK_EQ(NpcRepeatRoundNow(4, 5, 2999), false);  // not twice in half a round
+  CHECK_EQ(NpcRepeatRoundNow(4, 4, 6999), false);  // no round end, not yet 7 s
+  CHECK_EQ(NpcRepeatRoundNow(4, 4, 7000), true);   // none counted: the clock asks
+  CHECK_EQ(NpcRepeatRoundNow(4, 4, 0), false);     // the cast itself
+  CHECK_EQ(NpcRepeatRoundNow(4, 5, -1), false);    // a clock behind (a new game): not yet
+  CHECK_EQ(NpcRepeatRoundNow(9, 2, 4000), true);   // a count that went back still differs
+}

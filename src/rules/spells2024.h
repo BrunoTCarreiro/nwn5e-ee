@@ -758,6 +758,14 @@ constexpr int kNpcBonusRepeatLeast = 10;
 constexpr int kNpcBonusRepeatMost = 95;
 int NpcBonusRepeatChance(int intelligence, int wisdom, int base, int per_mod);
 bool NpcBonusRepeats(int chance, int d100);  // the d100 (1-100) at or under the chance
+// The owner's CL-7 (2026-11-24: "didn't manage to get casted on again"): when an NPC caster's repeat is asked - once
+// a round of its own. A combat round of its that ended since the last ask (`rounds_now` past `rounds_then`) asks once
+// half a round (3 s of game time) has gone by since it; with no round of its ending (an archer that's never fought
+// back: CL-7's orc attacked every 5 s and no round end was counted for it), the clock asks every 7 s. `ms_since` is
+// game time since the last ask (the cast the first).
+constexpr long long kNpcRepeatHalfRoundMs = 3000;
+constexpr long long kNpcRepeatNoRoundMs = 7000;
+bool NpcRepeatRoundNow(uint32_t rounds_then, uint32_t rounds_now, long long ms_since);
 
 // 3 ("Walk over and cast"): a touch Bonus Action spell (Dragon's Breath) at a willing creature out of reach - the caster
 // walks to it, as NWN's own touch spells do, then casts; every check is made before the walk and again at its end.

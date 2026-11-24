@@ -5557,6 +5557,7 @@ struct SpiritWeapon {
   float x = 0.0f, y = 0.0f, z = 0.0f;  // where the force is (where its last move ends: the rules measure from here)
   uint32_t force = 0;                  // its marker
   uint32_t rounds = 0;                 // an NPC caster's round it last struck in
+  uint64_t npc_at = 0;                 // ... and when (game ms; the cast the first: CL-7's fix)
   uint64_t made = 0;                   // game ms: the first marker made (looked at 2 s on, once)
   bool checked = false;
   ForceFlight flight;                  // a flight on its way
@@ -6010,6 +6011,7 @@ void SpiritualWeapon(uint32_t self, void* caster, const rules::Spell2024& spell)
   weapon.slot = cast.slot;
   weapon.modifier = CastModifier(caster, weapon.class_slot);
   weapon.rounds = CombatRoundsEnded(self);
+  weapon.npc_at = GameMs();
   Mark(self, spell, Hex(self), row,
        MarkLook{kTagSpiritWeapon, "EffectIcon(EFFECT_ICON_DAMAGE_INCREASE)", SecondsScript(rules::kSpiritualWeaponMinutes),
                 "VFX_IMP_HEAD_HOLY"});
@@ -6057,6 +6059,7 @@ bool SpiritualWeaponAtSpot(void* creature, uint32_t id, const SpellOrder& order)
   weapon.slot = chosen >= spell->level ? chosen : spell->level;
   weapon.modifier = CastModifier(creature, order.class_slot);
   weapon.rounds = CombatRoundsEnded(id);
+  weapon.npc_at = GameMs();
   Mark(id, *spell, Hex(id), weapon.row,
        MarkLook{kTagSpiritWeapon, "EffectIcon(EFFECT_ICON_DAMAGE_INCREASE)", SecondsScript(rules::kSpiritualWeaponMinutes),
                 "VFX_IMP_HEAD_HOLY"});
@@ -6451,6 +6454,7 @@ struct Heat {
   uint32_t rounds = 0;      // its cast's turn: the caster's ended rounds then, and when
   uint64_t at = 0;
   uint32_t npc_rounds = 0;  // an NPC caster's round it last burned in
+  uint64_t npc_at = 0;      // ... and when (game ms; the cast the first: CL-7's fix)
   uint64_t look_at = 0;     // its look last refreshed (game ms)
   rules::HeatSizzle sizzle = rules::HeatSizzle::kNone;  // where its sizzle plays now
   uint32_t sizzle_key = 0;  // ... from whom (the holder or wearer), or the item it's lying at
@@ -6874,6 +6878,7 @@ void HeatMetal(uint32_t self, void* caster, const rules::Spell2024& spell) {
     heat.slot = slot;
     heat.rounds = CombatRoundsEnded(self);
     heat.npc_rounds = heat.rounds;
+    heat.npc_at = GameMs();
     heat.at = GameMs();
     Mark(self, spell, Hex(self), row,
          MarkLook{kTagHeat, "EffectIcon(EFFECT_ICON_DAMAGE_INCREASE)", SecondsScript(rules::kHeatMetalMinutes),
@@ -7102,6 +7107,42 @@ bool Level2FeatGuard(void* creature, uint32_t id, int feat) {
 // The owner's build 1b answer 1 (2026-11-22: "make it a probability dependent on their int/wis, whichever one is
 // highest"): an NPC caster's own Bonus Action repeat, by chance each round it could (rules::NpcBonusRepeatChance, the
 // ini's npc_bonus_repeat_base / _per_mod); its Bonus Action spent only when it happens. Each roll logged.
+// The owner's CL-7 (2026-11-24): an NPC caster's repeat - Spiritual Weapon: Strike, Heat Metal: Again, Call Lightning:
+// Again, Vampiric Touch: Again - asked once a round of its own while it fights (rules::NpcRepeatRoundNow). Before,
+// each asked only in a round the engine's EndCombatRound counted for it and with its +0x700 "in combat" flag set:
+// CL-7's archer (0x69, 0.99.149's log) attacked every 5.0 s for two minutes with its Call Lightning held and was
+// never asked - no "by chance" line in the session. Now: fighting is that flag or an attack target; a round is a
+// counted round end or, failing one, 7 s of game time. Each reason a repeat isn't tried is logged once a caster.
+std::unordered_map<uint64_t, std::string> g_npc_skips;  // (caster, what) -> the last reason logged
+
+void NpcRepeatSkipped(uint32_t id, const char* what, const char* why) {
+  const uint64_t key = (static_cast<uint64_t>(id) << 32) | (std::hash<std::string>()(what) & 0xFFFFFFFFu);
+  std::string& last = g_npc_skips[key];
+  if (last == why) return;
+  last = why;
+  if (g_npc_skips.size() > 1024) g_npc_skips.clear();
+  if (LogSlot()) Log("spells2024: 0x%08X %s not tried this round - %s", id, what, why);
+}
+
+bool NpcRepeatTurn(void* creature, uint32_t id, uint32_t* rounds_then, uint64_t* at_then, const char* what) {
+  if (IsPlayerCreature(creature)) return false;
+  const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
+  const bool target = foe != 0 && foe != ee::kObjectInvalid;
+  if (!Field<int32_t>(creature, ee::kCreatureInCombat) && !target) return false;  // not fighting
+  const uint64_t now = GameMs();
+  const uint32_t rounds = CombatRoundsEnded(id);
+  if (!rules::NpcRepeatRoundNow(*rounds_then, rounds,
+                                static_cast<long long>(now) - static_cast<long long>(*at_then))) {
+    return false;
+  }
+  if (rounds == *rounds_then) {
+    NpcRepeatSkipped(id, what, "no round end counted for it in 7 s of game time: asked by the clock");
+  }
+  *rounds_then = rounds;
+  *at_then = now;
+  return true;
+}
+
 bool NpcRepeatsBonus(void* creature, uint32_t id, const char* what) {
   void* stats = StatsOf(creature);
   const int intelligence = stats ? engine::AbilityScore(stats, 3) : 10;
@@ -7163,15 +7204,14 @@ void SpiritUpdate(void* creature, uint32_t id) {
       return;
     }
   }
-  if (IsPlayerCreature(creature) || !Field<int32_t>(creature, ee::kCreatureInCombat)) return;
-  const uint32_t rounds = CombatRoundsEnded(id);
-  if (rounds == weapon.rounds) return;
-  weapon.rounds = rounds;  // an NPC's round: its Bonus Action strikes the creature it fights, if the force reaches
+  // An NPC's round: its Bonus Action strikes the creature it fights, if the force reaches.
+  if (!NpcRepeatTurn(creature, id, &weapon.rounds, &weapon.npc_at, "Spiritual Weapon: Strike")) return;
   const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
   void* target = foe != ee::kObjectInvalid ? CreatureById(foe) : nullptr;
   const rules::Spell2024* spell = rules::Spell2024Of(rules::kSpiritualWeapon);
   if (!spell || !target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe) ||
       !SpiritReaches(weapon, target)) {
+    NpcRepeatSkipped(id, "Spiritual Weapon: Strike", "no living enemy it attacks within the force's reach");
     return;
   }
   if (!NpcRepeatsBonus(creature, id, "Spiritual Weapon: Strike")) return;
@@ -7298,13 +7338,12 @@ void HeatUpdate(void* creature, uint32_t id, uint64_t now) {
     return;
   }
   if (now >= heat.look_at + kLookMs) HeatLookRefresh(id, heat);  // dropped, picked up, unequipped, another area
-  if (IsPlayerCreature(creature) || !Field<int32_t>(creature, ee::kCreatureInCombat)) return;
-  const uint32_t rounds = CombatRoundsEnded(id);
-  if (rounds == heat.npc_rounds) return;
-  heat.npc_rounds = rounds;  // an NPC's round: its Bonus Action burns again, while an enemy holds the object near
+  // An NPC's round: its Bonus Action burns again, while an enemy holds the object near.
+  if (!NpcRepeatTurn(creature, id, &heat.npc_rounds, &heat.npc_at, "Heat Metal: Again")) return;
   Holder holder;
   const rules::Spell2024* spell = rules::Spell2024Of(rules::kHeatMetal);
   if (!spell || HeatAgainNow(id, heat, &holder) != rules::HeatAgain::kOk || !engine::IsEnemy(creature, holder.id)) {
+    NpcRepeatSkipped(id, "Heat Metal: Again", "no enemy holds or wears the object within 60 feet");
     return;
   }
   if (!NpcRepeatsBonus(creature, id, "Heat Metal: Again")) return;
@@ -8127,6 +8166,7 @@ struct Storm {
   void* area = nullptr;  // the cloud's area (the caster's at the cast)
   float x = 0.0f, y = 0.0f, z = 0.0f;  // the cloud's centre, on the ground under it
   uint32_t npc_rounds = 0;  // an NPC caster's round it last called a bolt in
+  uint64_t npc_at = 0;      // ... and when (game ms; the cast the first)
   int bolts = 0;
 };
 std::unordered_map<uint32_t, Storm> g_storms;  // by caster
@@ -8296,6 +8336,7 @@ void CallLightning(uint32_t self, void* caster, const rules::Spell2024& spell) {
   storm.y = aim.y;
   storm.z = aim.z;
   storm.npc_rounds = CombatRoundsEnded(self);
+  storm.npc_at = GameMs();
   std::string cloud = kCloudMake;
   Replace(&cloud, "$X", Float(aim.x));
   Replace(&cloud, "$Y", Float(aim.y));
@@ -8329,6 +8370,7 @@ struct Drain {
   int slot = 3;
   int class_slot = -1;  // the class it was cast from (its later attacks' bonus)
   uint32_t npc_rounds = 0;
+  uint64_t npc_at = 0;  // an NPC caster's last ask (game ms; the cast the first)
 };
 std::unordered_map<uint32_t, Drain> g_drains;  // by caster
 
@@ -8421,6 +8463,7 @@ void VampiricTouch(uint32_t self, void* caster, const rules::Spell2024& spell) {
   drain.slot = SlotLevelOf(caster, spell);
   drain.class_slot = !from_item && casting_slot <= 7 ? casting_slot : -1;
   drain.npc_rounds = CombatRoundsEnded(self);
+  drain.npc_at = GameMs();
   Mark(self, spell, Hex(self), row,
        MarkLook{kTagVampiricTouch, "EffectIcon(EFFECT_ICON_DAMAGE_INCREASE)",
                 SecondsScript(rules::kVampiricTouchMinutes), "VFX_IMP_HEAD_EVIL"});
@@ -8871,17 +8914,20 @@ void StormUpdate(void* creature, uint32_t id) {
     g_storms.erase(it);
     return;
   }
-  if (IsPlayerCreature(creature) || !Field<int32_t>(creature, ee::kCreatureInCombat)) return;
-  const uint32_t rounds = CombatRoundsEnded(id);
-  if (rounds == storm.npc_rounds) return;
-  storm.npc_rounds = rounds;  // an NPC's round: a bolt at the creature it fights, under the cloud and seen
+  // An NPC's round: a bolt at the creature it fights, under the cloud and seen.
+  if (!NpcRepeatTurn(creature, id, &storm.npc_rounds, &storm.npc_at, "Call Lightning: Again")) return;
   const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
   void* target = foe != ee::kObjectInvalid ? CreatureById(foe) : nullptr;
-  if (!target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe)) return;
+  if (!target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe)) {
+    NpcRepeatSkipped(id, "Call Lightning: Again", "no living enemy it attacks");
+    return;
+  }
   float metres = 0.0f;
-  if (BoltAgainAt(id, creature, storm, target, Field<float>(target, ee::kObjectPositionX),
-                  Field<float>(target, ee::kObjectPositionY), Field<float>(target, ee::kObjectPositionZ),
-                  &metres) != rules::BoltAgain::kOk) {
+  const rules::BoltAgain now = BoltAgainAt(id, creature, storm, target, Field<float>(target, ee::kObjectPositionX),
+                                           Field<float>(target, ee::kObjectPositionY),
+                                           Field<float>(target, ee::kObjectPositionZ), &metres);
+  if (now != rules::BoltAgain::kOk) {
+    NpcRepeatSkipped(id, "Call Lightning: Again", BoltRefusalWords(now));
     return;
   }
   if (!NpcRepeatsMagic(creature, id, "Call Lightning: Again")) return;
@@ -8898,14 +8944,16 @@ void DrainUpdate(void* creature, uint32_t id) {
     if (LogSlot()) Log("spells2024: 0x%08X Vampiric Touch ends", id);
     return;
   }
-  if (IsPlayerCreature(creature) || !Field<int32_t>(creature, ee::kCreatureInCombat)) return;
-  const uint32_t rounds = CombatRoundsEnded(id);
-  if (rounds == drain.npc_rounds) return;
-  drain.npc_rounds = rounds;  // an NPC's round: the attack again at the creature it fights, within reach
+  // An NPC's round: the attack again at the creature it fights, within reach.
+  if (!NpcRepeatTurn(creature, id, &drain.npc_rounds, &drain.npc_at, "Vampiric Touch: Again")) return;
   const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
   void* target = foe != ee::kObjectInvalid ? CreatureById(foe) : nullptr;
-  if (!target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe) ||
-      engine::EdgeDistance(creature, target) > rules::FeetToMetres(5) + kSlack) {
+  if (!target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe)) {
+    NpcRepeatSkipped(id, "Vampiric Touch: Again", "no living enemy it attacks");
+    return;
+  }
+  if (engine::EdgeDistance(creature, target) > rules::FeetToMetres(5) + kSlack) {
+    NpcRepeatSkipped(id, "Vampiric Touch: Again", "the creature it attacks is beyond its reach (5 feet)");
     return;
   }
   if (!NpcRepeatsMagic(creature, id, "Vampiric Touch: Again")) return;
