@@ -3589,6 +3589,9 @@ The builds, and why each goes where it does:
     "you can start building #39" - build 2 (Call Lightning, Vampiric Touch, Spirit Guardians, Mass Healing Word,
     Revivify), with Q4 A (the new ones too), Q8 A (Mass Healing Word's six chosen for you: the most hurt allies you
     can see within 60 feet).
+  - *Decided (owner, 2026-11-24), on build 2's questions:* "Call Lightning go with A" - the cloud over the first point
+    aimed at, later bolts within 60 feet of it (as built). Spirit Guardians' unaffected creatures and Revivify on NPC
+    bodies: explained, open.
   - **Call Lightning** (row 11, NW_S0_CallLghtn; Druid 3)
     - NWN: 1d6 a level (10d6 at most) Electrical to the enemies in a 20-foot sphere, once.
     - 2024: a storm cloud for Concentration up to 10 minutes. A bolt at a point under it, each creature within 5
