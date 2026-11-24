@@ -26,6 +26,11 @@
 //   character's disk (its local n5d_disk) is checked - its end, its stage, its following - whatever its own scripts do.
 // - Kill XP goes to a party's player characters alone (CNWSCreature::ApplyDeathExperience's IsPlayerCharacter check):
 //   the disk takes none.
+// - #39 level 3 build 1b: the disk is marked a follower as it joins (the local X2_JUST_A_FOLLOWER, made again too):
+//   SoU's and HotU's hiring (x0_i0_henchman's HireHenchman) counts henchmen without the followers and fires the first
+//   henchman that isn't one when the module's number is reached - unmarked, the disk counted, so a hire with it out
+//   fired a real henchman, or the disk itself, early. A follower is still fired by the campaigns' RemoveAllFollowers
+//   (the spell ends, as Leave the party ends it).
 
 #include <windows.h>
 
@@ -127,6 +132,7 @@ if (GetIsObjectValid(d) && GetLocalInt(d, "n5d_disk") && GetMaster(d) == m) {
     if (GetLocalInt(mod, "n5d_disks") <= 0) SetLocalInt(mod, "n5d_base", GetMaxHenchmen());
     SetLocalInt(mod, "n5d_disks", GetLocalInt(mod, "n5d_disks") + 1);
     SetMaxHenchmen(GetLocalInt(mod, "n5d_base") + GetLocalInt(mod, "n5d_disks"));
+    SetLocalInt(d, "X2_JUST_A_FOLLOWER", TRUE);
     AddHenchman(m, d);
     SetLocalObject(m, "n5d_disk", d);
     SetLocalString(m, "n5d_new", ObjectToString(d));
@@ -244,6 +250,7 @@ if (GetIsObjectValid(d)) {
   object mod = GetModule();
   if (GetLocalInt(mod, "n5d_disks") <= 0) { SetLocalInt(mod, "n5d_base", GetMaxHenchmen()); SetLocalInt(mod, "n5d_disks", 1); }
   SetMaxHenchmen(GetLocalInt(mod, "n5d_base") + GetLocalInt(mod, "n5d_disks"));
+  SetLocalInt(d, "X2_JUST_A_FOLLOWER", TRUE);
   AddHenchman(m, d);
   SetLocalObject(m, "n5d_disk", d);
   SetLocalString(m, "n5d_new", ObjectToString(d));
@@ -566,10 +573,11 @@ void FloatingDiskSpell(uint32_t self, void* caster, int) {
   TellPlayer(self, PlayerText("disk.cast"));
   Run(kLookAt, disk, "the disk, looked at");
   if (LogSlot()) {
-    Log("floating disk: 0x%08X Floating Disk - 0x%08X, its henchman (the module's limit now %d); appearance %d at "
-        "%.2f, Strength %d; AI level %d, commandable %d",
-        self, disk, limit, rules::kFloatingDiskAppearance, rules::kFloatingDiskScale, rules::kFloatingDiskStrength,
-        engine::GetLocalInt(creature, "n5d_ai"), engine::GetLocalInt(creature, "n5d_cmd"));
+    Log("floating disk: 0x%08X Floating Disk - 0x%08X, its henchman (the module's limit now %d; a follower: "
+        "X2_JUST_A_FOLLOWER %d); appearance %d at %.2f, Strength %d; AI level %d, commandable %d",
+        self, disk, limit, engine::GetLocalInt(creature, "X2_JUST_A_FOLLOWER"), rules::kFloatingDiskAppearance,
+        rules::kFloatingDiskScale, rules::kFloatingDiskStrength, engine::GetLocalInt(creature, "n5d_ai"),
+        engine::GetLocalInt(creature, "n5d_cmd"));
   }
 }
 

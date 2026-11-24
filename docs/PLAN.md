@@ -1822,6 +1822,12 @@ monster AC by CR.
     just despawns apparently"):* the log - "renews its disk", then 0.4 s later "its hour is up": the renewal removed
     the hour's mark and applied a new one in the same script, the Ritual's clock jump right after; the new mark went
     too. *Fixed (d2e74ad, 0.99.67):* a renewal only adds its new mark (any mark keeps it); the log lists the marks.
+  - *Marked a follower (#39 level 3 build 1b; the corpses investigation's finding):* the disk joins with the local
+    X2_JUST_A_FOLLOWER, on its cast and on its remake after a load. SoU's and HotU's hiring (x0_i0_henchman's
+    HireHenchman) counts the henchmen against its fixed number without the followers, and fires the first one that
+    isn't a follower when a hire passes it. Unmarked, the disk counted, so with it out a hire fired a real henchman,
+    or the disk, early. A follower is still sent away by the campaigns' RemoveAllFollowers, which ends the spell as
+    Leave the party does. The cast's log line gives the mark ("a follower: X2_JUST_A_FOLLOWER 1").
   - *Spell durations (owner, 2026-11-17: "every minute in-game is 2 seconds, so that means that the disk lasts 2
     minutes as it has a 1 hour duration. this seems way too short to even be worth the bother of having to recast, and
     manage the inventory between the PC and the disk"):* hours were the module's clock (HoursToSeconds: 2 real minutes
@@ -3934,7 +3940,7 @@ code, **I** = inferred, **UNSURE** = needs a test. The game's scripts are descri
   - *The campaigns' hiring (D).* SoU's and HotU's x0_i0_henchman counts henchmen against a fixed 2 and fires the first
     one when a hire passes it, but skips one marked a follower (local X2_JUST_A_FOLLOWER). An undead so marked is never
     fired by a hire and never makes one fire a real henchman. The Floating Disk isn't marked: with the disk out, a HotU
-    hire can fire it, or a real henchman early - a follow-up for #39 part 2a.
+    hire can fire it, or a real henchman early - a follow-up for #39 part 2a. *Fixed in level 3's build 1b* (the Floating Disk's notes).
 - **5. Risks and unknowns.**
   - *The owner's version locks the loot.* A body can't be looted (only a Lootable one), so with the bag only on leaving
     a fight's loot waits until the player leaves the area, and is out of reach past a one-way exit (the campaigns have
