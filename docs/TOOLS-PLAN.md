@@ -4217,3 +4217,28 @@ sounds". each of those being selected from an appropriate list of saved effect f
   pieces, and the beam attack (#186 part b: staggered about 0.25 s, a hold time on the look); (3) Effect, with the condition
   looks (#165). Existing looks convert into four pieces each.
 - The hand-off for the session that builds it: docs/HANDOFF-spell-pieces.md.
+
+*Built, stage 1 (2026-11-27; nwn5e-tools 74676d4; no change to the game, no install):* the Spell & Attack Bench has four
+phase tabs, and a look can be a spell of saved **Cast** and **Hit** pieces. The bench's README ("The phase tabs",
+"Pieces") says how it works.
+- **The game still reads only `.look`.** A spell file (`<name>.spell`) names its pieces; the bench compiles them into the
+  `.look` with the keys the game already reads, so the reader, the fixtures and Play in game are unchanged.
+- **Convert to pieces** (a button, or `convert_looks.js`) splits a plain look and keeps the old file as `.look.bak`. On
+  copies of the owner's three drafts the new `.look` is byte for byte the old one. The owner's own drafts are not
+  converted.
+- **Pieces:** picked from a list per phase (with the owner's title), New, Save piece (changes every spell using it), Make
+  my own copy, Rename, Delete. The top bar's Save never changes another spell: a changed shared piece is refused there.
+  Shipped pieces are read-only; `ship.js` takes a spell's pieces into `data\pieces\` and stops before writing on a clash,
+  a missing piece or an unshipped recipe.
+- **Where it departs from the hand-off:** the projectile's settings stay in the spell file until stage 2 (no hidden
+  projectile pieces); a hit has no delay of its own (R2, as recommended); the pickers offer only effects that have
+  visualeffects rows (R1, as recommended; the owner's saved VFX Bench effects don't yet).
+- **From an independent review, fixed before it landed:** a piece file that doesn't read, or a name a spell still uses,
+  could be taken by a new piece and written over; the single `.look.bak` could be overwritten; an edit on a variant row
+  could write the game's own column values into a shared piece.
+- **Found on the way, fixed:** picking another look in the top bar reopened the open one (since the bench could make a
+  look for any spell).
+- **Checks:** `spell_bench\checks\run.js` (13 checks, three new) and the page's check (148 steps) pass and are now in
+  `scripts/check_all.py`; every one of 51 deliberate breaks of the new rules, and the three page fixes broken together,
+  fails a check.
+- **Next:** stage 2 (Projectile: flights as pieces and the beam attack) waits for the owner.

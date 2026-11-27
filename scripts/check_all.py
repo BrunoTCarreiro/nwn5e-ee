@@ -10,7 +10,8 @@ run one after another, in a lane of their own. Then one summary: each check's re
   check_derived.js; the faster checks' own (scripts\\check_cl_incr.py, tools\\data\\check_derived_cache.js);
   nwn5e-tools' VFX Bench checks from its README: check.js and check_parts.js (on --build's
   vfxedit\\), check_effect.js, check_beats.js, check_chunks.js, check_textures.js, check_composer.js, and in the server
-  lane check_composer_server.js, browser_check.mjs (--ee this checkout, --build) and composer_check.mjs. Each runs as
+  lane check_composer_server.js, browser_check.mjs (--ee this checkout, --build) and composer_check.mjs; and the Spell
+  Bench's checks (spell_bench\\checks\\run.js and browser_check.mjs, #189) in that lane. Each runs as
   its own command does (each still runs alone, as before); --ee is this checkout. The server lane starts once
   test.bat and build.bat are done: their compiles load every core, and under that load check_composer_server.js lost
   requests (read ECONNRESET) - with nothing to compile they're done in seconds.
@@ -66,6 +67,11 @@ def checks(tools, build, out, clean):
         ("bench check_composer_server", [node, os.path.join(bench, "check_composer_server.js"), "--ee", ROOT], tools, {}, "server"),
         ("bench browser_check", [node, os.path.join(bench, "browser_check.mjs"), "--ee", ROOT, "--build", build], tools, {}, "server"),
         ("bench composer_check", [node, os.path.join(bench, "composer_check.mjs"), "--ee", ROOT], tools, {}, "server"),
+        # The Spell & Attack Bench's, in the server lane too: its server check (port 18768) and page check (18769).
+        ("spell bench checks", [node, os.path.join(tools, "spell_bench", "checks", "run.js"), "--ee", ROOT], tools,
+         {"NWN5E_BUILD": build}, "server"),
+        ("spell bench browser_check", [node, os.path.join(tools, "spell_bench", "checks", "browser_check.mjs"), "--ee", ROOT],
+         tools, {"NWN5E_BUILD": build}, "server"),
     ]
 
 
