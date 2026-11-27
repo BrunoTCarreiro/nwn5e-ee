@@ -4194,3 +4194,26 @@ yet (the Attack card fires missiles only; a lasting look at the target is the VF
 one's own; a one-time hit is the spell's Hit VFX), then "I'll accept your recommendations, note them down, bt we won't
 build them yet". So, when (b) is built: Q3 several beams staggered about 0.25 s apart, each with its own hit or miss;
 Q4 a hold time on the look ("beam for N seconds"), any fade keyed in the beam itself.
+
+## A spell as four reusable phase pieces (2026-11-27, #189)
+
+*Asked (owner, 2026-11-27):* "is there some way to make the creation of the spells in the spell bench more intuitive? Like
+breaking the spell animation in different chunks: Casting - Motion, Sound and VFX, Projectile - VFX and Sound, Hit - VFX and
+Sound, Effect - VFX and Sound", then "I'd like to be able to create each of those separately, save them and then go "Long
+cast with blue particles" -> "lightning beam" -> "blue light with shadows and green smoke" -> "blue glow with zappy
+sounds". each of those being selected from an appropriate list of saved effect for each respective phase".
+
+*Decided (owner, 2026-11-27: "go with your picks and then make a hand-off for the next session to pick up and build this"):*
+- A spell's look is four references - Cast, Projectile, Hit, Effect - each to a named, saved piece from that phase's own list.
+  A piece bundles what its phase needs (Cast: a motion, a cast VFX, a sound; Projectile: a flight or a beam, its VFX and sound,
+  its hold time; Hit: an impact VFX, a sound, a delay; Effect: a lasting VFX with its looping sound).
+- **References, not copies:** editing a piece changes every spell that uses it; a "Make my own copy" button changes it for one
+  spell only. A shipped spell takes the pieces it uses along, by name.
+- **Made inside the Spell & Attack Bench,** a tab per phase, using the pickers that exist (recipes, VFX Bench effects, the
+  sound picker, flights, beams), so a piece is seen in the context of the whole spell.
+- **A piece carries its own timing** (its length and its start within its phase: a hit's delay, a beam's hold); the spell only
+  places the phases in order.
+- Stages: (1) the piece format and library, the look as four picks, Cast and Hit first; (2) Projectile - flights as saved
+  pieces, and the beam attack (#186 part b: staggered about 0.25 s, a hold time on the look); (3) Effect, with the condition
+  looks (#165). Existing looks convert into four pieces each.
+- The hand-off for the session that builds it: docs/HANDOFF-spell-pieces.md.
