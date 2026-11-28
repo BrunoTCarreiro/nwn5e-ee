@@ -4324,3 +4324,36 @@ game connection, the jobs, the hand-off, the path and words rules, the stages).
 
 *Approved (owner, 2026-11-28: "Approved and yes"):* the design as written, and its one open choice - development-only
 rows for the owner's saved VFX effects, sharing the look overlay's rows with the sound copies - is in stage 1.
+
+*Built, stage 1 (2026-11-28; nwn5e-tools aa97a70; tools only - no game build or install):* nwn5e Bench. The plan:
+docs/superpowers/plans/2026-11-28-nwn5e-bench-stage1.md (10 tasks, each built and reviewed on its own, then a final
+review of the whole branch and one fix wave). The READMEs (`hub/README.md`, the benches') and `common/words.md` say
+how it works.
+- **The hub** (`nwn5e_bench.bat`, `hub/server.js`, port 8760): starts the five benches on their ports or uses ones
+  already running (closing it stops only those it started); Home "What do you want to make?" with every area's path;
+  the rail in work order; the open area's steps in the header; one game status ("not running" / "running - load a
+  character" / "ready" / "couldn't tell"); Play in game and Stop in game for the open area; Jobs: Ship a spell, a beam,
+  an area, Update the game's data (copies nwn5e-ee's data into the build, never deleting, refused while the game runs
+  or its state can't be read), Restart the benches. The test runner (now 8772) and the text review as links that say
+  what's missing. No browser dialogs; the hub refuses being framed by another page.
+- **The link** (`common/hub_link.js`): every message checked for its frame, origin, version and type; outside the hub
+  a bench sends nothing and hides its hub-only buttons.
+- **Edit in VFX Bench, and back:** from the Spell Bench's cast effect, beam and hit pickers (not the missile); the VFX
+  Bench opens a game or nwn5e effect as a copy under a free name, refuses with a reason while it has unsaved work, and
+  says `saved` only for the hand-off's effect; Back returns with it picked through the card's own path (undo, pieces,
+  Save as by hand).
+- **Rows for saved effects** (the owner: "yes"): `spell_bench/draft_rows.js` - development visualeffects rows 2106-2199
+  and progfx 916-999 in `visualeffects.drafts.look.txt` / `progfx.drafts.look.txt`, beside the sound copies (never
+  their file), mapped as the game's preview row; the same effect keeps its row; Ship refuses a spell on a draft row
+  until the effect ships (and then says which row to pick).
+- **The Spell & Attack Bench:** the path 1 Cast | 2 Projectile | 3 Hit | 4 Lasting effect | 5 Try it (the scene is step
+  5, no drawer); a piece on one line with its ... menu; rare settings under More; one-line notes with a ?; the glossary's
+  words; a variant on the shared pick says a change there changes every variant on it.
+- **The VFX Bench and Texture Import:** linked, their paths in the hub, their shared words (Library, Stays on, Plays
+  once, Beam; 1 Image ... 4 Save); Texture Import says the game shows a texture after a restart.
+- **Checks:** the hub's (server, game, jobs, paths, page with stand-in benches), every changed bench's (Spell 15 Node
+  checks + 190 page steps; VFX 174; Texture Import), `common/checks`; in `scripts/check_all.py`. Each task's new rules
+  were broken on purpose and caught; the plan's six named breaks each fail a check.
+- **Left for later (parked, with rulings):** a VFX frame reload mid-hand-off forgets it (Cancel, Edit again); the
+  "now shipped" message should also say "Update the game's data" first; a sound copy handed off comes back with the
+  effect's own sound; the VFX Bench's other dialogs and page structure are stage 2.
