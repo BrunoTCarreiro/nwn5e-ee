@@ -229,20 +229,69 @@ std::string FlightLines(const LookParts& p, const LookParts& base) {
   return out;
 }
 
+// The beam's keys where `p` differs from `base`, in the written order.
+std::string BeamLines(const LookParts& p, const LookParts& base) {
+  std::string out;
+  if (p.beam != base.beam) out += "beam = " + std::to_string(p.beam) + "\n";
+  if (Number(p.beam_for) != Number(base.beam_for)) out += "beam_for = " + Number(p.beam_for) + "\n";
+  if (p.beam_from != base.beam_from) out += "beam_from = " + p.beam_from + "\n";
+  if (Number(p.beam_stagger) != Number(base.beam_stagger)) out += "beam_stagger = " + Number(p.beam_stagger) + "\n";
+  return out;
+}
+
+// A beam key into *parts: false (and *why) on a bad value; *known = false when `key` isn't one.
+bool ReadBeamKey(const std::string& key, const std::string& value, LookParts* parts, bool* known, std::string* why) {
+  *known = true;
+  if (key == "beam_from") {
+    if (value != "hand" && value != "chest") {
+      *why = "beam_from is hand or chest";
+      return false;
+    }
+    parts->beam_from = value;
+    return true;
+  }
+  if (key == "beam_for" || key == "beam_stagger") {
+    const bool hold = key == "beam_for";
+    char* end = nullptr;
+    const float v = strtof(value.c_str(), &end);
+    const bool number = !value.empty() && *end == '\0';
+    if (hold && number && v == 0.0f) {
+      parts->beam_for = LookParts().beam_for;
+      return true;
+    }
+    if (!number || !(hold ? v >= 0.1f && v <= 5.0f : v >= 0.0f && v <= 0.5f)) {
+      *why = hold ? "beam_for is 0.1 to 5" : "beam_stagger is 0 to 0.5";
+      return false;
+    }
+    (hold ? parts->beam_for : parts->beam_stagger) = v;
+    return true;
+  }
+  *known = false;
+  return false;
+}
+
 // A parts key (allowed in a section too). Returns false and sets *why when the line is bad; *known = false when the key
 // isn't a parts key at all.
 bool ReadPartsKey(const std::string& key, const std::string& value, bool* first_sound, LookParts* parts, bool* known,
                   std::string* why) {
   *known = true;
-  if (key == "cast_vfx" || key == "missile" || key == "hit" || key == "leap_beam") {
+  if (key == "cast_vfx" || key == "missile" || key == "hit" || key == "leap_beam" || key == "beam") {
     int row = 0;
     if (!ParseRow(value, &row)) {
       *why = key + " must be a visualeffects row (0 = none)";
       return false;
     }
-    (key == "cast_vfx" ? parts->cast_vfx : key == "missile" ? parts->missile : key == "hit" ? parts->hit
-                                                                                            : parts->leap_beam) = row;
+    (key == "cast_vfx" ? parts->cast_vfx
+     : key == "missile" ? parts->missile
+     : key == "hit"     ? parts->hit
+     : key == "beam"    ? parts->beam
+                        : parts->leap_beam) = row;
     return true;
+  }
+  if (key.compare(0, 5, "beam_") == 0) {
+    const bool read = ReadBeamKey(key, value, parts, known, why);
+    if (*known) return read;
+    *known = true;  // (the flight's reader below says whether it is anything else)
   }
   if (key == "cast_vfx_at" || key == "cast_vfx_for") {
     if (!ParseSeconds(value, key == "cast_vfx_at" ? &parts->cast_vfx_at : &parts->cast_vfx_for)) {
@@ -391,6 +440,15 @@ bool ReadSpellLook(const std::string& text, SpellLook* look, std::string* error)
       return fail("a section for row " + std::to_string(section.first) + ", which the look's rows don't list");
     }
   }
+  const char* const both = "a look has a missile or a beam, not both (missile = 0 with a beam)";
+  if (l.parts.missile && l.parts.beam) return fail(both);
+  for (const auto& section : section_lines) {
+    const LookParts& v = l.variants[section.first];
+    if (v.missile && v.beam) {
+      line_number = section.second;
+      return fail(both);
+    }
+  }
   *look = l;
   return true;
 }
@@ -424,6 +482,7 @@ std::string WriteSpellLook(const SpellLook& look) {
   out += "hit = " + std::to_string(d.hit) + "\n";
   out += "leap_beam = " + std::to_string(d.leap_beam) + "\n";
   out += FlightLines(d, LookParts());
+  out += BeamLines(d, LookParts());
   for (const LookSound& sound : d.sounds) out += SoundLine(sound);
   for (const auto& cell : d.table) out += "table." + cell.first + " = " + cell.second + "\n";
   for (const auto& variant : look.variants) {
@@ -438,6 +497,7 @@ std::string WriteSpellLook(const SpellLook& look) {
     if (v.hit != d.hit) keys += "hit = " + std::to_string(v.hit) + "\n";
     if (v.leap_beam != d.leap_beam) keys += "leap_beam = " + std::to_string(v.leap_beam) + "\n";
     keys += FlightLines(v, d);
+    keys += BeamLines(v, d);
     if (!SameSounds(v.sounds, d.sounds)) {
       if (v.sounds.empty()) keys += "sound = none\n";
       for (const LookSound& sound : v.sounds) keys += SoundLine(sound);
@@ -459,12 +519,19 @@ const LookParts& LookPartsFor(const SpellLook& look, int row) {
   return found == look.variants.end() ? look.parts : found->second;
 }
 
-bool LookFlies(const SpellLook& look, int row) { return LookPartsFor(look, row).missile != 0; }
+bool LookFlies(const SpellLook& look, int row) {
+  const LookParts& parts = LookPartsFor(look, row);
+  return parts.missile != 0 || parts.beam != 0;
+}
+
+float LookShotStart(const LookParts& parts, int shot) {
+  return parts.beam ? parts.beam_stagger * static_cast<float>(shot) : FlightStart(parts.flight, shot);
+}
 
 SpellLook LookOnCaster(const SpellLook& look) {
   SpellLook on = look;
-  on.parts.missile = 0;
-  for (auto& [row, parts] : on.variants) parts.missile = 0;
+  on.parts.missile = on.parts.beam = 0;
+  for (auto& [row, parts] : on.variants) parts.missile = parts.beam = 0;
   if (LookStill(look)) {  // no gesture on oneself: nothing to swap
     on.clip.clear();
     on.conj_clip.clear();
@@ -561,6 +628,12 @@ namespace {
 std::string ArrivalScript(const LookParts& parts, uint32_t target, const LookTiming& timing, bool hits) {
   std::string code = "object t = " + Object(target) + ";\n";
   if (parts.missile) code += Instant(timing.release_in, parts.missile);  // 0 when the flight carries it (LookFlown)
+  if (parts.beam) {  // the caster's body node to the target, held beam_for; a miss goes past it (EffectBeam's miss flag)
+    code += "DelayCommand(" + Seconds(timing.release_in) + ", ApplyEffectToObject(DURATION_TYPE_TEMPORARY, EffectBeam(" +
+            std::to_string(parts.beam) + ", OBJECT_SELF, " +
+            (parts.beam_from == "chest" ? "BODY_NODE_CHEST" : "BODY_NODE_HAND") + (hits ? "" : ", TRUE") + "), t, " +
+            Seconds(parts.beam_for) + "));\n";
+  }
   if (parts.hit && hits) code += Instant(timing.hit_in, parts.hit);
   for (const LookSound& sound : parts.sounds) {
     if (SoundHasEffects(sound)) continue;  // the sound player's (LookHitCues / LookMissCues)

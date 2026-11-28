@@ -441,6 +441,109 @@ TEST(AnimLookPlaces) {
   CHECK_EQ(data::ReadPlaces("", &caster, &target) || data::ReadPlaces("1 2 3 4 5", &caster, &target), false);
 }
 
+// A beam instead of a missile (#186 part b; owner, 2026-11-24: "I'll accept your recommendations": a hold time on the
+// look, several beams staggered, each with its own hit or miss). Breaks caught: a beam key lost on the way back or
+// written out of the JS twin's order, a default written (every old look would change), a look that flies both, a beam on
+// the wrong body node or held the wrong time, a miss that still lands its hit, a hit that waits for a flight, beams
+// fired all at once.
+TEST(AnimLookBeamFixture) {
+  const std::string text = Fixture("beam_look.look");
+  data::SpellLook look;
+  std::string error;
+  CHECK_EQ(data::ReadSpellLook(text, &look, &error), true);
+  CHECK_EQ(look.parts.beam, 444);
+  CHECK_EQ(look.parts.beam_for == 0.6f && look.parts.beam_from == "hand" && look.parts.beam_stagger == 0.25f, true);
+  const data::LookParts& cold = data::LookPartsFor(look, 1155);
+  CHECK_EQ(cold.beam == 73 && cold.beam_for == 3.0f && cold.beam_from == "chest" && cold.beam_stagger == 0.1f, true);
+  CHECK_EQ(data::WriteSpellLook(look) == text, true);
+}
+
+TEST(AnimLookBeamKeys) {
+  const std::string head = "name = x\nrows = 1153 1155\nrule_at = 1.5\nrelease = 1.6\n";
+  data::SpellLook look;
+  std::string error;
+  CHECK_EQ(data::ReadSpellLook(head + "beam = 73\n", &look, &error), true);
+  CHECK_EQ(look.parts.beam_for == 1.0f && look.parts.beam_from == "hand" && look.parts.beam_stagger == 0.25f, true);
+  CHECK_EQ(data::WriteSpellLook(look).find("leap_beam = 0\nbeam = 73\n") != std::string::npos, true);
+  CHECK_EQ(data::WriteSpellLook(look).find("beam_") == std::string::npos, true);  // defaults aren't written
+  CHECK_EQ(data::ReadSpellLook(head + "beam = 73\nbeam_for = 0\n", &look, &error), true);  // 0: the default second
+  CHECK_EQ(look.parts.beam_for == 1.0f, true);
+  // Every key, in the written order, after the flight's.
+  CHECK_EQ(data::ReadSpellLook(head + "beam_stagger = 0\nbeam_from = chest\nbeam_for = 0.1\nbeam = 73\nlaunch = head\n", &look,
+                               &error),
+           true);
+  CHECK_EQ(data::WriteSpellLook(look).find(
+               "leap_beam = 0\nlaunch = head\nbeam = 73\nbeam_for = 0.1\nbeam_from = chest\nbeam_stagger = 0\n") !=
+               std::string::npos,
+           true);
+  for (const char* bad : {"beam = -1", "beam = x", "beam_for = 0.05", "beam_for = 5.1", "beam_from = head", "beam_stagger = 0.6",
+                          "beam_stagger = -0.1"}) {
+    const std::string line = bad;
+    CHECK_EQ(data::ReadSpellLook(head + line + "\n", &look, &error), false);
+    CHECK_EQ(error.find(line.substr(0, line.find(' '))) != std::string::npos, true);
+  }
+  // A missile or a beam, never both: in the shared settings, and in a section (which copies them).
+  CHECK_EQ(data::ReadSpellLook(head + "missile = 2100\nbeam = 73\n", &look, &error), false);
+  CHECK_EQ(error.find("a missile or a beam") != std::string::npos, true);
+  CHECK_EQ(data::ReadSpellLook(head + "missile = 2100\n[1155]\nbeam = 73\n", &look, &error), false);
+  CHECK_EQ(error.find("line 6: ") == 0 && error.find("a missile or a beam") != std::string::npos, true);
+  CHECK_EQ(data::ReadSpellLook(head + "missile = 2100\n[1155]\nmissile = 0\nbeam = 73\n", &look, &error), true);
+  CHECK_EQ(data::LookPartsFor(look, 1153).beam == 0 && data::LookPartsFor(look, 1155).beam == 73, true);
+}
+
+TEST(AnimLookBeamScript) {
+  data::LookParts p;
+  p.beam = 444;
+  p.beam_for = 0.6f;
+  p.hit = 61;
+  p.sounds = {{data::LookAnchor::kRelease, 0, "spr_x"}, {data::LookAnchor::kHit, 0.05f, "sim_x"}};
+  const std::string h = data::LookHitScript(p, 0x1a2b, {0.10f, 0.10f, false});
+  CHECK_EQ(h.find("DelayCommand(0.10, ApplyEffectToObject(DURATION_TYPE_TEMPORARY, EffectBeam(444, OBJECT_SELF, "
+                  "BODY_NODE_HAND), t, 0.60));\n") != std::string::npos,
+           true);
+  CHECK_EQ(h.find("EffectVisualEffect(61)") != std::string::npos && h.find("sim_x") != std::string::npos, true);
+  const std::string m = data::LookMissScript(p, 0x1a2b, {0.10f, 0.10f, false});
+  CHECK_EQ(m.find("EffectBeam(444, OBJECT_SELF, BODY_NODE_HAND, TRUE), t, 0.60));\n") != std::string::npos, true);
+  CHECK_EQ(m.find("EffectVisualEffect(61)") == std::string::npos && m.find("sim_x") == std::string::npos &&
+               m.find("spr_x") != std::string::npos,
+           true);
+  p.beam_from = "chest";
+  CHECK_EQ(data::LookHitScript(p, 0x1a2b, {0.0f, 0.0f, false}).find("EffectBeam(444, OBJECT_SELF, BODY_NODE_CHEST), t, 0.60") !=
+               std::string::npos,
+           true);
+  CHECK_EQ(data::LookHitScript(data::LookFlown(p), 0x1a2b, {0.0f, 0.0f, false}).find("EffectBeam(444") != std::string::npos, true);
+  p.beam = 0;
+  CHECK_EQ(data::LookHitScript(p, 0x1a2b, {0.0f, 0.0f, false}).find("EffectBeam") == std::string::npos, true);
+}
+
+TEST(AnimLookBeamTiming) {
+  data::SpellLook look;
+  look.rule_at = 1.5f;
+  look.release = 1.6f;
+  data::LookParts p;
+  p.beam = 73;
+  const data::LookTiming t = data::LookHitTiming(look, p, 1.5f, 20.0f);  // nothing flies: the hit as the beam appears
+  CHECK_EQ(std::fabs(t.release_in - 0.1f) < 0.001f && std::fabs(t.hit_in - t.release_in) < 0.001f, true);
+  p.beam_stagger = 0.3f;
+  p.flight.stagger = 0.05f;
+  CHECK_EQ(data::LookShotStart(p, 0) == 0.0f && std::fabs(data::LookShotStart(p, 2) - 0.6f) < 0.001f, true);
+  p.beam = 0;
+  p.missile = 2100;
+  CHECK_EQ(std::fabs(data::LookShotStart(p, 2) - data::FlightStart(p.flight, 2)) < 0.001f, true);
+}
+
+TEST(AnimLookBeamRules) {  // a beam is what the rules ask a look for; none on oneself
+  data::SpellLook look;
+  std::string error;
+  CHECK_EQ(data::ReadSpellLook("name = x\nrows = 1153 1155\nrule_at = 1.5\nrelease = 1.6\nbeam = 73\n[1155]\nbeam = 0\n", &look,
+                               &error),
+           true);
+  CHECK_EQ(data::LookFlies(look, 1153) && !data::LookFlies(look, 1155), true);
+  look.variants[1155].beam = 210;
+  const data::SpellLook on = data::LookOnCaster(look);
+  CHECK_EQ(on.parts.beam == 0 && data::LookPartsFor(on, 1155).beam == 0 && look.parts.beam == 73, true);
+}
+
 // Whether a row's look flies something (the game session, 2026-11-11: Magic Missile's darts go through the look only
 // when it does - a saved look with missile = 0 would otherwise replace NWN's bolts with nothing). Per row: a section
 // may set its own missile.

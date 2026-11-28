@@ -11,6 +11,7 @@
 //   conj_clip_base (the conjure's own swap: conjure1 for hand, conjure2 for head), release (the missile
 //   leaves the hand), leap_for / leap_after (a leap's beam, and how long after the hit before the next one lands),
 //   then the parts: cast_vfx / cast_vfx_at / cast_vfx_for, missile, hit, leap_beam (visualeffects rows; 0 = none),
+//   the flight's keys, beam / beam_for / beam_from / beam_stagger (a beam instead of the missile, #186),
 //   `sound = <cast|release|hit> <at> <resref>` (repeatable; `sound = none` for none), `table.<Column> = <value>`
 //   (spells.2da presentation columns, served by the game session's row server).
 // A `[<row>]` line starts that row's variant: it copies the parts so far, and every later line belongs to it (parts
@@ -51,6 +52,14 @@ struct LookParts {  // what a [row] section may change
   // flight_speedup, darts_fan, darts_stagger, launch - written after leap_beam in that order, only when not the default.
   FlightSettings flight;
   std::string launch = "hand";
+  // A beam instead of a missile (#186 part b; owner, 2026-11-24: "a hold time on the look", several beams staggered,
+  // each its own hit or miss): a visualeffects row of type B from the caster's hand or chest to the target for beam_for
+  // seconds (0.1-5; 0 reads as the default). Nothing flies: the hit lands as the beam appears. Several attacks of one
+  // cast: a beam each, beam_stagger seconds apart (0-0.5). A look has a missile or a beam, never both. Keys beam,
+  // beam_for, beam_from (hand | chest), beam_stagger - written after the flight's, only when not the default.
+  int beam = 0;
+  float beam_for = 1.0f, beam_stagger = 0.25f;
+  std::string beam_from = "hand";
 };
 
 struct SpellLook {
@@ -66,18 +75,24 @@ struct SpellLook {
 
 // Reads a .look file. On a bad line: false, and *error (when given) = "line N: <why>"; *look is written only on success.
 // Refused: unknown keys, a resref that isn't 1-16 of [a-z0-9_] (it becomes script text), a time outside 0-10 s, a table
-// column that isn't presentation, a release before the rule runs, a section for a row the look doesn't list.
+// column that isn't presentation, a release before the rule runs, a section for a row the look doesn't list, and
+// shared settings or a section with both a missile and a beam.
 bool ReadSpellLook(const std::string& text, SpellLook* look, std::string* error);
 // The canonical text (the fixture's form): numbers with at most 3 decimals, trailing zeros trimmed.
 std::string WriteSpellLook(const SpellLook& look);
 // The row's parts: its section, else the defaults.
 const LookParts& LookPartsFor(const SpellLook& look, int row);
-// Whether the row's look flies something (its missile isn't 0) - its flight, or the game's MIRV for a missile without
-// a twin. A look with missile 0 lands its hit on the target at the release: nothing flies.
+// Whether the row's look sends something of its own to the target: a missile (its flight, or the game's MIRV for one
+// without a twin) or a beam - what makes a rule hand its missiles to the look. With neither, the hit lands on the target
+// at the release.
 bool LookFlies(const SpellLook& look, int row);
 // The look played on its caster (#162 1A: an armed smite; the bench's Personal rows, Range P): nothing flies to oneself -
-// the missile is 0 in the defaults and every [row] section, so the hit lands on the caster at the release. The rest as is.
+// the missile and the beam are 0 in the defaults and every [row] section, so the hit lands on the caster at the
+// release. The rest as is.
 SpellLook LookOnCaster(const SpellLook& look);
+// When shot `shot` (0-based) of several leaves, in seconds after the first: a beam's beam_stagger apart, else the
+// flight's darts stagger (data::FlightStart).
+float LookShotStart(const LookParts& parts, int shot);
 
 // "No animation" (the Animation card's None; owner, 2026-11-13, AS-11: "there should be an option for no animation"):
 // clip = (none) - not a resref, so no recipe is ever taken for it (a recipe named none stays a recipe), and only the

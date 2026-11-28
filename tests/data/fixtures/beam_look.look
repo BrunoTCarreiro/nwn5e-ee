@@ -1,0 +1,24 @@
+# nwn5e spell look - key = value
+name = beam_look
+rows = 1153 1155
+rule_at = 1.5
+clip = n5_cantrip
+clip_base = castout
+clip_seconds = 3
+release = 1.5
+leap_for = 1
+leap_after = 0.3
+missile = 0
+hit = 61
+leap_beam = 0
+beam = 444
+beam_for = 0.6
+sound = release 0 sim_explflame
+sound = hit 0.05 sim_explflame
+table.ConjAnim = hand
+
+[1155]
+beam = 73
+beam_for = 3
+beam_from = chest
+beam_stagger = 0.1
