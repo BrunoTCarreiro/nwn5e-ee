@@ -4299,3 +4299,25 @@ and Scorching Ray's look (#191).
   flight; NWN's leap orb leaving before the first arrived).
 - **Not seen in game yet.** A ray at an unlit light lights it at the roll, before its look's beam lands; a creature
   hit that is destroyed as it dies takes its leap's visuals with it (as the old beam did).
+
+## One bench: nwn5e Bench (2026-11-28, #190)
+
+*Asked (owner, 2026-11-28, after the spell pieces' bench tests):* "everything passes for the bench tests, but the UX is
+a bit cumbersome. eventually we should think of merging all the benches into one nwn 5.5e conversion bench with a common
+entry point and communication between the different sub areas to streamline the experience".
+
+*Decided (owner, 2026-11-28: "1,2,3,5 (no other session) and 6 your picks"; on what was cumbersome: "4 there wasn't a
+clear path and options to do what each bench was supposed to do, options are scattered all over the place without much
+of a hierarchical organization, unlcear labels."):*
+1. A hub, not a rewrite: one start file and one page, an area for each bench; the benches' insides merge later.
+2. Its areas: the Spell & Attack Bench, the VFX Bench, Texture Import, the Mocap Bench and the Recipe Bench (the last two
+   as they are); the test runner and the text review as links on the home page.
+3. The first hand-offs: "Edit in VFX Bench" from a Spell Bench card and back with the result picked; one game connection
+   for every area; the console steps as buttons.
+4. Each bench gets a clear path for what it is for, its options in a hierarchy, and plain labels.
+5. Stage 1 is designed, built with checks and test rows, then waits for the owner's tests; no other session works in
+   nwn5e-tools meanwhile.
+6. The name: nwn5e Bench, `nwn5e_bench.bat`, port 8760.
+
+The design: docs/superpowers/specs/2026-11-28-nwn5e-bench-design.md (the recon, the approaches, the hub, the link, the
+game connection, the jobs, the hand-off, the path and words rules, the stages).
