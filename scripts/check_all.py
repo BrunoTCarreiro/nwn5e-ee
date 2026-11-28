@@ -72,6 +72,13 @@ def checks(tools, build, out, clean):
          {"NWN5E_BUILD": build}, "server"),
         ("spell bench browser_check", [node, os.path.join(tools, "spell_bench", "checks", "browser_check.mjs"), "--ee", ROOT],
          tools, {"NWN5E_BUILD": build}, "server"),
+        # The nwn5e Bench hub's (#190): its server, jobs and guide-label checks, then its page check (stand-in benches on
+        # ports 18890-18896), and Texture Import's encoder check and page check (its own temp folders).
+        ("hub checks", [node, os.path.join(tools, "hub", "checks", "run.js")], tools, {}, None),
+        ("hub browser_check", [node, os.path.join(tools, "hub", "checks", "browser_check.mjs")], tools, {}, "server"),
+        ("texture import check", [node, os.path.join(tools, "texture_import", "check.js")], tools, {"NWN5E_BUILD": build}, None),
+        ("texture import browser_check", [node, os.path.join(tools, "texture_import", "browser_check.mjs")], tools,
+         {"NWN5E_BUILD": build}, "server"),
     ]
 
 
