@@ -4267,3 +4267,35 @@ The bench's README ("Pieces", "Beams") says how it works.
   asked of the owner. Eldritch Blast waits for the Warlock.
 - **Checks:** test.bat 811 tests, 0 failed; the bench's 13 checks and the page's 160 steps; 39 deliberate breaks of the
   new rules each fail a check; an independent review's six findings fixed.
+
+*Decided (owner, 2026-11-28, on stage 2's three questions: "1 yes / 2 yes, but the leat should be another orb, not a
+beam / 3. keep them"):*
+- **Scorching Ray plays a look's beams** (#191): with a look for its row that sends something (a beam or a missile), each
+  ray is its own shot of the look, staggered, its damage as it lands; no look, its own fire beams as before.
+- **Chromatic Orb's leap stays the spell's own** (the Target card), **and is another orb, not a beam:** the look's own
+  orb (its missile and flight, or its beam) leaves the creature it hit and goes to the next, with its hit or fizzle
+  there. `leap_beam` and `leap_for` retire: read and dropped, so the drafts still open, and no longer written;
+  `leap_after` is how long after a hit the orb leaves again. NWN's own orb (no look) leaps as a missile from the
+  creature hit too.
+- **The beam defaults stay:** held 1 s, 0.25 s apart.
+
+*Built (2026-11-28; 0.99.154; nwn5e-tools on its own commit, named in #189's comment):* the leap as another orb (#189)
+and Scorching Ray's look (#191).
+- **The leap** (`PlayLeapArrival`): the row's own dart - its missile and flight, or its beam - run as the creature hit,
+  with `data::LookLeapParts` (no release sounds: the caster's hand's; leaving at hand height there, a beam from its
+  chest), leaving `leap_after` after the hit it follows (`data::LookLeapSince`); its hit there, or a fizzle. A leap
+  from a placeable or a door reads its distance and place too (`RunnerById`). NWN's own orb (no look) leaps as its
+  missile fired by the creature hit, leaving as the orb before it gets there, its damage when it arrives (the MIRV
+  curve over their distance); the first hit lands as before.
+- **The look:** `leap_beam` and `leap_for` are read (and checked) and dropped by both readers, the `.spell` reader
+  too, and never written; the three fixtures lost them. The bench's Target card keeps only "leaves again after"; the
+  preview and the timeline fly each leap between the two creatures as the game does, its flight's sound as it leaves.
+- **Scorching Ray** (#191): every ray is rolled first; a look that sends something plays them as its shots
+  (`PlaySpellLookBeams`), each ray's damage - and Hunter's Mark's - as its shot lands, the look's hit in place of
+  VFX_IMP_FLAME_S. No look, or one that doesn't play every ray: NWN's fire beams, as before.
+- **Checks:** test.bat 813 tests, 0 failed; the bench's 13 checks and the page check (a new step: the leap's orb in
+  flight between the creatures, no beam); 28 deliberate breaks of the new rules (11 C++, 13 JS, 4 page) each fail a
+  check; an independent review's three findings fixed (Hunter's Mark before the ray; a leap from an object losing its
+  flight; NWN's leap orb leaving before the first arrived).
+- **Not seen in game yet.** A ray at an unlit light lights it at the roll, before its look's beam lands; a creature
+  hit that is destroyed as it dies takes its leap's visuals with it (as the old beam did).

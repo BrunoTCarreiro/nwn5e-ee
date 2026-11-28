@@ -125,6 +125,7 @@
 
 #include "action_guard.h"
 #include "anim_look_player.h"
+#include "data/anim_look.h"
 #include "attack_roll.h"
 #include "burning_objects.h"
 #include "bonus_actions.h"
@@ -945,39 +946,44 @@ void Darts(uint32_t self, const rules::Spell2024& spell, int slot) {
   }
 }
 
-// #171: Scorching Ray - a ray's beam and its ranged spell attack on one creature ("id:result;": 0 a miss, 1 a hit, 2
-// a Critical Hit).
+// #171: Scorching Ray - a ray's ranged spell attack on one creature ("id:result;": 0 a miss, 1 a hit, 2 a Critical
+// Hit). Its beam is played after every ray is rolled (#191: the look's, or NWN's fire beam - kRayBeam).
 const char* const kRay = R"nss(
 object t = StringToObject("$TARGET");
 string r = "";
 if (GetIsObjectValid(t)) {
   SignalEvent(t, EventSpellCastAt(OBJECT_SELF, $ROW, TRUE));
-  DelayCommand($DELAY, ApplyEffectToObject(DURATION_TYPE_TEMPORARY, EffectBeam(VFX_BEAM_FIRE, OBJECT_SELF,
-               BODY_NODE_HAND), t, 0.6));
   r = ObjectToString(t) + ":" + IntToString(TouchAttackRanged(t)) + ";";
 }
 SetLocalString(OBJECT_SELF, "n5s_hits", r);
 )nss";
 
-// 0.99.104: a ray's beam at an object (its attack rolled in the DLL, against the object's AC); its object type, 0 gone.
+// 0.99.104: a ray at an object (its attack rolled in the DLL, against the object's AC); its object type, 0 gone.
 const char* const kObjectRay = R"nss(
 object t = StringToObject("$TARGET");
 int k = 0;
 if (GetIsObjectValid(t)) {
   k = GetObjectType(t);
   SignalEvent(t, EventSpellCastAt(OBJECT_SELF, $ROW, TRUE));
-  DelayCommand($DELAY, ApplyEffectToObject(DURATION_TYPE_TEMPORARY, EffectBeam(VFX_BEAM_FIRE, OBJECT_SELF,
-               BODY_NODE_HAND), t, 0.6));
 }
 SetLocalInt(OBJECT_SELF, "n5s_kind", k);
 )nss";
 constexpr int kObjectTypePlaceable = 64;  // NWScript OBJECT_TYPE_PLACEABLE
+
+// NWN's fire beam for one ray, from the caster's hand, $DELAY seconds from now (no look plays the rays).
+const char* const kRayBeam =
+    "DelayCommand($DELAY, ApplyEffectToObject(DURATION_TYPE_TEMPORARY, EffectBeam(VFX_BEAM_FIRE, OBJECT_SELF, "
+    "BODY_NODE_HAND), StringToObject(\"$TARGET\"), 0.6));\n";
 
 // #171 (owner, 2026-11-18: Q3 B): Scorching Ray - three rays and one more a slot level above 2 (rules::TargetRowsFor),
 // each its own ranged spell attack, 2d6 Fire (doubled dice on a Critical Hit), a ray every quarter second. A player
 // character's window picked each ray's target; otherwise every ray at the cast's target. A ray at an unlit fire light
 // lights it (owner: "for style points, one should also be able to use scorching ray to light fire light sources";
 // light_sources.cpp's FirePlayAt) - since 0.99.104 on a hit, its attack against the object's AC (below).
+// #191 (owner, 2026-11-28: "1 yes", Scorching Ray plays a look's beams): every ray is rolled first; then a look for the
+// row that sends something (SpellLookFlies: a beam, or a missile) plays the rays as its shots - beam_stagger apart,
+// each its own hit or miss - and a ray's damage lands as its shot does, the look's hit in place of VFX_IMP_FLAME_S. No
+// look, or one that doesn't play every ray: NWN's fire beams a quarter second apart, the damage 0.3 s after each.
 void ScorchingRay(uint32_t self, void* caster, const rules::Spell2024& spell, int slot) {
   std::vector<uint32_t> rays = TakeWindowTargets(self, spell.row);
   const bool picked = !rays.empty();
@@ -987,79 +993,123 @@ void ScorchingRay(uint32_t self, void* caster, const rules::Spell2024& spell, in
     rays.assign(static_cast<size_t>(rules::TargetRowsFor(spell.row, slot)), ParseId(one[0].target));
   }
   const Look look = LookOf(spell.row);
-  std::string log;
-  for (size_t i = 0; i < rays.size(); ++i) {
-    const uint32_t id = rays[i];
-    const float delay = 0.25f * static_cast<float>(i);
-    char head[48];
-    snprintf(head, sizeof head, "%sray %zu at 0x%x: ", i ? "; " : "", i + 1, id);
-    log += head;
+  struct Ray {
+    uint32_t id = 0;
+    std::string target;  // the attacked object's id (hex)
+    int result = -1;     // 0 a miss, 1 a hit, 2 a Critical Hit; -1 nothing there to shoot (`note` says why)
+    bool object = false;
+    std::string note;    // the object's roll, or why there's no shot
+  };
+  std::vector<Ray> rolled;
+  for (const uint32_t id : rays) {
+    Ray ray;
+    ray.id = id;
     if (!CreatureById(id)) {
       // 0.99.104 (owner, 2026-11-20: "scorching rays are still attacks you should still be able to attack placeables.
       // Also when using scorching ray on a lightable object the ray itself doesn't seem to show"): an object takes the
       // ray as a creature does - its beam, an attack roll (against its SRD Armor Class by substance: SRD 5.2.1,
       // Breaking Objects), 2d6 Fire on a hit; an unlit fire light a ray hits catches (lit before the damage lands, so
       // a light the hit breaks plays its own death last).
+      ray.object = true;
       std::string code = kObjectRay;
       Replace(&code, "$TARGET", IdHex(id));
       Replace(&code, "$ROW", std::to_string(spell.row));
-      Replace(&code, "$DELAY", Float(delay));
       Run(code, self, spell.script);
       const int kind = engine::GetLocalInt(caster, "n5s_kind");
       if (kind == 0) {
-        log += "gone";
-        continue;
+        ray.note = "gone";
+      } else {
+        int bonus = 0;
+        const char* source = nullptr;
+        SpellAttackCasting(caster, &bonus, &source);
+        const int armor_class = kind == kObjectTypePlaceable ? PlaceableArmorClass(id) : rules::ObjectArmorClass("");
+        const int d20 = RollEngineDice(1, 20);
+        ray.result = rules::AttackAgainstObject(d20, bonus, armor_class);
+        ray.target = IdHex(id);
+        char roll[64];
+        snprintf(roll, sizeof roll, "an object, AC %d - d20 %d + %d: ", armor_class, d20, bonus);
+        ray.note = roll;
       }
-      int bonus = 0;
-      const char* source = nullptr;
-      SpellAttackCasting(caster, &bonus, &source);
-      const int armor_class = kind == kObjectTypePlaceable ? PlaceableArmorClass(id) : rules::ObjectArmorClass("");
-      const int d20 = RollEngineDice(1, 20);
-      const int result = rules::AttackAgainstObject(d20, bonus, armor_class);
-      char roll[64];
-      snprintf(roll, sizeof roll, "an object, AC %d - d20 %d + %d: ", armor_class, d20, bonus);
-      log += roll;
-      if (result == 0) {
-        log += "a miss";
-        continue;
+    } else {
+      std::string code = kRay;
+      Replace(&code, "$TARGET", IdHex(id));
+      Replace(&code, "$ROW", std::to_string(spell.row));
+      Run(code, self, spell.script);
+      const std::vector<Entry> hit = Entries(caster);
+      if (hit.empty()) {
+        ray.note = "a miss";  // not there any more: no shot
+      } else {
+        ray.target = hit[0].target;
+        ray.result = std::max(0, hit[0].value);
       }
-      const int lit = FirePlayAt(self, id, rules::FirePlay::kLight, 0);
-      if (lit == 1) {
-        void* light = GameObjectById(id);
-        TellPlayer(self, PlayerText("spells2024.scorching_ray_lights",
-                                    {{"name", light ? engine::GetLocalString(light, "n5c_name") : std::string()}}));
-      }
-      const bool critical = result == 2;
-      const int dice = rules::CriticalDice(spell.dice, critical);
-      const int amount = RollEngineDice(dice, spell.die);
-      const bool landed =
-          Damage(self, spell, IdHex(id), amount, spell.damage_type, "VFX_IMP_FLAME_S", look, delay + 0.3f);
-      log += std::string(critical ? "a Critical Hit: " : "a hit: ") + Dice(dice, spell.die) + " = " +
-             std::to_string(amount) + " Fire" + (landed ? "" : " - no damage (plot)") + (lit == 1 ? "; lit" : "");
-      continue;
     }
-    std::string code = kRay;
-    Replace(&code, "$TARGET", IdHex(id));
-    Replace(&code, "$ROW", std::to_string(spell.row));
-    Replace(&code, "$DELAY", Float(delay));
-    Run(code, self, spell.script);
-    const std::vector<Entry> hit = Entries(caster);
-    if (hit.empty() || hit[0].value <= 0) {
+    rolled.push_back(ray);
+  }
+  // The rays' shots: the look's, each landing when it says; else NWN's beams.
+  std::vector<LookShot> shots;
+  for (const Ray& ray : rolled) {
+    if (ray.result >= 0) shots.push_back({ray.id, ray.result > 0});
+  }
+  std::vector<float> lands;
+  if (!shots.empty() && SpellLookFlies(spell.row)) {
+    lands = PlaySpellLookBeams(self, shots, spell.row);
+    if (lands.size() != shots.size()) {
+      if (LogSlot() && !lands.empty()) {
+        Log("spells2024: 0x%08X Scorching Ray: its look played %zu of %zu rays - NWN's beams instead", self, lands.size(),
+            shots.size());
+      }
+      lands.clear();
+    }
+  }
+  const bool dressed = !lands.empty();
+  if (!dressed && !shots.empty()) {
+    std::string beams;
+    for (size_t k = 0; k < rolled.size(); ++k) {
+      if (rolled[k].result < 0) continue;
+      std::string one = kRayBeam;
+      Replace(&one, "$DELAY", Float(0.25f * static_cast<float>(k)));
+      Replace(&one, "$TARGET", IdHex(rolled[k].id));
+      beams += one;
+    }
+    Run(beams, self, spell.script);
+  }
+  std::string log;
+  size_t shot = 0;
+  for (size_t i = 0; i < rolled.size(); ++i) {
+    const Ray& ray = rolled[i];
+    char head[48];
+    snprintf(head, sizeof head, "%sray %zu at 0x%x: ", i ? "; " : "", i + 1, ray.id);
+    log += head + ray.note;
+    if (ray.result < 0) continue;
+    const float when = dressed ? lands[shot++] : 0.25f * static_cast<float>(i) + 0.3f;
+    if (ray.result == 0) {
       log += "a miss";
       continue;
     }
-    const bool critical = hit[0].value == 2;
+    int lit = 0;
+    if (ray.object) {
+      lit = FirePlayAt(self, ray.id, rules::FirePlay::kLight, 0);
+      if (lit == 1) {
+        void* light = GameObjectById(ray.id);
+        TellPlayer(self, PlayerText("spells2024.scorching_ray_lights",
+                                    {{"name", light ? engine::GetLocalString(light, "n5c_name") : std::string()}}));
+      }
+    }
+    const bool critical = ray.result == 2;
     const int dice = rules::CriticalDice(spell.dice, critical);
     const int amount = RollEngineDice(dice, spell.die);
     const bool landed =
-        Damage(self, spell, hit[0].target, amount, spell.damage_type, "VFX_IMP_FLAME_S", look, delay + 0.3f);
-    if (landed) HuntersMarkSpellHit(self, id, critical);  // build 2a
+        Damage(self, spell, ray.target, amount, spell.damage_type, dressed ? "" : "VFX_IMP_FLAME_S", look, when);
+    // build 2a; with a look, its extra damage waits for the ray's beam as the ray's own does (the review, 2026-11-28)
+    if (landed && !ray.object) HuntersMarkHit(self, ray.id, critical, dressed ? when : 0.0f);
     log += std::string(critical ? "a Critical Hit: " : "a hit: ") + Dice(dice, spell.die) + " = " +
-           std::to_string(amount) + " Fire" + (landed ? "" : " - immune");
+           std::to_string(amount) + " Fire" +
+           (landed ? "" : ray.object ? " - no damage (plot)" : " - immune") + (lit == 1 ? "; lit" : "");
+    if (dressed) log += " (its look: lands in " + Float(when) + " s)";
   }
   if (LogSlot()) {
-    Log("spells2024: 0x%08X Scorching Ray (a level %d slot), %zu rays%s: %s", self, slot, rays.size(),
-        picked ? " (the window's targets)" : "", log.c_str());
+    Log("spells2024: 0x%08X Scorching Ray (a level %d slot), %zu rays%s%s: %s", self, slot, rays.size(),
+        picked ? " (the window's targets)" : "", dressed ? " of its look" : "", log.c_str());
   }
 }
 
@@ -1335,18 +1385,17 @@ void HealingWord(uint32_t self, void* caster, const rules::Spell2024& spell) {
 
 struct OrbLook {
   const char* missile;
-  const char* beam;
   const char* vis;
 };
 
 OrbLook OrbLookOf(uint32_t type) {
   switch (type) {
-    case rules::kDamageTypeFire: return {"VFX_IMP_MIRV_FLAME", "VFX_BEAM_FIRE", "VFX_IMP_FLAME_S"};
-    case rules::kDamageTypeLightning: return {"VFX_IMP_MIRV_ELECTRIC", "VFX_BEAM_LIGHTNING", "VFX_IMP_LIGHTNING_S"};
-    case rules::kDamageTypeCold: return {"VFX_IMP_MIRV", "VFX_BEAM_COLD", "VFX_IMP_FROST_S"};
-    case rules::kDamageTypeAcid: return {"VFX_IMP_MIRV", "VFX_BEAM_DISINTEGRATE", "VFX_IMP_ACID_S"};
-    case rules::kDamageTypePoison: return {"VFX_IMP_MIRV", "VFX_BEAM_EVIL", "VFX_IMP_POISON_S"};
-    default: return {"VFX_IMP_MIRV", "VFX_BEAM_MIND", "VFX_IMP_SONIC"};  // Thunder
+    case rules::kDamageTypeFire: return {"VFX_IMP_MIRV_FLAME", "VFX_IMP_FLAME_S"};
+    case rules::kDamageTypeLightning: return {"VFX_IMP_MIRV_ELECTRIC", "VFX_IMP_LIGHTNING_S"};
+    case rules::kDamageTypeCold: return {"VFX_IMP_MIRV", "VFX_IMP_FROST_S"};
+    case rules::kDamageTypeAcid: return {"VFX_IMP_MIRV", "VFX_IMP_ACID_S"};
+    case rules::kDamageTypePoison: return {"VFX_IMP_MIRV", "VFX_IMP_POISON_S"};
+    default: return {"VFX_IMP_MIRV", "VFX_IMP_SONIC"};  // Thunder
   }
 }
 
@@ -1375,18 +1424,25 @@ if (GetIsObjectValid(t)) {
 SetLocalString(OBJECT_SELF, "n5s_hits", r);
 )nss";
 
-// NWN's own orb, when no look plays it: the missile from the caster, or the leap's beam from the creature it hit -
-// `after` seconds from now (a look's earlier hit).
+// NWN's own orb, when no look plays it: the missile from the caster or, a leap, another orb from the creature it hit
+// (owner, 2026-11-28: "the leat should be another orb, not a beam" - a missile flies from its effect's creator, so the
+// creature hit applies it) - `after` seconds from now (a look's earlier hit).
 void NwnOrbVisual(uint32_t self, const std::string& target, const std::string& from, const OrbLook& orb, float after) {
+  const std::string missile =
+      std::string("ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectVisualEffect(") + orb.missile + "), t)";
   std::string code = "object t = StringToObject(\"" + target + "\"); if (!GetIsObjectValid(t)) return; DelayCommand(" +
                      Float(after) + ", ";
-  if (from.empty()) {
-    code += std::string("ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectVisualEffect(") + orb.missile + "), t));";
-  } else {
-    code += std::string("ApplyEffectToObject(DURATION_TYPE_TEMPORARY, EffectBeam(") + orb.beam + ", StringToObject(\"" +
-            from + "\"), BODY_NODE_CHEST), t, 1.0));";
-  }
+  code += from.empty() ? missile + ");" : "AssignCommand(StringToObject(\"" + from + "\"), " + missile + "));";
   Run(code, self, "n5_s_chromorb");
+}
+
+// How long NWN's own orb takes from `a` to `b` (object ids, hex): the game's MIRV curve over their distance
+// (data::MirvFlightSeconds); 0 when it can't tell.
+float NwnOrbFlight(uint32_t self, void* caster, const std::string& a, const std::string& b) {
+  Run("SetLocalString(OBJECT_SELF, \"n5s_orbd\", FloatToString(GetDistanceBetween(StringToObject(\"" + a +
+          "\"), StringToObject(\"" + b + "\")), 0, 3));",
+      self, "n5_s_chromorb");
+  return data::MirvFlightSeconds(static_cast<float>(atof(engine::GetLocalString(caster, "n5s_orbd").c_str())));
 }
 
 // #155 (the Spell & Attack Bench): a hit's look - the bench's for this row, when it has one - plays the orb (and each
@@ -1408,6 +1464,7 @@ void ChromaticOrb(uint32_t self, void* caster, const rules::Spell2024& spell, in
   Entry hit = hits.front();
   std::string from;    // the creature the orb leaps from (none: the cast's)
   float after = 0.0f;  // seconds from now the orb's last hit lands (a look's; 0: at once)
+  float nwn_reaches = 0.0f;  // no look: when NWN's own orb reaches the creature it last went to (a leap leaves then)
   std::string skip = "|";
   int leaps = rules::ChromaticOrbLeaps(slot);
   std::string log;
@@ -1422,8 +1479,16 @@ void ChromaticOrb(uint32_t self, void* caster, const rules::Spell2024& spell, in
       lands = from.empty() ? PlaySpellLookMiss(self, target_id, row)
                            : PlaySpellLookLeapMiss(ParseId(from), target_id, row, after);
     }
-    if (lands <= 0.0f) NwnOrbVisual(self, hit.target, from, orb, after);
-    const float when = lands > 0.0f ? lands : after;
+    float when = lands > 0.0f ? lands : after;
+    if (lands <= 0.0f) {
+      // NWN's own orb (no look). A leap's leaves the creature hit as the orb before it gets there, and its damage waits
+      // for it (the review, 2026-11-28: an orb that flies, where the old leap's beam was there at once); the first hit
+      // lands as before.
+      const float leaves = from.empty() ? after : std::max(after, nwn_reaches);
+      NwnOrbVisual(self, hit.target, from, orb, leaves);
+      nwn_reaches = leaves + NwnOrbFlight(self, caster, from.empty() ? IdHex(self) : from, hit.target);
+      if (!from.empty()) when = nwn_reaches;
+    }
     if (hit.value <= 0) {
       log += " 0x" + hit.target + " missed;";
       break;

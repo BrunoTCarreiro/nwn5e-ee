@@ -2,7 +2,7 @@
 
 // A look's sounds with effects (owner, 2026-11-10: "build the in-game sound player"; #154's proof, SF-1..SF-6 passed):
 // the game's PlaySound can't pitch, muffle, echo or reverb, so a sound with any effect leaves the look's script
-// (anim_look.cpp's LookCastScript / LookHitScript / LookLeapScript) and src/core/anim_sound_player.cpp plays it on its
+// (anim_look.cpp's LookCastScript / LookHitScript / LookMissScript) and src/core/anim_sound_player.cpp plays it on its
 // own OpenAL source with EFX, at the object it belongs to. Here: which sounds, when and where, the mix (as the bench's
 // preview, spell_bench/public/sound.js) and the game's WAVs read as PCM.
 
@@ -19,7 +19,7 @@ namespace data {
 bool SoundHasEffects(const LookSound& sound);
 
 // One sound for the player: `in` seconds from now, at object `at`; a voice line plays only when `voice_of`'s gender is
-// its voice (as the script's OBJECT_SELF: the caster, or the leap's `from`).
+// its voice (as the script's OBJECT_SELF: the caster, or for a leap the creature it leaves).
 struct SoundCue {
   float in = 0.0f;
   uint32_t at = 0, voice_of = 0;
@@ -28,11 +28,10 @@ struct SoundCue {
   bool at_point = false;
   FlightPoint point;
 };
-// The sounds with effects of LookCastScript (at the caster), LookHitScript (release ones at the caster, hit ones at the
-// target) and LookLeapScript (hit ones at `to`), with the same times.
+// The sounds with effects of LookCastScript (at the caster) and LookHitScript (release ones at the caster, hit ones at
+// the target; a leap's, from LookLeapParts, has no release ones), with the same times.
 std::vector<SoundCue> LookCastCues(const LookParts& parts, uint32_t caster);
 std::vector<SoundCue> LookHitCues(const LookParts& parts, uint32_t caster, uint32_t target, const LookTiming& timing);
-std::vector<SoundCue> LookLeapCues(const LookParts& parts, uint32_t from, uint32_t to, float hit_in);
 // A miss's (LookMissScript): the release ones only - it fizzles, no hit sounds.
 std::vector<SoundCue> LookMissCues(const LookParts& parts, uint32_t caster, const LookTiming& timing);
 // A flight to a point's (PlaySpellLookAt): the release ones at the caster, the hit ones at `point`.

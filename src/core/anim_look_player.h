@@ -21,14 +21,16 @@ struct SpellLook;
 // seconds until the hit lands (the damage waits that long; at least 0.01 when a look played); 0, and nothing played,
 // when no look has that row. Safe inside a spell's impact handler (it runs script chunks); never blocks.
 float PlaySpellLook(uint32_t caster, uint32_t target, int row);
-// A leap from `from` to `to` that starts `after` seconds from now (the previous hit). Returns the seconds until it lands,
-// from now; 0 and nothing played without a look for `row`.
+// A leap from `from` to `to` after the hit `after` seconds from now: another orb (owner, 2026-11-28) - the row's missile
+// and flight (or beam) from the creature hit, leaving the look's leap_after later, then its hit. Returns the seconds
+// until it lands, from now; 0 and nothing played without a look for `row`.
 float PlaySpellLookLeap(uint32_t from, uint32_t to, int row, float after);
 // A miss (owner, 2026-11-10: "A"): the missile flies as for a hit and fizzles at `target` - no hit effect, no hit
 // sounds. Returns the seconds until it arrives; 0 and nothing played without a look for `row` (the rule then shows its
 // own). The rule's miss path calls it where a hit calls PlaySpellLook.
 float PlaySpellLookMiss(uint32_t caster, uint32_t target, int row);
-// A leap that misses: its beam from `from` to `to`, no hit. Returns the seconds until it would land, from now.
+// A leap that misses: its orb from `from` to `to` fizzles there (a beam goes past), no hit. Returns the seconds until
+// it would land, from now.
 float PlaySpellLookLeapMiss(uint32_t from, uint32_t to, int row, float after);
 // Darts (piece 2a; Magic Missile): one missile per entry of `targets` (a creature may repeat), dart i flying the look's
 // flight fanned out with its neighbours and leaving FlightStart(i) after the first; each dart's hit and hit sounds land

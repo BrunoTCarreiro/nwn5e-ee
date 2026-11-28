@@ -30,6 +30,7 @@
 #include "effects.h"
 #include "engine.h"
 #include "game_clock.h"
+#include "light_sources.h"
 #include "log.h"
 #include "spell_cast_listeners.h"
 #include "spell_impact.h"
@@ -150,17 +151,24 @@ void LookCastBroadcast(void* creature, uint32_t spell) {
   StartLookCast(id, *look, static_cast<int>(spell));
 }
 
+// The object a chunk ran as, to read back what it set: a creature, else any object - a leap leaves a placeable or a door
+// Chromatic Orb hit as it does a creature (the review, 2026-11-28: read through CreatureById alone, its flight was lost).
+void* RunnerById(uint32_t id) {
+  void* creature = CreatureById(id);
+  return creature ? creature : GameObjectById(id);
+}
+
 // The metres from caster to target, through the script (GetDistanceBetween); -1 when the chunk can't run.
 float Metres(uint32_t caster, uint32_t target) {
   if (RunScriptChunk(data::LookDistanceScript(target).c_str(), caster) == -1) return -1.0f;
-  void* object = CreatureById(caster);
+  void* object = RunnerById(caster);
   return object ? static_cast<float>(atof(engine::GetLocalString(object, "n5look_d").c_str())) : 0.0f;
 }
 
 // Where the caster and the target stand, through the script (any target, as Metres); false when it can't tell.
 bool Places(uint32_t caster, uint32_t target, data::FlightPoint* at, data::FlightPoint* to) {
   if (RunScriptChunk(data::LookPlacesScript(target).c_str(), caster) == -1) return false;
-  void* object = CreatureById(caster);
+  void* object = RunnerById(caster);
   return object && data::ReadPlaces(engine::GetLocalString(object, "n5look_p"), at, to);
 }
 
@@ -170,7 +178,7 @@ bool RowServed(uint32_t self, int row, bool beam = false) {
   if (row <= 0) return true;
   auto known = g_row_type.find(row);
   if (known == g_row_type.end()) {
-    void* object = CreatureById(self);
+    void* object = RunnerById(self);
     if (!object || RunScriptChunk(data::LookRowCheckScript(row).c_str(), self) == -1) return true;  // can't tell
     known = g_row_type.emplace(row, engine::GetLocalString(object, "n5look_row")).first;
     if (known->second.empty()) {
@@ -188,7 +196,7 @@ bool RowServed(uint32_t self, int row, bool beam = false) {
 std::string LookRowsMissing(uint32_t self, const data::SpellLook& look, int row) {
   const data::LookParts& parts = data::LookPartsFor(look, row);
   std::string missing;
-  for (int r : {parts.cast_vfx, parts.missile, parts.hit, parts.leap_beam}) {
+  for (int r : {parts.cast_vfx, parts.missile, parts.hit}) {
     if (!RowServed(self, r)) missing += (missing.empty() ? "" : ", ") + std::to_string(r);
   }
   if (!RowServed(self, parts.beam, true)) missing += (missing.empty() ? "" : ", ") + std::to_string(parts.beam);
@@ -236,7 +244,7 @@ int TwinFor(uint32_t self, int row) {
   if (const int twin = data::FlightTwinRow(row)) return twin;
   const auto known = g_twin.find(row);
   if (known != g_twin.end()) return known->second;
-  void* object = CreatureById(self);
+  void* object = RunnerById(self);
   if (!object || RunScriptChunk(data::LookProgfxScript(row).c_str(), self) == -1) return 0;  // can't tell: the MIRV
   const int twin = data::FlightTwinForProgfx(atoi(engine::GetLocalString(object, "n5look_pfx").c_str()));
   g_twin[row] = twin;
@@ -329,20 +337,24 @@ float PlayLookArrival(uint32_t caster, uint32_t target, const data::SpellLook& l
   return std::max(kAtLeast, timing.hit_in);
 }
 
-// A leap's beam from `from` to `to` and, a hit, its hit.
+// Chromatic Orb's leap is another orb (owner, 2026-11-28: "the leat should be another orb, not a beam"): the row's own
+// missile and flight (or its beam) from the creature hit to `to` - a dart run as that creature, with the leap's parts
+// (data::LookLeapParts: no release sounds) - leaving leap_after after the hit it follows (`after` seconds from now);
+// then its hit there or, a miss, its fizzle.
 float PlayLeapArrival(uint32_t from, uint32_t to, const data::SpellLook& look, int row, float after, bool hits) {
-  const data::LookParts& parts = data::LookPartsFor(look, row);
-  const float lands = std::max(0.0f, after) + look.leap_after;
-  const std::string code = hits ? data::LookLeapScript(parts, look.leap_for, from, to, after, lands)
-                                : data::LookLeapMissScript(parts, look.leap_for, from, to, after);
-  if (RunScriptChunk(code.c_str(), from) == -1) {
+  const float metres = Metres(from, to);
+  if (metres < 0.0f) {
     Log("look: 0x%08X %s row %d: the script bridge isn't there - no leap played", from, look.name.c_str(), row);
     return 0.0f;
   }
-  if (hits) PlayLookSounds(data::LookLeapCues(parts, from, to, lands));
-  Log("look: 0x%08X %s row %d leaps to 0x%08X, %s in %.2f s", from, look.name.c_str(), row, to,
-      hits ? "landing" : "missing", lands);
-  return std::max(kAtLeast, lands);
+  const data::LookParts leap = data::LookLeapParts(data::LookPartsFor(look, row));
+  std::string flight;
+  const data::LookTiming timing =
+      PlayDart(from, to, look, leap, data::LookLeapSince(look, after), metres, 0, 1, hits, &flight);
+  Log("look: 0x%08X %s row %d leaps to 0x%08X: the %s leaves in %.2f s%s and %s in %.2f s (%.1f m)", from,
+      look.name.c_str(), row, to, leap.beam ? "beam" : leap.missile ? "orb" : "hit", timing.release_in, flight.c_str(),
+      hits ? "lands" : "misses", timing.hit_in, metres);
+  return std::max(kAtLeast, timing.hit_in);
 }
 
 }  // namespace

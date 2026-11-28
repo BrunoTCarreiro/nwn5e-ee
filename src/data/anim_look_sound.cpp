@@ -131,14 +131,6 @@ std::vector<SoundCue> LookPointCues(const LookParts& parts, uint32_t caster, Fli
   return out;
 }
 
-std::vector<SoundCue> LookLeapCues(const LookParts& parts, uint32_t from, uint32_t to, float hit_in) {
-  std::vector<SoundCue> out;
-  for (const LookSound& s : parts.sounds) {
-    if (s.anchor == LookAnchor::kHit && SoundHasEffects(s)) out.push_back(Cue(hit_in + s.at, to, from, s));
-  }
-  return out;
-}
-
 SoundMix MixFor(const LookSound& s) {
   SoundMix m;
   m.pitch = s.pitch;

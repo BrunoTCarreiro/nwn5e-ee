@@ -10,6 +10,7 @@
 #include "check.h"
 #include "data/anim_flight.h"
 #include "data/anim_look.h"
+#include "data/anim_look_sound.h"
 
 // Spell looks (data/anim_look.h): what the Spell & Attack Bench saves and the game plays. Breaks caught: a look that
 // loses a key or a variant on the way back, or comes back in another form than the bench's JS writes (the fixture is
@@ -192,16 +193,75 @@ TEST(AnimLookHitScript) {  // a missile with no flight twin: the game's MIRV, as
            true);
 }
 
-TEST(AnimLookLeapScript) {
-  data::LookParts p;
-  p.hit = 61;
-  p.leap_beam = 210;
-  const std::string s = data::LookLeapScript(p, 1.0f, 0x10, 0x11, 1.22f, 1.52f);
-  CHECK_EQ(s.find("EffectBeam(210, StringToObject(\"10\"), BODY_NODE_CHEST)") != std::string::npos, true);
-  CHECK_EQ(s.find("DelayCommand(1.22, ApplyEffectToObject(DURATION_TYPE_TEMPORARY,") != std::string::npos, true);
-  CHECK_EQ(s.find("DelayCommand(1.52, ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectVisualEffect(61)") !=
-               std::string::npos,
+// Chromatic Orb's leap is another orb, not a beam (owner, 2026-11-28: "the leat should be another orb, not a beam"): the
+// look's own missile (its flight) or beam leaves the creature it hit and goes to the next, with its hit there.
+// leap_beam and leap_for retire - read and dropped, so the drafts still open - and leap_after is how long after a hit
+// the orb leaves again. Breaks caught: an old look refused (the owner's drafts would stop opening), a retired key written
+// back, a bad value let through unseen, leap_after lost; the caster's release sounds played at the creature hit, the
+// leap leaving from the ground or head, a beam leap from a goblin's hand; the leap leaving at the look's release instead
+// of after the hit, or flagged late.
+TEST(AnimLookRetiredLeapKeys) {
+  const std::string head = "name = x\nrows = 1153 1155\nrule_at = 1.5\nrelease = 1.6\nleap_for = 2\nleap_after = 0.4\n";
+  data::SpellLook look;
+  std::string error;
+  CHECK_EQ(data::ReadSpellLook(head + "missile = 2100\nleap_beam = 210\n[1155]\nmissile = 2101\nleap_beam = 211\n", &look,
+                               &error),
            true);
+  CHECK_EQ(std::fabs(look.leap_after - 0.4f) < 0.001f && data::LookPartsFor(look, 1155).missile == 2101, true);
+  const std::string text = data::WriteSpellLook(look);
+  CHECK_EQ(text.find("leap_beam") == std::string::npos && text.find("leap_for") == std::string::npos, true);
+  CHECK_EQ(text.find("release = 1.6\nleap_after = 0.4\nmissile = 2100\nhit = 0\n") != std::string::npos, true);
+  CHECK_EQ(text.find("[1155]\nmissile = 2101\n") != std::string::npos, true);
+  CHECK_EQ(data::ReadSpellLook("name = x\nrows = 1153\nrule_at = 1.5\nrelease = 1.6\nleap_after = 0.4\nleap_for = 2\n", &look,
+                               &error),
+           true);
+  CHECK_EQ(std::fabs(look.leap_after - 0.4f) < 0.001f, true);  // a leap_for after it changes nothing
+  CHECK_EQ(data::ReadSpellLook(head + "leap_beam = x\n", &look, &error), false);  // still checked: a typo isn't lost
+  CHECK_EQ(error.find("leap_beam") != std::string::npos, true);
+  CHECK_EQ(data::ReadSpellLook("name = x\nrows = 1153\nrule_at = 1.5\nrelease = 1.6\nleap_for = 11\n", &look, &error), false);
+  CHECK_EQ(error.find("leap_for") != std::string::npos, true);
+}
+
+TEST(AnimLookLeapParts) {
+  data::LookParts p;
+  p.missile = 2100;
+  p.hit = 61;
+  p.flight.kind = data::FlightKind::kArc;
+  p.launch = "ground";
+  p.beam_from = "hand";
+  data::LookSound fx_release = {data::LookAnchor::kRelease, 0.05f, "spr_fx"};
+  fx_release.echo = 0.3f;
+  data::LookSound fx_hit = {data::LookAnchor::kHit, 0.05f, "sim_fx"};
+  fx_hit.reverb = 0.4f;
+  p.sounds = {{data::LookAnchor::kCast, 0, "sco_x"}, {data::LookAnchor::kRelease, 0, "spr_x"}, fx_release,
+              {data::LookAnchor::kHit, 0, "sim_x"}, fx_hit};
+  const data::LookParts leap = data::LookLeapParts(p);
+  CHECK_EQ(leap.missile == 2100 && leap.hit == 61 && leap.flight.kind == data::FlightKind::kArc, true);
+  CHECK_EQ(leap.launch == "hand" && leap.beam_from == "chest", true);  // from the creature hit, about its chest
+  CHECK_EQ(leap.sounds.size(), 3u);
+  for (const data::LookSound& s : leap.sounds) CHECK_EQ(s.anchor == data::LookAnchor::kRelease, false);
+  const std::string script = data::LookHitScript(leap, 0x12, {0.30f, 1.00f, false});
+  CHECK_EQ(script.find("spr_x") == std::string::npos && script.find("sim_x") != std::string::npos, true);
+  const std::vector<data::SoundCue> cues = data::LookHitCues(leap, 0x11, 0x12, {0.30f, 1.00f, false});
+  CHECK_EQ(cues.size(), 1u);
+  CHECK_EQ(cues[0].sound.resref == "sim_fx" && cues[0].at == 0x12u, true);
+}
+
+TEST(AnimLookLeapTiming) {
+  data::SpellLook look;
+  look.rule_at = 1.5f;
+  look.release = 1.6f;
+  look.leap_after = 0.3f;
+  data::LookParts p;
+  p.missile = 2100;
+  const data::LookTiming t = data::LookHitTiming(look, p, data::LookLeapSince(look, 0.8f), 5.0f);
+  CHECK_EQ(std::fabs(t.release_in - 1.1f) < 0.001f, true);  // the previous hit, then leap_after
+  CHECK_EQ(std::fabs(t.hit_in - (1.1f + data::MirvFlightSeconds(5.0f))) < 0.001f, true);
+  CHECK_EQ(t.late, false);
+  const data::LookTiming now = data::LookHitTiming(look, p, data::LookLeapSince(look, -1.0f), 5.0f);
+  CHECK_EQ(std::fabs(now.release_in - 0.3f) < 0.001f && !now.late, true);  // a hit already past: from now
+  look.release = 0.0f;
+  CHECK_EQ(std::fabs(data::LookHitTiming(look, p, data::LookLeapSince(look, 0.8f), 5.0f).release_in - 1.1f) < 0.001f, true);
 }
 
 // The final review's finds (2026-11-10). A variant's own cast-effect timing must survive Save when the defaults have no
@@ -296,7 +356,6 @@ TEST(AnimLookMissScript) {  // a miss (owner, 2026-11-10: "A"): the orb flies as
   data::LookParts p;
   p.missile = 9000;  // no flight twin: the game's MIRV
   p.hit = 61;
-  p.leap_beam = 210;
   p.sounds = {{data::LookAnchor::kRelease, 0, "spr_x"}, {data::LookAnchor::kHit, 0.05f, "sim_x"}};
   const std::string s = data::LookMissScript(p, 0x1a2b, {0.10f, 1.22f, false});
   CHECK_EQ(s.find("DelayCommand(0.10, ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectVisualEffect(9000), t));") !=
@@ -304,9 +363,15 @@ TEST(AnimLookMissScript) {  // a miss (owner, 2026-11-10: "A"): the orb flies as
            true);
   CHECK_EQ(s.find("PlaySound(\"spr_x\")") != std::string::npos, true);
   CHECK_EQ(s.find("EffectVisualEffect(61)") == std::string::npos && s.find("sim_x") == std::string::npos, true);
-  const std::string l = data::LookLeapMissScript(p, 1.0f, 0x10, 0x11, 1.22f);
-  CHECK_EQ(l.find("EffectBeam(210, StringToObject(\"10\"), BODY_NODE_CHEST)") != std::string::npos, true);
-  CHECK_EQ(l.find("EffectVisualEffect(61)") == std::string::npos && l.find("sim_x") == std::string::npos, true);
+  // A leap that misses (the miss script, run as the creature hit): its orb flies, no hit, and none of the caster's
+  // release sounds.
+  const std::string l = data::LookMissScript(data::LookLeapParts(p), 0x11, {1.22f, 1.90f, false});
+  CHECK_EQ(l.find("DelayCommand(1.22, ApplyEffectToObject(DURATION_TYPE_INSTANT, EffectVisualEffect(9000), t));") !=
+               std::string::npos,
+           true);
+  CHECK_EQ(l.find("EffectVisualEffect(61)") == std::string::npos && l.find("sim_x") == std::string::npos &&
+               l.find("spr_x") == std::string::npos,
+           true);
 }
 
 // A look's flight (piece 2a, docs/superpowers/specs/2026-11-10-spell-bench-flight-paths-design.md): the kind, its
@@ -325,7 +390,7 @@ TEST(AnimLookFlightKeys) {
   const data::FlightSettings& f = look.parts.flight;
   CHECK_EQ(f.kind == data::FlightKind::kRiseDash && f.speed == 20.0f && f.fan == 30.0f && look.parts.launch == "head", true);
   std::string text = data::WriteSpellLook(look);
-  CHECK_EQ(text.find("leap_beam = 0\nflight = rise_dash\nflight_speed = 20\ndarts_fan = 30\nlaunch = head\n") !=
+  CHECK_EQ(text.find("hit = 0\nflight = rise_dash\nflight_speed = 20\ndarts_fan = 30\nlaunch = head\n") !=
                std::string::npos,
            true);
   CHECK_EQ(text.find("flight_height") == std::string::npos && text.find("flight_rise") == std::string::npos, true);
@@ -335,7 +400,7 @@ TEST(AnimLookFlightKeys) {
                                &look, &error),
            true);
   text = data::WriteSpellLook(look);
-  CHECK_EQ(text.find("leap_beam = 0\nflight = straight\nflight_height = 2\nflight_rise = 1\nflight_fall = 0.3\n"
+  CHECK_EQ(text.find("hit = 0\nflight = straight\nflight_height = 2\nflight_rise = 1\nflight_fall = 0.3\n"
                      "flight_speedup = 1\ndarts_stagger = 0.1\nlaunch = ground\n") != std::string::npos,
            true);
   // A section's flight holds for its row only.
@@ -464,7 +529,7 @@ TEST(AnimLookBeamKeys) {
   std::string error;
   CHECK_EQ(data::ReadSpellLook(head + "beam = 73\n", &look, &error), true);
   CHECK_EQ(look.parts.beam_for == 1.0f && look.parts.beam_from == "hand" && look.parts.beam_stagger == 0.25f, true);
-  CHECK_EQ(data::WriteSpellLook(look).find("leap_beam = 0\nbeam = 73\n") != std::string::npos, true);
+  CHECK_EQ(data::WriteSpellLook(look).find("hit = 0\nbeam = 73\n") != std::string::npos, true);
   CHECK_EQ(data::WriteSpellLook(look).find("beam_") == std::string::npos, true);  // defaults aren't written
   CHECK_EQ(data::ReadSpellLook(head + "beam = 73\nbeam_for = 0\n", &look, &error), true);  // 0: the default second
   CHECK_EQ(look.parts.beam_for == 1.0f, true);
@@ -473,7 +538,7 @@ TEST(AnimLookBeamKeys) {
                                &error),
            true);
   CHECK_EQ(data::WriteSpellLook(look).find(
-               "leap_beam = 0\nlaunch = head\nbeam = 73\nbeam_for = 0.1\nbeam_from = chest\nbeam_stagger = 0\n") !=
+               "hit = 0\nlaunch = head\nbeam = 73\nbeam_for = 0.1\nbeam_from = chest\nbeam_stagger = 0\n") !=
                std::string::npos,
            true);
   for (const char* bad : {"beam = -1", "beam = x", "beam_for = 0.05", "beam_for = 5.1", "beam_from = head", "beam_stagger = 0.6",

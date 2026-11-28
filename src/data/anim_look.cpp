@@ -281,11 +281,11 @@ bool ReadPartsKey(const std::string& key, const std::string& value, bool* first_
       *why = key + " must be a visualeffects row (0 = none)";
       return false;
     }
+    if (key == "leap_beam") return true;  // retired (the leap is another orb): checked and dropped
     (key == "cast_vfx" ? parts->cast_vfx
      : key == "missile" ? parts->missile
      : key == "hit"     ? parts->hit
-     : key == "beam"    ? parts->beam
-                        : parts->leap_beam) = row;
+                        : parts->beam) = row;
     return true;
   }
   if (key.compare(0, 5, "beam_") == 0) {
@@ -418,10 +418,11 @@ bool ReadSpellLook(const std::string& text, SpellLook* look, std::string* error)
       }
     } else if (key == "rule_at" || key == "clip_seconds" || key == "release" || key == "leap_for" ||
                key == "leap_after") {
+      float retired = 0.0f;  // leap_for, the leap's beam's hold: checked and dropped
       float* target = key == "rule_at"        ? &l.rule_at
                       : key == "clip_seconds" ? &l.clip_seconds
                       : key == "release"      ? &l.release
-                      : key == "leap_for"     ? &l.leap_for
+                      : key == "leap_for"     ? &retired
                                               : &l.leap_after;
       if (!ParseSeconds(value, target)) return fail(key + " must be 0-10 s");
     } else {
@@ -470,7 +471,6 @@ std::string WriteSpellLook(const SpellLook& look) {
     out += "clip_seconds = " + Number(look.clip_seconds) + "\n";
   }
   out += "release = " + Number(look.release) + "\n";
-  out += "leap_for = " + Number(look.leap_for) + "\n";
   out += "leap_after = " + Number(look.leap_after) + "\n";
   const LookParts& d = look.parts;
   if (d.cast_vfx != 0) {
@@ -480,7 +480,6 @@ std::string WriteSpellLook(const SpellLook& look) {
   }
   out += "missile = " + std::to_string(d.missile) + "\n";
   out += "hit = " + std::to_string(d.hit) + "\n";
-  out += "leap_beam = " + std::to_string(d.leap_beam) + "\n";
   out += FlightLines(d, LookParts());
   out += BeamLines(d, LookParts());
   for (const LookSound& sound : d.sounds) out += SoundLine(sound);
@@ -495,7 +494,6 @@ std::string WriteSpellLook(const SpellLook& look) {
     if (Number(v.cast_vfx_for) != Number(d_for)) keys += "cast_vfx_for = " + Number(v.cast_vfx_for) + "\n";
     if (v.missile != d.missile) keys += "missile = " + std::to_string(v.missile) + "\n";
     if (v.hit != d.hit) keys += "hit = " + std::to_string(v.hit) + "\n";
-    if (v.leap_beam != d.leap_beam) keys += "leap_beam = " + std::to_string(v.leap_beam) + "\n";
     keys += FlightLines(v, d);
     keys += BeamLines(v, d);
     if (!SameSounds(v.sounds, d.sounds)) {
@@ -643,23 +641,6 @@ std::string ArrivalScript(const LookParts& parts, uint32_t target, const LookTim
   return code;
 }
 
-// The leap's beam, then - a hit - its hit effect and the `hit` sounds.
-std::string LeapScript(const LookParts& parts, float leap_for, uint32_t from, uint32_t to, float beam_in, float hit_in,
-                       bool hits) {
-  std::string code = "object t = " + Object(to) + ";\n";
-  if (parts.leap_beam) {
-    code += "DelayCommand(" + Seconds(beam_in) + ", ApplyEffectToObject(DURATION_TYPE_TEMPORARY, EffectBeam(" +
-            std::to_string(parts.leap_beam) + ", " + Object(from) + ", BODY_NODE_CHEST), t, " + Seconds(leap_for) +
-            "));\n";
-  }
-  if (!hits) return code;
-  if (parts.hit) code += Instant(hit_in, parts.hit);
-  for (const LookSound& sound : parts.sounds) {
-    if (sound.anchor == LookAnchor::kHit && !SoundHasEffects(sound)) code += Sound("t", hit_in + sound.at, sound.resref, sound.voice);
-  }
-  return code;
-}
-
 }  // namespace
 
 std::string LookHitScript(const LookParts& parts, uint32_t target, const LookTiming& timing) {
@@ -670,13 +651,18 @@ std::string LookMissScript(const LookParts& parts, uint32_t target, const LookTi
   return ArrivalScript(parts, target, timing, false);
 }
 
-std::string LookLeapScript(const LookParts& parts, float leap_for, uint32_t from, uint32_t to, float beam_in,
-                           float hit_in) {
-  return LeapScript(parts, leap_for, from, to, beam_in, hit_in, true);
+LookParts LookLeapParts(const LookParts& parts) {
+  LookParts leap = parts;
+  leap.sounds.erase(std::remove_if(leap.sounds.begin(), leap.sounds.end(),
+                                   [](const LookSound& s) { return s.anchor == LookAnchor::kRelease; }),
+                    leap.sounds.end());
+  leap.launch = "hand";
+  leap.beam_from = "chest";
+  return leap;
 }
 
-std::string LookLeapMissScript(const LookParts& parts, float leap_for, uint32_t from, uint32_t to, float beam_in) {
-  return LeapScript(parts, leap_for, from, to, beam_in, 0.0f, false);
+float LookLeapSince(const SpellLook& look, float after) {
+  return look.release - (std::max(0.0f, after) + look.leap_after);
 }
 
 std::string LookRowCheckScript(int row) {

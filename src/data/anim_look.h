@@ -9,14 +9,17 @@
 //   name, rows (the spells.2da rows it dresses), rule_at (where the rule runs, seconds from the cast's start - the
 //   bench's assumption, ConjTime), clip / clip_base / clip_seconds (RequestCastClip's swap), conj_clip /
 //   conj_clip_base (the conjure's own swap: conjure1 for hand, conjure2 for head), release (the missile
-//   leaves the hand), leap_for / leap_after (a leap's beam, and how long after the hit before the next one lands),
-//   then the parts: cast_vfx / cast_vfx_at / cast_vfx_for, missile, hit, leap_beam (visualeffects rows; 0 = none),
-//   the flight's keys, beam / beam_for / beam_from / beam_stagger (a beam instead of the missile, #186),
+//   leaves the hand), leap_after (how long after a hit Chromatic Orb's leap leaves the creature hit), then the parts:
+//   cast_vfx / cast_vfx_at / cast_vfx_for, missile, hit (visualeffects rows; 0 = none), the flight's keys, beam /
+//   beam_for / beam_from / beam_stagger (a beam instead of the missile, #186),
 //   `sound = <cast|release|hit> <at> <resref>` (repeatable; `sound = none` for none), `table.<Column> = <value>`
 //   (spells.2da presentation columns, served by the game session's row server).
 // A `[<row>]` line starts that row's variant: it copies the parts so far, and every later line belongs to it (parts
 // keys only). Its first `sound` line clears the copied sounds. The JS twin (spell_bench/public/look.js) reads and
 // writes the same text; tests/data/fixtures/chromatic_orb.look is the canonical form both must write back.
+// Retired keys, read (and checked) and dropped, so older drafts still open: leap_beam (a parts key) and leap_for - the
+// leap's beam and its hold, before the leap became another orb (owner, 2026-11-28: "the leat should be another orb, not
+// a beam").
 
 #include <stdint.h>
 
@@ -44,12 +47,12 @@ struct LookSound {
 struct LookParts {  // what a [row] section may change
   int cast_vfx = 0;  // a visualeffects row on the caster (0 = none)
   float cast_vfx_at = 0.0f, cast_vfx_for = 0.0f;
-  int missile = 0, hit = 0, leap_beam = 0;  // visualeffects rows (0 = none; missile 0 = "on the target")
+  int missile = 0, hit = 0;  // visualeffects rows (0 = none; missile 0 = "on the target")
   std::vector<LookSound> sounds;
   std::map<std::string, std::string> table;  // spells.2da presentation columns
   // Its flight (piece 2a): the kind and its settings, the darts' fan and stagger (anim_flight.h), and where the missile
   // leaves from: hand, head or ground. Keys flight, flight_speed, flight_height, flight_rise, flight_fall,
-  // flight_speedup, darts_fan, darts_stagger, launch - written after leap_beam in that order, only when not the default.
+  // flight_speedup, darts_fan, darts_stagger, launch - written after hit in that order, only when not the default.
   FlightSettings flight;
   std::string launch = "hand";
   // A beam instead of a missile (#186 part b; owner, 2026-11-24: "a hold time on the look", several beams staggered,
@@ -68,7 +71,7 @@ struct SpellLook {
   // animation (conjure1: hand, conjure2: head) as `clip` is for the cast; written only when set.
   std::string conj_clip, conj_clip_base = "conjure1";
   std::vector<int> rows;
-  float rule_at = 0.0f, clip_seconds = 0.0f, release = 0.0f, leap_for = 1.0f, leap_after = 0.3f;
+  float rule_at = 0.0f, clip_seconds = 0.0f, release = 0.0f, leap_after = 0.3f;
   LookParts parts;                    // the defaults
   std::map<int, LookParts> variants;  // a [row] section: the defaults with its own keys over them
 };
@@ -136,10 +139,14 @@ std::string LookHitScript(const LookParts& parts, uint32_t target, const LookTim
 // A miss (owner, 2026-11-10: "A"): the missile and the `release` sounds as for a hit, then it fizzles at the target - no
 // hit effect, no `hit` sounds. Run as the caster.
 std::string LookMissScript(const LookParts& parts, uint32_t target, const LookTiming& timing);
-// A leap that misses: its beam, no hit effect, no `hit` sounds. Run as `from`.
-std::string LookLeapMissScript(const LookParts& parts, float leap_for, uint32_t from, uint32_t to, float beam_in);
-std::string LookLeapScript(const LookParts& parts, float leap_for, uint32_t from, uint32_t to, float beam_in,
-                           float hit_in);  // run as `from`: the beam to `to`, its hit and `hit` sounds
+// Chromatic Orb's leap is another orb (owner, 2026-11-28: "the leat should be another orb, not a beam"): the look
+// player plays the row's own missile and flight (or beam) from the creature hit to the next, as a dart - the hit and
+// miss scripts above, run as the creature hit. LookLeapParts are the parts it plays: the release sounds dropped (the
+// caster's hand's, not the creature's), leaving from about the creature's chest (launch hand, a beam from the chest).
+LookParts LookLeapParts(const LookParts& parts);
+// The `since_cast` that makes LookHitTiming / LookFlightTiming leave a leap leap_after seconds after the hit it follows -
+// `after` seconds from now (never before now) - and never late.
+float LookLeapSince(const SpellLook& look, float after);
 std::string LookDistanceScript(uint32_t target);  // run as the caster: local string "n5look_d" = the metres to target
 // Run as the caster: local string "n5look_p" = where it and `target` stand, "x y z x y z" (any object, as the distance:
 // the look player's flight needs both). ReadPlaces parses it: false unless it holds six numbers.

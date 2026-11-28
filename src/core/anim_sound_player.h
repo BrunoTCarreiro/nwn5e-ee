@@ -2,7 +2,7 @@
 
 // The look's sounds with effects, played in game (owner, 2026-11-10: "build the in-game sound player"; #154's proof:
 // the game's own OpenAL Soft has EFX, SF-1..SF-6 passed). The look player hands it the cues the scripts leave out
-// (data::LookCastCues / LookHitCues / LookLeapCues); each plays when due, at its object (a creature's position, a
+// (data::LookCastCues / LookHitCues / LookMissCues); each plays when due, at its object (a creature's position, a
 // metre up), on its own OpenAL source with the cue's mix (data::MixFor: pitch, the pitch shifter, a low-pass, echo,
 // reverb, volume) - the bench's preview, live, no new audio files.
 //

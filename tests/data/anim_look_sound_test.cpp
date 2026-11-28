@@ -75,8 +75,10 @@ TEST(AnimLookScriptsLeaveEffectSoundsToThePlayer) {
   const std::string hit = data::LookHitScript(p, 0x11, {0.10f, 1.22f, false});
   CHECK_EQ(hit.find("spr_plain") != std::string::npos && hit.find("sim_plain") != std::string::npos, true);
   CHECK_EQ(hit.find("spr_fx") == std::string::npos && hit.find("sim_fx") == std::string::npos, true);
-  const std::string leap = data::LookLeapScript(p, 1.0f, 0x11, 0x12, 1.22f, 1.52f);
+  // A leap: the hit script run as the creature hit, with the leap's parts (no release sounds - the caster's).
+  const std::string leap = data::LookHitScript(data::LookLeapParts(p), 0x12, {1.22f, 1.52f, false});
   CHECK_EQ(leap.find("sim_plain") != std::string::npos && leap.find("sim_fx") == std::string::npos, true);
+  CHECK_EQ(leap.find("spr_plain") == std::string::npos, true);
 
   // ... and the player's cues: when (seconds from now), at which object, whose voice.
   const std::vector<data::SoundCue> c = data::LookCastCues(p, 0x10);
@@ -86,7 +88,7 @@ TEST(AnimLookScriptsLeaveEffectSoundsToThePlayer) {
   CHECK_EQ(h.size(), 2u);
   CHECK_EQ(h[0].sound.resref == "spr_fx" && Near(h[0].in, 0.15f) && h[0].at == 0x10u && h[0].voice_of == 0x10u, true);
   CHECK_EQ(h[1].sound.resref == "sim_fx" && Near(h[1].in, 1.27f) && h[1].at == 0x11u && h[1].voice_of == 0x10u, true);
-  const std::vector<data::SoundCue> l = data::LookLeapCues(p, 0x11, 0x12, 1.52f);
+  const std::vector<data::SoundCue> l = data::LookHitCues(data::LookLeapParts(p), 0x11, 0x12, {1.22f, 1.52f, false});
   CHECK_EQ(l.size(), 1u);
   CHECK_EQ(l[0].sound.resref == "sim_fx" && Near(l[0].in, 1.57f) && l[0].at == 0x12u && l[0].voice_of == 0x11u, true);
 }
