@@ -4321,3 +4321,6 @@ of a hierarchical organization, unlcear labels."):*
 
 The design: docs/superpowers/specs/2026-11-28-nwn5e-bench-design.md (the recon, the approaches, the hub, the link, the
 game connection, the jobs, the hand-off, the path and words rules, the stages).
+
+*Approved (owner, 2026-11-28: "Approved and yes"):* the design as written, and its one open choice - development-only
+rows for the owner's saved VFX effects, sharing the look overlay's rows with the sound copies - is in stage 1.

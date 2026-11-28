@@ -293,6 +293,8 @@ clickable), their words unchanged until they come off hold.
 
 ## The owner's choice
 
+*Decided (owner, 2026-11-28: "Approved and yes"): yes - rows for saved effects are in stage 1.*
+
 **Rows for saved effects in stage 1?** (it decides what step 4 of the hand-off can do)
 - **Yes (recommended):** every effect saved in the VFX Bench and picked through the hand-off gets a development-only
   visualeffects row (a `*.look.txt` overlay in `build\spellbench\looks`, as the Spell Bench's sound copies already
