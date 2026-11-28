@@ -150,6 +150,8 @@ project-changed and reload questions) becomes the in-page box (`#choice-box`), o
 - The look; the exact order of fields inside a fold; one-line notes' wording (within the glossary).
 
 ## The owner's choices
+
+*Decided (owner, 2026-11-28: "approved, go with your recommendations"): both as recommended - an emitter makes particles, a beat is any row on the timeline; the Composer is its own hub entry, Effects › Models.*
 1. **"Beat" and "emitter"** (both yours): **(recommended)** emitter = what makes particles, beat = any row on the
    timeline; the add buttons say what they add ("Emitter from parts", "Plain emitter", "Light", "Mesh"). Or: one word
    for both (say which).

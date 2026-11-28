@@ -4361,3 +4361,7 @@ how it works.
 *Decided (owner, 2026-11-28: "NB-1,2,3,4 and 8 were ran and are good", then "then start with 1"):* stage 2 is the VFX
 Bench's path, hierarchy and words, designed first for the owner's approval:
 docs/superpowers/specs/2026-11-28-vfx-bench-path-design.md (with two mockups posted on #190).
+
+*Approved (owner, 2026-11-28: "approved, go with your recommendations, don't keep ball lightning"):* the stage 2
+design as written; an emitter makes particles and a beat is any row on the timeline; the Composer is the hub's
+Effects › Models. (The NB-8 test ship, ball_lightning, was removed from data\looks unshipped.)
