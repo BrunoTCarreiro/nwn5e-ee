@@ -4242,3 +4242,28 @@ phase tabs, and a look can be a spell of saved **Cast** and **Hit** pieces. The 
   `scripts/check_all.py`; every one of 51 deliberate breaks of the new rules, and the three page fixes broken together,
   fails a check.
 - **Next:** stage 2 (Projectile: flights as pieces and the beam attack) waits for the owner.
+
+*Decided (owner, 2026-11-28: "Go with your picks and move to stage 2, I'll test later"):* the owner's saved VFX Bench
+effects in pieces (rows for them, #165 part 1) wait for stage 3 (the pick was conditional); no delay of a hit's own;
+flights become pieces in stage 2; piece titles are only the owner's words; the owner converts the three drafts as they
+test.
+
+*Built, stage 2 (2026-11-28; 0.99.153; nwn5e-tools b9c537c):* Projectile pieces, and the beam attack (#186 part b).
+The bench's README ("Pieces", "Beams") says how it works.
+- **The look** takes `beam` (a visualeffects B row) instead of a missile, with `beam_for` (0.1-5 s, default 1),
+  `beam_from` (hand or chest) and `beam_stagger` (0-0.5 s, default 0.25); a look with both a missile and a beam is
+  refused. Both readers, one fixture (tests/data/fixtures/beam_look.look).
+- **The player** applies `EffectBeam` from the caster's body node to the target for `beam_for` as the rule's hit plays;
+  a miss sets the miss flag and plays no hit. `PlaySpellLookBeams` takes several attacks of a cast, each its own hit or
+  miss, `beam_stagger` apart; Magic Missile's darts go through it when the look has a beam. A beam row that isn't type B
+  is logged.
+- **Play in game** fires the scene's darts count as beams; with "the attack misses" the last of them misses.
+- **The bench:** the Projectile tab's saved pieces (a missile and its flight, or a beam, the release sounds, and
+  `leave`: how long after the rule it leaves); the Attack card's beam; the preview draws the game's beams with the VFX
+  Bench's simulation. A spell file is format 2; a stage 1 spell is converted again from its look.
+- **Where it departs from the hand-off:** `SpellLookFlies` counts a beam, so Magic Missile hands its darts to a beam
+  look; a spell's rows leave at one time (the look has one release); a row may pick none for a phase.
+- **Not built:** Scorching Ray (three rays, each its own roll, in the game since #171) doesn't call the look player -
+  asked of the owner. Eldritch Blast waits for the Warlock.
+- **Checks:** test.bat 811 tests, 0 failed; the bench's 13 checks and the page's 160 steps; 39 deliberate breaks of the
+  new rules each fail a check; an independent review's six findings fixed.
