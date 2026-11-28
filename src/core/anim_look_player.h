@@ -35,10 +35,20 @@ float PlaySpellLookLeapMiss(uint32_t from, uint32_t to, int row, float after);
 // on its target. Returns each dart's arrival in seconds from now (its damage waits that long), in `targets`' order;
 // empty, and nothing played, without a look for `row`.
 std::vector<float> PlaySpellLookDarts(uint32_t caster, const std::vector<uint32_t>& targets, int row);
-// Whether spells.2da `row` has a look that flies something (a missile: its flight, or the game's MIRV for one without
-// a flight twin). False with no look, or a look whose missile is 0 (its hit lands on the target, nothing flies): a rule
-// that would replace the game's own missiles (Magic Missile's bolts) keeps them then.
+// Whether spells.2da `row` has a look that sends something of its own to the target (a missile: its flight, or the
+// game's MIRV for one without a flight twin; or a beam). False with no look, or a look with neither (its hit lands on
+// the target at the release): a rule that would replace the game's own missiles (Magic Missile's bolts) keeps them then.
 bool SpellLookFlies(int row);
+// Several attacks of one cast, each its own hit or miss (#186 part b; owner, 2026-11-24: "several beams staggered about
+// 0.25 s apart, each with its own hit or miss"): shot i leaves data::LookShotStart(i) after the first - a beam, or the
+// look's missile - and lands its hit on its target, or misses it (the beam past it; the missile fizzles) with no hit
+// effect or sound. Returns each shot's arrival in seconds from now (a hit's damage waits that long), in order; empty,
+// and nothing played, without a look for `row`. PlaySpellLookDarts is this with every shot a hit.
+struct LookShot {
+  uint32_t target = 0;
+  bool hits = true;
+};
+std::vector<float> PlaySpellLookBeams(uint32_t caster, const std::vector<LookShot>& shots, int row);
 // A flight to a point on the ground (x, y, z: world metres; a spell aimed at a location, e.g. Fireball): on arrival the
 // hit effect at the location and the hit sounds there. Returns the seconds until it lands; 0 without a look for `row`.
 float PlaySpellLookAt(uint32_t caster, float x, float y, float z, int row);
@@ -51,11 +61,13 @@ float PlayLookLeap(uint32_t from, uint32_t to, const data::SpellLook& look, int 
 float PlayLookLeapMiss(uint32_t from, uint32_t to, const data::SpellLook& look, int row, float after);
 std::vector<float> PlayLookDarts(uint32_t caster, const std::vector<uint32_t>& targets, const data::SpellLook& look,
                                  int row);
+std::vector<float> PlayLookBeams(uint32_t caster, const std::vector<LookShot>& shots, const data::SpellLook& look, int row);
 float PlayLookAt(uint32_t caster, data::FlightPoint at, const data::SpellLook& look, int row);
 
 // The visualeffects rows `row`'s look plays that the game doesn't serve (Type_FD empty: the orb rows before the game
-// session's looks row server is in the install), as "2100, 2101" - empty when all are there. Each row is asked once
-// (a script chunk run as `self`) and logged when missing.
+// session's looks row server is in the install), or - its beam's - serves as something other than a beam (Type_FD B),
+// as "2100, 2101" - empty when all are there. Each row is asked once (a script chunk run as `self`) and logged when
+// missing.
 std::string LookRowsMissing(uint32_t self, const data::SpellLook& look, int row);
 
 // #162 (owner, 2026-11-13: "go with G, B and D for #162"): an armed smite's look, called by the rules (ArmedLook in

@@ -44,7 +44,7 @@ std::vector<data::SpellLook> g_looks;
 std::unordered_map<int, size_t> g_by_row;              // spells.2da row -> g_looks
 std::unordered_map<uint32_t, int64_t> g_cast_started;  // caster id -> game ms its look's cast began
 std::unordered_map<uint32_t, int> g_cast_row;          // caster id -> the spells.2da row that cast's look is for
-std::unordered_map<int, bool> g_row_served;            // visualeffects row -> the game serves it (asked once)
+std::unordered_map<int, std::string> g_row_type;       // visualeffects row -> its Type_FD, "" not served (asked once)
 std::unordered_map<int, int> g_twin;                   // a missile row FlightTwinRow doesn't know -> its twin (asked once)
 bool g_installed = false;
 
@@ -164,20 +164,23 @@ bool Places(uint32_t caster, uint32_t target, data::FlightPoint* at, data::Fligh
   return object && data::ReadPlaces(engine::GetLocalString(object, "n5look_p"), at, to);
 }
 
-// Whether the game serves visualeffects `row` (asked once, through the script, as `self`; logged when it doesn't).
-bool RowServed(uint32_t self, int row) {
+// Whether the game serves visualeffects `row` (asked once, through the script, as `self`; logged when it doesn't) -
+// and, for a look's beam, serves it as one (Type_FD B: EffectBeam of any other row shows nothing).
+bool RowServed(uint32_t self, int row, bool beam = false) {
   if (row <= 0) return true;
-  const auto known = g_row_served.find(row);
-  if (known != g_row_served.end()) return known->second;
-  void* object = CreatureById(self);
-  if (!object || RunScriptChunk(data::LookRowCheckScript(row).c_str(), self) == -1) return true;  // can't tell
-  const bool served = !engine::GetLocalString(object, "n5look_row").empty();
-  g_row_served[row] = served;
-  if (!served) {
-    Log("look: visualeffects row %d isn't served by this install - nothing shows for it (the orb rows need the game "
-        "session's looks row server)", row);
+  auto known = g_row_type.find(row);
+  if (known == g_row_type.end()) {
+    void* object = CreatureById(self);
+    if (!object || RunScriptChunk(data::LookRowCheckScript(row).c_str(), self) == -1) return true;  // can't tell
+    known = g_row_type.emplace(row, engine::GetLocalString(object, "n5look_row")).first;
+    if (known->second.empty()) {
+      Log("look: visualeffects row %d isn't served by this install - nothing shows for it (the orb rows need the game "
+          "session's looks row server)", row);
+    } else if (beam && known->second != "B") {
+      Log("look: visualeffects row %d isn't a beam (Type_FD %s) - no beam shows for it", row, known->second.c_str());
+    }
   }
-  return served;
+  return !known->second.empty() && (!beam || known->second == "B");
 }
 
 }  // namespace
@@ -188,6 +191,7 @@ std::string LookRowsMissing(uint32_t self, const data::SpellLook& look, int row)
   for (int r : {parts.cast_vfx, parts.missile, parts.hit, parts.leap_beam}) {
     if (!RowServed(self, r)) missing += (missing.empty() ? "" : ", ") + std::to_string(r);
   }
+  if (!RowServed(self, parts.beam, true)) missing += (missing.empty() ? "" : ", ") + std::to_string(parts.beam);
   return missing;
 }
 
@@ -259,9 +263,10 @@ void Fly(uint32_t caster, const data::SpellLook& look, const data::LookParts& pa
 }
 
 // Dart `dart` of `darts` to `target`: a missile with a flight twin flies the look's flight (piece 2a) from the launch
-// point to the target's chest, any other the game's MIRV (the hit script fires it); then its hit or, a miss, its
-// fizzle (owner, 2026-11-10: "A"), with their sounds. A later dart leaves FlightStart(dart) after the first, and only
-// the first carries the release's sounds. Returns its timing; *note says how it flew.
+// point to the target's chest, any other the game's MIRV (the hit script fires it), and a beam (#186) appears from the
+// caster to the target (the hit script's); then its hit or, a miss, its fizzle (owner, 2026-11-10: "A") or the beam
+// past the target, with their sounds. A later one leaves data::LookShotStart(dart) after the first, and only the first
+// carries the release's sounds. Returns its timing; *note says how it flew.
 data::LookTiming PlayDart(uint32_t caster, uint32_t target, const data::SpellLook& look, const data::LookParts& parts,
                           float since, float metres, int dart, int darts, bool hits, std::string* note) {
   data::LookParts own = parts;
@@ -281,7 +286,12 @@ data::LookTiming PlayDart(uint32_t caster, uint32_t target, const data::SpellLoo
     flown = true;
   } else {
     if (twin) *note = " - where they stand isn't known: the game's own missile instead";
-    const float shift = data::FlightStart(own.flight, dart);  // the MIRV darts staggered as the flight's would be
+    if (own.beam) {
+      char text[64];
+      snprintf(text, sizeof text, ", a beam from the %s held %.2f s", own.beam_from.c_str(), own.beam_for);
+      *note = text;
+    }
+    const float shift = data::LookShotStart(own, dart);  // beams apart; MIRV darts staggered as the flight's would be
     timing.release_in += shift;
     timing.hit_in += shift;
   }
@@ -310,10 +320,11 @@ float PlayLookArrival(uint32_t caster, uint32_t target, const data::SpellLook& l
   LookRowsMissing(caster, look, row);  // logs, once per row, what this install doesn't serve
   std::string flight;
   const data::LookTiming timing = PlayDart(caster, target, look, parts, since, metres, 0, 1, hits, &flight);
-  Log("look: 0x%08X %s row %d: the rule ran %.2f s after the cast began%s (the look expects %.2f); the missile leaves "
+  Log("look: 0x%08X %s row %d: the rule ran %.2f s after the cast began%s (the look expects %.2f); the %s leaves "
       "in %.2f s%s and %s in %.2f s (%.1f m)%s",
-      caster, look.name.c_str(), row, since, seen ? "" : " (no cast seen: assumed)", look.rule_at, timing.release_in,
-      flight.c_str(), hits ? "lands" : "misses - fizzles at the target -", timing.hit_in, metres,
+      caster, look.name.c_str(), row, since, seen ? "" : " (no cast seen: assumed)", look.rule_at,
+      parts.beam ? "beam" : "missile", timing.release_in, flight.c_str(),
+      hits ? "lands" : parts.beam ? "misses - past the target -" : "misses - fizzles at the target -", timing.hit_in, metres,
       timing.late ? " - late" : "");
   return std::max(kAtLeast, timing.hit_in);
 }
@@ -352,32 +363,41 @@ float PlayLookLeapMiss(uint32_t from, uint32_t to, const data::SpellLook& look, 
   return PlayLeapArrival(from, to, look, row, after, false);
 }
 
-std::vector<float> PlayLookDarts(uint32_t caster, const std::vector<uint32_t>& targets, const data::SpellLook& look,
+std::vector<float> PlayLookBeams(uint32_t caster, const std::vector<LookShot>& shots, const data::SpellLook& look,
                                  int row) {
   std::vector<float> arrivals;
   bool seen = false;
   const float since = SinceCast(caster, look, &seen);
   const data::LookParts& parts = data::LookPartsFor(look, row);
-  const int darts = static_cast<int>(targets.size());
+  const int count = static_cast<int>(shots.size());
   std::string lands, flight;
-  for (int i = 0; i < darts; ++i) {
-    const float metres = Metres(caster, targets[i]);
+  for (int i = 0; i < count; ++i) {
+    const float metres = Metres(caster, shots[i].target);
     if (metres < 0.0f) {
-      Log("look: 0x%08X %s row %d: the script bridge isn't there - no darts played", caster, look.name.c_str(), row);
+      Log("look: 0x%08X %s row %d: the script bridge isn't there - no %s played", caster, look.name.c_str(), row,
+          parts.beam ? "beams" : "darts");
       return {};
     }
     if (i == 0) LookRowsMissing(caster, look, row);
-    const data::LookTiming t = PlayDart(caster, targets[i], look, parts, since, metres, i, darts, true, &flight);
+    const data::LookTiming t = PlayDart(caster, shots[i].target, look, parts, since, metres, i, count, shots[i].hits, &flight);
     arrivals.push_back(std::max(kAtLeast, t.hit_in));
-    char text[48];
-    snprintf(text, sizeof text, "%s0x%08X in %.2f s", i ? ", " : "", targets[i], t.hit_in);
+    char text[64];
+    snprintf(text, sizeof text, "%s0x%08X%s in %.2f s", i ? ", " : "", shots[i].target, shots[i].hits ? "" : " (a miss)",
+             t.hit_in);
     lands += text;
   }
-  if (darts) {
-    Log("look: 0x%08X %s row %d: %d darts%s land on %s", caster, look.name.c_str(), row, darts, flight.c_str(),
-        lands.c_str());
+  if (count) {
+    Log("look: 0x%08X %s row %d: %d %s%s land on %s", caster, look.name.c_str(), row, count, parts.beam ? "beams" : "darts",
+        flight.c_str(), lands.c_str());
   }
   return arrivals;
+}
+
+std::vector<float> PlayLookDarts(uint32_t caster, const std::vector<uint32_t>& targets, const data::SpellLook& look,
+                                 int row) {
+  std::vector<LookShot> shots;
+  for (uint32_t target : targets) shots.push_back({target, true});
+  return PlayLookBeams(caster, shots, look, row);
 }
 
 float PlayLookAt(uint32_t caster, data::FlightPoint point, const data::SpellLook& look, int row) {
@@ -398,9 +418,11 @@ float PlayLookAt(uint32_t caster, data::FlightPoint point, const data::SpellLook
     Fly(caster, look, parts, twin, since, at, point, 0, 1, &timing, &flight);
   } else if (parts.missile) {
     flight = " - the game's own missile flies only to a creature: none shows";
+  } else if (parts.beam) {
+    flight = " - a beam goes only to a creature or an object: none shows";
   }
   data::LookParts released = parts;  // the release's plain sounds at the caster; there's no creature to fire at
-  released.missile = 0;
+  released.missile = released.beam = 0;
   RunScriptChunk(data::LookMissScript(released, kObjectInvalid, timing).c_str(), caster);
   std::vector<data::FlightLandingSound> landing;
   for (const data::LookSound& s : parts.sounds) {
@@ -438,6 +460,11 @@ float PlaySpellLookLeapMiss(uint32_t from, uint32_t to, int row, float after) {
 std::vector<float> PlaySpellLookDarts(uint32_t caster, const std::vector<uint32_t>& targets, int row) {
   const data::SpellLook* look = LookFor(row);
   return look ? PlayLookDarts(caster, targets, *look, row) : std::vector<float>();
+}
+
+std::vector<float> PlaySpellLookBeams(uint32_t caster, const std::vector<LookShot>& shots, int row) {
+  const data::SpellLook* look = LookFor(row);
+  return look ? PlayLookBeams(caster, shots, *look, row) : std::vector<float>();
 }
 
 bool SpellLookFlies(int row) {
