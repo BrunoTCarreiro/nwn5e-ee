@@ -4329,9 +4329,9 @@ death from rules_dying.cpp's OnApplyDeath hook (the one hook on it: MinHook take
     own Lootable decay refused), so its bag is the engine's invisible, linked one. It stays Lootable, its DecayTime
     stretched (the emptied bag's event 11 refused), while it holds that loot; clickable while it does and for Revivify's
     minute (rules::KeptBodyClickable). Its bag emptied (or gone): Lootable no longer, its DecayTime back, clickable to
-    the minute's end. Its noted belongings are noted again as the bag holds them (a worn thing's copy for its
+    the minute's end, and the empty invisible bag destroyed (its own event 11 was refused with the body's). Its noted belongings are noted again as the bag holds them (a worn thing's copy for its
     original's slot): a revival gives back each, a copy whose original it still wears (the bag never opened) destroyed
-    instead - no doubles. Let go (no player character in its area, the cap) or a gory second death: its loot back on
+    instead - no doubles - and its containers too, the invisible bag then destroyed. Let go (no player character in its area, the cap) or a gory second death: its loot back on
     it (moved from the invisible bag, which is destroyed; Lootable cleared), then the engine's event 11 makes the
     Remains as always, so the loot is still found where the body lay. Another second death: Lootable cleared for the
     engine's call (a Lootable death makes a bag at once), put back after it. A module making it its own (its flags
