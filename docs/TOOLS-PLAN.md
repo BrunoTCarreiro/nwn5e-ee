@@ -4397,3 +4397,19 @@ review and its fix wave).
 - **Word questions left for the owner:**
   - the Composer part menu's "Duplicate" (the glossary says Copy inside, Duplicate for a new effect or project);
   - "Yours" still names From parts' kept parts and the texture picker's game ovr textures.
+
+*Decided (owner, 2026-11-29, testing KO-1 (#179): "for the runes I have one single magic circle that's spawned, so
+changing these at birth and at end multiple times during the lifetime of this single particle doesn't make much sense
+to me", then "yes, go with your suggestion"):* the VFX Bench's Look group names each particle's own life plainly. A
+particle that lives for ever (Life -1: the runes, most glows and auras) shows one Size, Colour and Opacity. The game
+draws it with those alone, so its "at the end" values never apply; they stay in the effect, not shown. An emitter whose
+particles have a life shows Size / Colour / Opacity when born and when it dies, with the line "Each particle goes from
+born to dies over its own life; a key changes them all from that moment." (The game draws every live particle with the
+emitter's current values.)
+*Built (2026-11-29; nwn5e-tools 1b998d7, on local main; no DLL change):*
+- The fields' labels and which ones show; a group of copies shows the pair if any copy has a life.
+- The key hint and the status words; the README and words.md; check_words.js keeps "Size at birth" ... "at birth and at
+  the end" out.
+- The page check's lookBornDies step (forever, with a life, a mixed group, a hidden "when it dies" value kept across
+  Life -1 and back); VFX page check 204, Composer check 123.
+- Tests: LB-1 (new); KC-1 to KC-4, KO-1, KO-3 reworded.
