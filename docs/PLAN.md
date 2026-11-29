@@ -4539,6 +4539,14 @@ fine").
   rain is the game's green acid rain. It's not a tint or a row error, so it's left for the look pass with the cloud and
   the darkening.
 - Test NpcRepeatRoundAsked; 6 of 6 mutations caught; test.bat 800 ok. Retests CL-7b, DT-6b.
+- *DT-6b (owner, by 2026-11-26: "Doesn't seem to be doing Vampiric Touch: Again"; CL-7b passed):* its log is gone. The
+  two repeats run the same driver (Level3bUpdate: StormUpdate, DrainUpdate) and the same AI cast (NpcRepeatCast, rows
+  1281 and 1282 alike in spells.2da; both 11 and 188 Concentration spells, neither Again row). DrainUpdate's own gates
+  (a living enemy attack target; within 5 feet edge to edge) hold for a melee orc. No fault found in the code. What
+  can stop it in DT-6b's fight: a melee orc's chance is 40% (Intelligence and Wisdom under 10), and every hit on it
+  asks its Concentration save (DC 10), which ends Vampiric Touch and the repeat. 0.99.155: "Vampiric Touch ends" (and
+  "Call Lightning ends") say why - down, or the mark gone (Concentration lost, or the time up). Retest DT-6c: you don't
+  attack the orc, so only the chance decides.
 
 ## Open decisions (owner)
 

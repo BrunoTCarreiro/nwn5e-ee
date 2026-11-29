@@ -8975,7 +8975,10 @@ void StormUpdate(void* creature, uint32_t id) {
     CloudGone(id);
     TakeFeat(creature, rules::kFeatCallLightningAgain);
     if (LogSlot()) Log("spells2024: 0x%08X Call Lightning ends - %s (%d bolt(s))", id,
-                       lasts ? "its cloud left in another area" : "the storm clears", storm.bolts);
+                       lasts                             ? "its cloud left in another area"
+                       : engine::IsDeadOrDying(creature) ? "the storm clears (its caster is down)"
+                                                         : "the storm clears (its Concentration lost, or its time up)",
+                       storm.bolts);
     g_storms.erase(it);
     return;
   }
@@ -9003,10 +9006,16 @@ void DrainUpdate(void* creature, uint32_t id) {
   const auto it = g_drains.find(id);
   if (it == g_drains.end()) return;
   Drain& drain = it->second;
-  if (engine::IsDeadOrDying(creature) || !HasSpellEffect(creature, drain.row, -1, id)) {
+  // 0.99.155 (DT-6b: "Doesn't seem to be doing Vampiric Touch: Again", its log gone): why it ended, so a retest's log
+  // tells a broken Concentration (a hit on the caster) from a repeat that never rolled.
+  const bool down = engine::IsDeadOrDying(creature);
+  if (down || !HasSpellEffect(creature, drain.row, -1, id)) {
     TakeFeat(creature, rules::kFeatVampiricTouchAgain);
     g_drains.erase(it);
-    if (LogSlot()) Log("spells2024: 0x%08X Vampiric Touch ends", id);
+    if (LogSlot()) {
+      Log("spells2024: 0x%08X Vampiric Touch ends - %s", id,
+          down ? "its caster is down" : "its mark is gone (its Concentration lost, or its minute up)");
+    }
     return;
   }
   // An NPC's round: the attack again at the creature it fights, within reach.
