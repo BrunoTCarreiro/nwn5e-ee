@@ -7,15 +7,15 @@
 namespace rules {
 
 bool TakesOverDeath(const DyingBody& body) {
-  if (body.load_game || body.already_dead || body.player || body.associate) return false;
-  if (!body.destroyable || body.lootable || body.spectacular || !body.engine_decays) return false;
-  return body.in_area;
+  if (body.load_game || body.player || body.associate || body.spectacular || !body.in_area) return false;
+  if (body.kept) return true;
+  return body.destroyable && !body.lootable && body.engine_decays;
 }
 
 AfterDeath AfterTheDeath(const DeadBody& body) {
   if (!body.dead || body.lootable) return AfterDeath::kNothing;
   if (body.flags_changed || !body.destroyable) return AfterDeath::kEnginesDecay;
-  return AfterDeath::kKeep;
+  return body.kept ? AfterDeath::kStillKept : AfterDeath::kKeep;
 }
 
 bool BagDue(uint64_t now_ms, uint64_t died_ms, uint32_t decay_ms) {

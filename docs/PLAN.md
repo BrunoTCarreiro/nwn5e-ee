@@ -4226,6 +4226,13 @@ death from rules_dying.cpp's OnApplyDeath hook (the one hook on it: MinHook take
 - Tests BodyKeepingWhichDeaths, BodyKeepingAfterTheDeath, BodyKeepingBagAndClick, BodyKeepingCapLetsTheOldestGo,
   BodyKeepingKeptAgainAndForgotten, BodyKeepingLetGoWhereNoPlayer, SpawnOptionsParse's new words; 28 of 28 mutations caught (a 29th showed the cap's clamp under 1 was
   dead code: taken out); test.bat 803 ok.
+- *Fixed (0.99.155; KB-1, owner: "Body disappears. Loot is correct"; KB-2 to KB-9 failed the same way):* no body was
+  kept after a weapon's or a spell's kill. The death was refused as "dead already" (CNWSObject::GetDead), but an NPC is
+  dead at 0 HP or less (GetDead 0x4953B0) and OnApplyDamage makes its death effect only once it is (0x429607): every
+  damage kill came to OnApplyDeath dead, and the engine's own decay ran (the bag at 5 s, the body deleted). Only an
+  EffectDeath at full HP (`!spawn ... dies`) was kept. Now a second death is one on a body nwn5e keeps already: its
+  decay put off again and the body still kept as it was (its death's time, bag and belongings; not a gory one, which
+  leaves no body). Test BodyKeepingSecondDeath; 4 of 4 mutations caught; test.bat 814 ok.
 - *Asked (each explained first; the recommendation last):*
   - **KB-1 How long a kept body can be clicked.** Clicking it is Revivify's way (the ground within 5 feet works too);
     a clickable body lies over its bag and takes the click meant for it. Built: clickable for Revivify's minute, then

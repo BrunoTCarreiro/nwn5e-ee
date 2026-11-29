@@ -18,9 +18,12 @@ constexpr int kKeptBodiesPerArea = 40;
 
 // A creature as death takes it - before the engine's death (CNWSEffectListHandler::OnApplyDeath, which runs its
 // module's OnDeath script inside it).
+// 0.99.155 (KB-1: "Body disappears. Loot is correct"): "dead before" can't be read from the creature - an NPC is dead at
+// 0 HP or less (CNWSObject::GetDead), and a damage kill applies its death effect only once it is (OnApplyDamage
+// 0x429607), so every weapon or spell kill comes here dead already. A second death is one on a body nwn5e keeps.
 struct DyingBody {
   bool load_game = false;     // the effect put back as a saved game loads
-  bool already_dead = false;  // a second death effect
+  bool kept = false;          // nwn5e keeps its body already: a second death on it
   bool player = false;        // a player character (or a possessed familiar)
   bool associate = false;     // henchman, companion, familiar, summon, dominated...: their own death scripts
   bool destroyable = true;    // SetIsDestroyable(FALSE) before the death: a module keeps the body
@@ -29,7 +32,8 @@ struct DyingBody {
   bool engine_decays = true;  // its decay time is under a game day: the engine queues its decay (else it never does)
   bool in_area = false;
 };
-// nwn5e takes the death over: the engine's decay is put off for its call (and nwn5e decides after it).
+// nwn5e takes the death over: the engine's decay is put off for its call (and nwn5e decides after it). A kept body's
+// second death too (unless gory): its decay put off again, so the engine doesn't delete it.
 bool TakesOverDeath(const DyingBody& body);
 
 // The same creature after the engine's death, for a death nwn5e took over.
@@ -38,9 +42,11 @@ struct DeadBody {
   bool destroyable = true;
   bool lootable = false;
   bool flags_changed = false;  // its OnDeath changed SetIsDestroyable's flags or Lootable
+  bool kept = false;           // kept already (a second death on its body)
 };
 enum class AfterDeath {
   kKeep,          // kept: its bag at the engine's time, the body beside it until its area empties
+  kStillKept,     // a second death on a kept body: still kept as it was (its death's time, its bag, its belongings)
   kEnginesDecay,  // its module's: the engine's own decay queued, as the engine would have
   kNothing,       // no death; or Lootable now (the engine queues no decay for a Lootable body)
 };

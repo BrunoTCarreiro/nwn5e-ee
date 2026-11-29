@@ -10,7 +10,9 @@
 //   the AI master, DecayTime (+0x4EC, ms) later (0x42B43B-0x42B447). A Lootable one gets its bag at once (SpawnBodyBag,
 //   0x42B451) and no decay. A spectacular death (EffectDeath's integer 0, or +0x771 == 15; 0x42ACD7-0x42AD19): gore and
 //   event 11 3 s later. A damage kill applies the same death effect, spectacular past half the HP maximum and -10 HP
-//   (CNWSEffectListHandler::OnApplyDamage 0x429640-0x4296AA).
+//   (CNWSEffectListHandler::OnApplyDamage 0x429640-0x4296AA). It makes that effect only once the creature is dead
+//   (CNWSObject::GetDead 0x429607), and an NPC is dead at 0 HP or less (GetDead 0x4953B0): a damage kill reaches
+//   OnApplyDeath dead already. OnApplyDeath itself has no "dead already" test (it leaves at +0xFC or an immortal).
 // - Event 11 (CNWSCreature::EventHandler 0x38F06D-0x38F0FC): a destroyable (+0xF0) NPC - with SpawnBodyBag first when
 //   dead and not Lootable - leaves its area and is deleted, living or dead. Not destroyable: nothing.
 // - CServerAIMaster::AddEventDeltaTime adds its delay with CWorldTimer::AddWorldTimes, which refuses a time of day of a
@@ -31,7 +33,9 @@
 // nwn5e:
 // - A death: an NPC the engine would decay (not a player character or an associate, destroyable, not Lootable, not a
 //   gory death, its DecayTime under a game day) has its DecayTime stretched past a game day for the engine's call, put
-//   back after it: no decay is queued. After the call, dead, still destroyable and not Lootable, its OnDeath having
+//   back after it: no decay is queued. 0.99.155 (KB-1: "Body disappears. Loot is correct"): any kill, a weapon's or a
+//   spell's too - "dead already" kept every damage kill out before. A second death on a body nwn5e keeps (not a gory
+//   one): its decay put off again and the body still kept as it was. After the call, dead, still destroyable and not Lootable, its OnDeath having
 //   changed none of its flags: kept (the local n5kb_kept finds it after a load), and selectable when dead for
 //   Revivify's minute. An OnDeath that changed its flags (keeping it for a story, or SetIsDestroyable(TRUE, ...) of its
 //   own): the engine's decay queued as the engine would have - the module's. Made Lootable: the engine's bag, as ever.
@@ -520,7 +524,7 @@ KeptDeath KeptBodyBeforeDeath(void* object, void* effect, int load_game) {
   if (!creature) return kept;  // a door's or a placeable's death
   rules::DyingBody body;
   body.load_game = load_game != 0;
-  body.already_dead = IsDead(creature);
+  body.kept = g_kept.Has(id);  // not IsDead: a damage kill comes here at 0 HP already (above)
   body.player = Field<int32_t>(creature, ee::kCreatureIsPlayerCharacter) != 0;
   const uint32_t master = Field<uint32_t>(creature, ee::kCreatureMaster);
   body.associate = Field<uint16_t>(creature, ee::kCreatureAssociateType) != 0 ||
@@ -534,6 +538,7 @@ KeptDeath KeptBodyBeforeDeath(void* object, void* effect, int load_game) {
   body.in_area = engine::AreaOf(creature) != nullptr;
   if (!rules::TakesOverDeath(body)) return kept;
   kept.taken = true;
+  kept.kept = body.kept;
   kept.id = id;
   kept.decay_ms = decay;
   kept.destroyable = Field<int32_t>(creature, kDestroyable);
@@ -551,6 +556,7 @@ void KeptBodyAfterDeath(void* object, void* effect, const KeptDeath& before) {
   SetField<uint32_t>(creature, kDecayTime, before.decay_ms);
   rules::DeadBody body;
   body.dead = IsDead(creature);
+  body.kept = before.kept;
   body.destroyable = Field<int32_t>(creature, kDestroyable) != 0;
   body.lootable = Field<int32_t>(creature, kLootable) != 0;
   body.flags_changed = Field<int32_t>(creature, kDestroyable) != before.destroyable ||
@@ -561,9 +567,13 @@ void KeptBodyAfterDeath(void* object, void* effect, const KeptDeath& before) {
     case rules::AfterDeath::kKeep:
       Keep(creature, before);
       return;
+    case rules::AfterDeath::kStillKept:
+      if (LogSlot()) Log("kept bodies: 0x%08X - a second death on its kept body: still kept as it was", before.id);
+      return;
     case rules::AfterDeath::kEnginesDecay: {
       const uint32_t creator = effect ? effects::Creator(effect) : before.id;
       const bool queued = QueueDestroy(before.id, before.decay_ms, creator);
+      if (before.kept) Forget(before.id, "a second death's OnDeath changed its flags - the module's");
       if (LogSlot()) {
         Log("kept bodies: 0x%08X - its OnDeath changed its flags (destroyable %d, raiseable %d, selectable %d, "
             "Lootable %d): the module's, the engine's decay in %u ms%s",

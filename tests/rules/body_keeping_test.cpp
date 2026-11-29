@@ -35,11 +35,60 @@ TEST(BodyKeepingWhichDeaths) {
   body.load_game = true;
   CHECK_EQ(TakesOverDeath(body), false);  // a saved game's dead, loading
   body = npc;
-  body.already_dead = true;
-  CHECK_EQ(TakesOverDeath(body), false);
-  body = npc;
   body.in_area = false;
   CHECK_EQ(TakesOverDeath(body), false);
+}
+
+// 0.99.155 (KB-1: "Body disappears. Loot is correct"): a weapon's kill reaches the death at 0 HP, dead already, and is
+// kept like any other. A second death on a kept body is taken again (its decay put off), whatever its flags say now.
+TEST(BodyKeepingSecondDeath) {
+  DyingBody kept;
+  kept.in_area = true;
+  kept.kept = true;
+  CHECK_EQ(TakesOverDeath(kept), true);
+  DyingBody body = kept;
+  body.destroyable = false;
+  CHECK_EQ(TakesOverDeath(body), true);  // the engine's decay put off again; after it, the module's
+  body = kept;
+  body.lootable = true;
+  CHECK_EQ(TakesOverDeath(body), true);
+  body = kept;
+  body.engine_decays = false;
+  CHECK_EQ(TakesOverDeath(body), true);
+  body = kept;
+  body.spectacular = true;
+  CHECK_EQ(TakesOverDeath(body), false);  // gory: no body left to keep
+  body = kept;
+  body.associate = true;
+  CHECK_EQ(TakesOverDeath(body), false);
+  body = kept;
+  body.player = true;
+  CHECK_EQ(TakesOverDeath(body), false);
+  body = kept;
+  body.load_game = true;
+  CHECK_EQ(TakesOverDeath(body), false);
+  body = kept;
+  body.in_area = false;
+  CHECK_EQ(TakesOverDeath(body), false);
+
+  DeadBody dead;
+  dead.dead = true;
+  dead.kept = true;
+  CHECK_EQ(AfterTheDeath(dead) == AfterDeath::kStillKept, true);  // as it was: no new record, no second bag
+  dead.flags_changed = true;
+  CHECK_EQ(AfterTheDeath(dead) == AfterDeath::kEnginesDecay, true);
+  dead.flags_changed = false;
+  dead.destroyable = false;
+  CHECK_EQ(AfterTheDeath(dead) == AfterDeath::kEnginesDecay, true);
+  dead.destroyable = true;
+  dead.lootable = true;
+  CHECK_EQ(AfterTheDeath(dead) == AfterDeath::kNothing, true);
+  dead.lootable = false;
+  dead.dead = false;
+  CHECK_EQ(AfterTheDeath(dead) == AfterDeath::kNothing, true);
+  dead.dead = true;
+  dead.kept = false;
+  CHECK_EQ(AfterTheDeath(dead) == AfterDeath::kKeep, true);
 }
 
 TEST(BodyKeepingAfterTheDeath) {

@@ -10,6 +10,7 @@
 // OnDeath script inside it): by value, so a death inside an OnDeath (a script killing another) keeps its own.
 struct KeptDeath {
   bool taken = false;  // nwn5e took the death over: its decay put off for the engine's call
+  bool kept = false;   // its body kept already (a second death on it)
   uint32_t id = 0;
   uint32_t decay_ms = 0;  // its own DecayTime, put back after the call
   int destroyable = 1;
