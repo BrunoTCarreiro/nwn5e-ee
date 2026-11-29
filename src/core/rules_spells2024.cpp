@@ -7203,6 +7203,8 @@ void NpcRepeatSkipped(uint32_t id, const char* what, const char* why) {
   if (LogSlot()) Log("spells2024: 0x%08X %s not tried this round - %s", id, what, why);
 }
 
+std::unordered_set<uint64_t> g_npc_clock_asks;  // (caster, what) whose clock ask is logged
+
 // DT-6c: a roll or a new cast - the next reason it isn't tried is logged again, even the one logged last.
 void NpcRepeatFresh(uint32_t id, const char* what) { g_npc_skips.erase(NpcSkipKey(id, what)); }
 
@@ -7278,8 +7280,13 @@ bool NpcRepeatTurn(void* creature, uint32_t id, uint32_t* rounds_then, uint64_t*
                                 static_cast<long long>(now) - static_cast<long long>(*at_then))) {
     return false;
   }
-  if (rounds == *rounds_then) {
-    NpcRepeatSkipped(id, what, "no round end counted for it in 7 s of game time: asked by the clock");
+  // A clock ask, logged once a caster in its own record (NpcRepeatFresh leaves it): CL-7's archer is asked so every
+  // 7 s, and the spells' lines share one budget.
+  if (rounds == *rounds_then && g_npc_clock_asks.insert(NpcSkipKey(id, what)).second) {
+    if (g_npc_clock_asks.size() > 1024) g_npc_clock_asks.clear();
+    if (LogSlot()) {
+      Log("spells2024: 0x%08X %s asked by the clock - no round end counted for it in 7 s of game time", id, what);
+    }
   }
   *rounds_then = rounds;
   *at_then = now;
@@ -7532,6 +7539,7 @@ void Level2bGameStarted() {
   g_touch_walks.clear();
   g_npc_swings.clear();
   g_npc_skips.clear();
+  g_npc_clock_asks.clear();
 }
 
 // --- #39 level 3, build 1b: Counterspell (rules/counterspell.h) ---
