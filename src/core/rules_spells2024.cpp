@@ -4906,9 +4906,10 @@ bool RitualOrder(void* creature, uint32_t id, const SpellOrder& order) {
   const int minutes = rules::RitualCastingMinutes(rules::CastingMinutes(row));
   char code[1100];
   sprintf_s(code,
-            "int per = FloatToInt(HoursToSeconds(1) * 1000.0); int add = per * %d / 60;"
+            "int per = FloatToInt(HoursToSeconds(1) * 1000.0); int add = per / 60 * %d;"
             " int ms = (GetTimeMinute() * 60 + GetTimeSecond()) * 1000 + GetTimeMillisecond() + add; int h = GetTimeHour();"
             " while (ms >= per) { ms -= per; h++; }"
+            " while (h >= 24) h -= 24;"
             " DelayCommand(0.0, SetTime(h, ms / 60000, (ms / 1000) %% 60, ms %% 1000));"
             " object t = StringToObject(\"%x\");"
             " if (GetIsObjectValid(t)) ActionCastSpellAtObject(%d, t, METAMAGIC_NONE, TRUE, 0, PROJECTILE_PATH_TYPE_DEFAULT, TRUE);"
@@ -4939,9 +4940,10 @@ bool LongCastOrder(void* creature, uint32_t id, const SpellOrder& order) {
   }
   char code[600];
   sprintf_s(code,
-            "int per = FloatToInt(HoursToSeconds(1) * 1000.0); int add = per * %d / 60;"
+            "int per = FloatToInt(HoursToSeconds(1) * 1000.0); int add = per / 60 * %d;"
             " int ms = (GetTimeMinute() * 60 + GetTimeSecond()) * 1000 + GetTimeMillisecond() + add; int h = GetTimeHour();"
             " while (ms >= per) { ms -= per; h++; }"
+            " while (h >= 24) h -= 24;"
             " DelayCommand(0.0, SetTime(h, ms / 60000, (ms / 1000) %% 60, ms %% 1000));",
             minutes);
   Run(code, id, "an hour's casting");

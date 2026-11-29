@@ -7,6 +7,9 @@
 //   henchman (no window) takes the slots giving back the most levels. A slot back is given to the shared multiclass pool's every class
 //   (rules_spell_slots.cpp's RestoreSpellSlot). Memorize Spell (Wizard 5): the same window's one prepared swap.
 //   Its use on the resource panel.
+// - Build 1b: Ritual Adept (the book's unprepared Rituals in the radial out of combat, cast only as a Ritual) and
+//   copying a scroll's cost (50 GP and 2 hours a level) live with the known lists: prepare_spells.cpp (rules/wizard.h
+//   for the rules; the cast in rules_spells2024.cpp's RitualOrder, the slots in rules_spell_slots.cpp).
 
 #include <stdint.h>
 

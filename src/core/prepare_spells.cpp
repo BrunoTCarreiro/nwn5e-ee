@@ -384,6 +384,7 @@ struct AdeptNow {
   std::vector<int> spells;  // Ritual Adept's spells in its known list
 };
 std::map<uint32_t, AdeptNow> g_adept_now;  // a player character -> the same, for the slot and client hooks (fast)
+bool g_levelup_hooked = false;  // without it Ritual Adept's spells stay out of the known list
 
 bool WizardFeaturesFaithful() {
   return g_config.class_features == rules::RuleVariant::kFaithful &&
@@ -462,7 +463,8 @@ void RitualAdeptUpdate(void* creature, void* stats) {
   }
   std::vector<int> want;
   const bool resting = (Field<uint32_t>(creature, ee::kCreatureActivities) & ee::kActivityResting) != 0;
-  if (WizardFeaturesFaithful() && !g_sessions.count(id) && !g_open_pending.count(id) && !resting) {
+  if (g_levelup_hooked && WizardFeaturesFaithful() && !g_sessions.count(id) && !g_open_pending.count(id) &&
+      !resting) {
     const std::string code =
         "object b = GetItemPossessedBy(OBJECT_SELF, \"" + std::string(kBookTag) + "\");\n"
         "if (GetIsObjectValid(b)) SetLocalString(OBJECT_SELF, \"" + kBookCopy + "\", GetLocalString(b, \"" + kBookVar +
@@ -1227,7 +1229,7 @@ int LevelUpMessage(void* message, void* player, uint8_t minor) {
 void ClockOn(uint32_t id, int minutes) {
   char code[600];
   sprintf_s(code,
-            "int per = FloatToInt(HoursToSeconds(1) * 1000.0); int add = per * %d / 60;"
+            "int per = FloatToInt(HoursToSeconds(1) * 1000.0); int add = per / 60 * %d;"
             " int ms = (GetTimeMinute() * 60 + GetTimeSecond()) * 1000 + GetTimeMillisecond() + add; int h = GetTimeHour();"
             " while (ms >= per) { ms -= per; h++; }"
             " while (h >= 24) h -= 24;"
@@ -1451,7 +1453,7 @@ std::vector<int> PrepareSpellsPlayerBook() {
 }
 
 bool RitualAdeptSpell(void* creature, int class_slot, int spell) {
-  if (!creature) return false;
+  if (!IsPlayer(creature)) return false;
   auto found = g_adept_now.find(IdOf(creature));
   return found != g_adept_now.end() && found->second.slot == class_slot &&
          Contains(found->second.spells, rules::RitualMasterRow(spell));
@@ -1552,7 +1554,7 @@ void InstallPrepareSpells() {
                                   reinterpret_cast<void**>(&g_learn_scroll));
   // #47 build 1b: Ritual Adept's spells out of the known list as a level-up's message is checked.
   g_player_object = reinterpret_cast<PlayerObjectFn>(EngineExport(kPlayerGameObject));
-  const bool levelup = g_player_object &&
+  g_levelup_hooked = g_player_object &&
                        HookExport("CNWSMessage::HandlePlayerToServerLevelUpMessage (Ritual Adept's spells out, #47)",
                                   ee::kHandleLevelUpMessage, reinterpret_cast<void*>(&LevelUpMessage),
                                   reinterpret_cast<void**>(&g_levelup_message));
@@ -1563,5 +1565,5 @@ void InstallPrepareSpells() {
       window && update && rest && scrolls ? "" : " - SOME hooks missing");
   Log("prepare: #47 build 1b - Ritual Adept (a Wizard's unprepared book Rituals in the radial out of combat, cast only "
       "as a Ritual) and copying a scroll (50 GP and 2 hours a level)%s",
-      levelup ? "" : " - the level-up hook MISSING: Ritual Adept's spells stay out of the radial");
+      g_levelup_hooked ? "" : " - the level-up hook MISSING: Ritual Adept's spells stay out of the radial");
 }

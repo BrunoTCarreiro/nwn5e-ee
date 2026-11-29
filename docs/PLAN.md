@@ -2738,6 +2738,23 @@ monster AC by CR.
     short-rest features (Second Wind, Rage, Channel Divinity ... were skipped before). Text: data/text/en.txt's
     wizard.* (generated, in docs/TEXT-REVIEW.md; the SRD's Arcane Recovery verbatim). !test recoverywizard (Wizard 4),
     memorizewizard (Wizard 5). Matrix AR-1 to AR-5, MS-1, MS-2.
+  - *Built 0.99.158 (build 1b: Ritual Adept and copying a scroll's cost):* rules/wizard.{h,cpp} (RitualMasterRow -
+    Alarm's kinds and Find Familiar's forms cast as their spell -, RitualAdeptSpells - the book's level 1+ Ritual
+    spells of a level with Wizard slots, not prepared -, CopyGold / CopyHours / CopyFromScroll - a cantrip, a level
+    above the slots, a fight, the gold, in that order -, WizardHighestSlotLevel); tests WizardRitualAdeptSpells,
+    WizardCopyFromScroll (14 of 14 mutations caught). Ritual Adept (Q3 A): NWN's radial lists only the class's known
+    list (nwn5e's prepared list), so a Wizard player character's unprepared book Rituals are put in it while it may
+    cast them - Wizard features faithful, out of a fight, the Spellbook item carried, no Prepare spells window open or
+    due, not resting (prepare_spells.cpp's look, once a second) - each marked by a record (nwn5e_adept_<row>, saved
+    with the character), so every reader of the prepared list skips them (Known; KnownRaw the engine's list). Out of it
+    as the window opens, a rest begins, the server checks a level-up's message (CNWSMessage::
+    HandlePlayerToServerLevelUpMessage hooked) and !test rebuilds. Their radial and quickbar number reads R, castable
+    at no slot, never upcast (rules_spell_slots.cpp: the uses getters, SL-2's queue); cast always as a Ritual, the
+    "Rituals out of combat" option or not (rules_spells2024.cpp's RitualOrder), refused in a fight. Copying (Q5 A):
+    LearnScroll - a level 1+ Wizard spell of a level with Wizard slots, out of a fight, 50 GP and 2 hours a level (the
+    gold taken and the clock moved once it's in the book); else refused, the scroll kept. Text: wizard.ritual_*,
+    wizard.copy* (generated, docs/TEXT-REVIEW.md). !test ritualwizard (Wizard 3, a level-up waiting). Matrix RA-1 to
+    RA-7, CP-1 to CP-5.
 - **Visual effects that follow a body part (#144).** *Decided (owner, 2026-11-08: "I'd go for engine work as it
   allows for more flexibility with effects later by allowing nodes to follow body parts"),* over a held item (it
   takes the hand's slot) or an offset from the chest (it drifts as the character moves); asked for Produce Flame's
