@@ -317,6 +317,7 @@ object c = OBJECT_SELF;
 string s = GetLocalString(c, "n5kb_items"); int gold = GetLocalInt(c, "n5kb_gold");
 object bag = StringToObject(GetLocalString(c, "n5kb_bagobj"));
 if (GetObjectType(bag) != OBJECT_TYPE_PLACEABLE) bag = OBJECT_INVALID;
+int linked = GetIsObjectValid(bag);  // #194: the body's invisible bag, linked to it - emptied and destroyed here
 string r = s; string e; int k; int colon; int slot; object t; object p; object n; object x;
 while (r != "" && !GetIsObjectValid(bag)) {
   k = FindSubString(r, ";"); if (k < 0) break;
@@ -347,7 +348,8 @@ if (GetIsObjectValid(bag)) {
     slot = StringToInt(GetStringLeft(e, colon));
     t = StringToObject(GetSubString(e, colon + 1, 20));
     if (!GetIsObjectValid(t) || GetItemPossessor(t) != bag) { taken++; continue; }
-    if (GetHasInventory(t) || GetObjectType(GetItemPossessor(t, TRUE)) == OBJECT_TYPE_ITEM) { left++; continue; }
+    if (GetObjectType(GetItemPossessor(t, TRUE)) == OBJECT_TYPE_ITEM) { if (!linked) left++; continue; }  // its box's
+    if (GetHasInventory(t) && !linked) { left++; continue; }  // the visible Remains keep a container
     if (slot >= 0) {
       x = GetItemInSlot(slot, c);
       if (GetIsObjectValid(x) && x != t && GetResRef(x) == GetResRef(t) && GetTag(x) == GetTag(t)) {
@@ -366,6 +368,7 @@ if (GetIsObjectValid(bag)) {
     t = GetNextItemInInventory(bag);
   }
   if (coins > 0) GiveGoldToCreature(c, coins);
+  if (linked && left == 0) DestroyObject(bag);  // else nothing would ever remove it (its event 11 refused)
 }
 SetLocalString(c, "n5kb_found", ObjectToString(bag));
 SetLocalInt(c, "n5kb_back", back); SetLocalInt(c, "n5kb_taken", taken); SetLocalInt(c, "n5kb_left", left);
@@ -385,6 +388,18 @@ const char* const kListAreas = R"nss(
 string s = ""; object a = GetFirstArea();
 while (GetIsObjectValid(a)) { s += ObjectToString(a) + ";"; a = GetNextArea(); }
 SetLocalString(OBJECT_SELF, "n5kb_areas", s);
+)nss";
+
+// #194: its linked invisible bag destroyed if it holds nothing (n5kb_dropped 1), its mark gone either way.
+const char* const kDropEmptyBag = R"nss(
+object c = OBJECT_SELF;
+object bag = StringToObject(GetLocalString(c, "n5kb_bagobj"));
+int dropped = 0;
+if (GetObjectType(bag) == OBJECT_TYPE_PLACEABLE && !GetIsObjectValid(GetFirstItemInInventory(bag))) {
+  DestroyObject(bag); dropped = 1;
+}
+SetLocalInt(c, "n5kb_dropped", dropped);
+DeleteLocalString(c, "n5kb_bagobj");
 )nss";
 
 std::string Hex(uint32_t id) {
@@ -421,7 +436,8 @@ void EndLoot(void* creature, Body* body) {
 bool ReturnLoot(void* creature, uint32_t id, const char* why) {
   if (!HoldsLoot(creature)) return false;
   Run(kReturnLoot, id, "a body's loot back on it");
-  EndLoot(creature, nullptr);
+  const auto it = g_bodies.find(id);
+  EndLoot(creature, it != g_bodies.end() ? &it->second : nullptr);  // a gory death's: its record holds no loot now
   if (LogSlot()) {
     Log("kept bodies: 0x%08X its loot back on it (%s) - %d things moved, %d gold, %d copies of what it wears "
         "destroyed%s; the Remains come with the engine's event 11",
@@ -660,12 +676,16 @@ void Tick() {
     if (body.holds_loot && (Field<int32_t>(creature, kLootable) != 1 || !PlaceableById(body.bag))) {
       // #194: its loot all taken - the engine cleared its Lootable (and selectable) as its bag emptied, or the bag is
       // gone (a script). A dead creature's Lootable changes only by the engine (SetLootable skips the dead).
+      // Its emptied bag's event 11 (on body and bag, at the stretched DecayTime) was refused: the empty invisible bag
+      // destroyed here, or it would stay in the area for good.
       const bool emptied = Field<int32_t>(creature, kLootable) != 1;
       EndLoot(creature, &body);
       body.clickable = Field<int32_t>(creature, kSelectableDead) == 1;
+      Run(kDropEmptyBag, id, "a body's empty bag");
       if (LogSlot()) {
-        Log("kept bodies: 0x%08X its loot all taken (%s) - Lootable no longer, its own DecayTime back", id,
-            emptied ? "its bag emptied" : "its bag is gone");
+        Log("kept bodies: 0x%08X its loot all taken (%s) - Lootable no longer, its own DecayTime back%s", id,
+            emptied ? "its bag emptied" : "its bag is gone",
+            engine::GetLocalInt(creature, "n5kb_dropped") ? "; its empty bag destroyed" : "");
       }
     }
     const int destroyable = Field<int32_t>(creature, kDestroyable);
