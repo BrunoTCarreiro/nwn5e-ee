@@ -51,7 +51,9 @@
 //   nwn5e_light_level, +1) - is 2024's: bright, nothing; dim (lightly obscured),
 //   -5 to an observer's sight; dark (heavily obscured), unseen - but an observer
 //   with darkvision (feat 228, or the darkvision visual) within 18 m sees it as
-//   dim. Up close still finds. EE's own night terms (SPOT_NO_LIGHT_MODIFIER,
+//   dim. Up close still finds - inside its cone as drawn (#9, 0.99.125: a guard
+//   without darkvision draws none into the dark, so there it never finds you,
+//   even right in front; SW9-15). EE's own night terms (SPOT_NO_LIGHT_MODIFIER,
 //   HIDING_LIGHT_MODIFIER) are zeroed then (data/rows/ruleset.if_light2024.txt):
 //   this replaces them. stealth_light. A player's henchman hiding counts too
 //   (0.35.0, HS3): stealth_watch.cpp works out its light as well;

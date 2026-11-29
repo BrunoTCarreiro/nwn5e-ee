@@ -8100,7 +8100,9 @@ Detection): behind Three-Quarters or Total Cover from the observer, a hider isn'
 close - logged "...; behind Total Cover from it (plc_bookshelf): unseen". The drawing: a slice is measured along its
 middle line at 1 m, so a tall obstacle draws the cone short behind it (rule and drawing agree); a narrow one that
 hides you but misses that middle line leaves the slice whole - you're unseen anyway, as the log says; a low one
-(under 1 m) neither cuts a slice nor gives cover, so you're drawn and seen. (c) Attacks (rules_cover.cpp): from the
+(under 1 m) neither cuts a slice nor gives cover, so you're drawn and can be seen - by the look's check, your kept
+Stealth total against its passive Perception, as anywhere: no cover doesn't find you by itself (CV3-5 to CV3-7's
+"you're found" was a row's mistake; see "Fix 2" below the CV3 rows). (c) Attacks (rules_cover.cpp): from the
 attacker's eyes to the target's six points, melee and ranged alike - Half +2, Three-Quarters +5, the more protective
 of a creature's cover (Half) and the objects'; both told once a round ("nwn5e: your target has Three-Quarters Cover
 (+5 AC) - <name> is in the way." / "nwn5e: Three-Quarters Cover (+5 AC) - <name> is between you and the attack.",
@@ -8121,6 +8123,23 @@ once a round ("nwn5e: Total Cover from the effect (<name>) - +5 to your Dexterit
 cover from its guard: statue, bookcase, brokenpillar Total (all six points; the middle slices cut at about 2.2, 2.5
 and 2.3 m); door_closed Total (the engine's line); table, table_dim, bench, rubble, crate, barrel none (the feet at
 most); door_open, portcullis none. Rows CV3-*.
+*Fix 2 (2026-11-29; the owner's CV3-5 "passive perception was not enough to see me?", CV3-6 "passive perception 1, I
+stay hidden", CV3-7 "stays hidden again", #9's SW9-12 "somehow they can't hear me?", SW9-15 "Skeleton never sees me,
+even 2 meters in front of them"):* no code fault found; the rows expected the wrong thing.
+- No rule finds a hider for having no cover (Detection, rules::HiderSeen: cover, the cone and the light only take
+  sight away). With no cover the engine's check decides: the Spot die (10 passive) + Perception + the area's term, +5
+  a still guard, -5 a still hider, against your Stealth total - kept for the whole hide (2024: the total is the DC).
+  nw_orcb: Wisdom 8, 2 Spot ranks, passive 11; cantripwizard: Stealth d20+2. Found only with a total of about 10 or
+  less, the same at every station until you hide again: CV3-4 passed on a low roll, CV3-5 to 7 followed a high one.
+  door_closed (Total Cover) hidden is right. Hearing (SW9-12) the same way from the same total.
+- SW9-15: nw_skeleton has feat 228 (Darkvision, as the SRD 5.2 Skeleton), nw_orcb none. Darkvision sees the dark as
+  dim (-5): the skeleton's score about 5, so it sees you with a total of about 4 or less. Up close (2.0 m centre to
+  centre, in front, a clear line, inside its drawn cone) finds you; just past 2 m it doesn't. The orc draws no cone in
+  the dark and never sees you (the owner's 2026-11-22 rule).
+- "passive Perception 1": the line prints the die + Perception (11 for the orc); a 1 isn't a value it can print - read
+  the exact chat line on the retest. The printed number leaves out the +-5 terms and the light.
+- Asked (not built): ties (the engine finds you only on a higher total; 2024 on an equal one); a found-in-plain-sight
+  house rule; the "looks your way" line with both totals. Retests CV3-5b to CV3-7b, SW9-12b, SW9-15b.
 *Open (the owner's):* (1) low obstacles - keep the six points (a waist-high table or crate gives no cover), or spread
 the points over the body's height so one right behind such an obstacle gives Half; (2) Total Cover in an area -
 SRD 5.2.1: "If all straight lines extending from the point of origin to a location in the area of effect are blocked,
