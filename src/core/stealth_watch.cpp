@@ -25,13 +25,30 @@
 //   be for the enemy to spot the PC ... from 50% alpha red for very likely to 20%
 //   alpha yellow for very unlikely"): a calm enemy's look isn't a roll but its
 //   passive Perception, so the colour is its margin over the hider's Stealth as
-//   the engine adds it up (rules_perception.cpp SpotMargin, once a second): red
-//   6+ (it sees you in its cone, still or not), orange-red 1-5 (it sees you; a
-//   still hider's -5 may save you), orange -4-0 (it doesn't; moving may change
-//   that), yellow-orange -9 to -5, yellow -10 or less.
+//   the engine adds it up (rules_perception.cpp SpotMargin, once a second). Since
+//   #193 (owner, 2026-11-29: "If there's no danger the cone should be green, yellow
+//   for mild danger of being seen, increasing through orange to red where there
+//   should be no need for a roll and the player should be detected immediately")
+//   four colours, the danger of being seen (rules::ConeColourOf): green -10 or
+//   less (no chance: even a searching enemy's 20 falls short; the faintest),
+//   yellow -9 to -5 (a searching enemy needs 16-20), orange -4 to 0 (it needs
+//   11-15), red 1 or more (its calm look sees you; the strongest). A margin counts
+//   the moment's terms (a still hider's -5, a still guard's +5), so moving or
+//   stopping can change it.
+//   Red finds at once (#193): in its once-a-second weighing, a calm hostile whose
+//   cone turns or stays red, its rings drawn in the last pass, with the hiding
+//   player character inside its cone as drawn (inside a drawn slice, within its
+//   length; a cone not drawn in slices yet: vision_cone on its facing, within its
+//   sight) looks for it now (rules_perception.cpp LookForHiderNow: the engine's
+//   own check of it, as a look on its timer) - found, the hide ends as any look's
+//   find does (found_ends_hiding: out of stealth mode, told why, markers, rings and
+//   cones off), within about a second rather than at the engine's next detection
+//   (up to 6 s). Each such look logged ("stealth: ... cone is red ..."). Needs
+//   found_ends_hiding and the calm cones (perception faithful, hiders_need_search,
+//   vision_cone 1-359, stealth_rings); off, nothing changes.
 //   Cut at walls (#9 c; owner, 2026-11-15: "yes" - "How hard to do is this though?": the rule already needs a
 //   clear line, the drawing is the work): with cone_walls, a calm hostile's cone is drawn as 15-degree slices
-//   (visualeffects 2260-3059, tools/data/stealth_rings.py), each as long as its line of sight along the slice's
+//   (visualeffects 2260-2899, tools/data/stealth_rings.py), each as long as its line of sight along the slice's
 //   middle - the engine's CNWSArea::ClearLineOfSight from its eyes (+1 m), as its own perception calls it -
 //   rounded down to a drawn length (1 ... 50 m; rules/cone_slices.h), never past its sight. Measured once a
 //   second, in the pass, for the hostiles whose rings were drawn in the last one (the nearest stealth_rings, so at
@@ -45,7 +62,7 @@
 //   have it as well" - the sweep, then "the sweeping 120 cone is very very annoying" - "1.A"): a searching hostile
 //   (detect mode, investigating, or in combat with alert_creatures_search) keeps a cone - search_cone degrees (90,
 //   the calm width) - on its real facing, and glances about while it stands (Glance below): its cone moves only when
-//   it turns. The slices go all round the creature (24 positions: visualeffects 2260-3059 the front ten, 3060-4179
+//   it turns. The slices go all round the creature (24 positions: visualeffects 2260-2899 the front ten, 3060-3955
 //   the rest; a wide search_cone uses them). The all-round ring shows only with search_cone 0 or 360, or no cones at
 //   all. Each drawn creature's cone is kept on it from its own update, not the pass: its lengths measured a position
 //   at a time (2 an update, 240 sight lines a second at most for all; again when it moves 0.5 m or turns 7.5
@@ -206,6 +223,8 @@ void SetStealthOpacity(uint32_t id, float opacity);          // stealth_ghost.cp
 bool StealthGhostOn();                                       // stealth_ghost.cpp
 bool HeardSpot(uint32_t observer, uint32_t hider, float* x, float* y);  // rules_perception.cpp (#9)
 float DarkvisionReach(void* creature);                                    // rules_perception.cpp (#9)
+bool LookForHiderNow(void* observer, void* hider);                        // rules_perception.cpp (#193)
+int DrawnConeSees(void* observer, void* hider, float* metres, float* reach);  // below (#9 c)
 
 namespace {
 
@@ -244,7 +263,7 @@ std::unordered_map<uint32_t, int64_t> g_rings;  // by creature: the rows written
 bool g_investigate = false;
 uint32_t g_hider = 0;                            // the hiding player character the cones are coloured against
 std::unordered_map<uint32_t, uint64_t> g_next_colour;  // by creature: when its colour is weighed again
-std::unordered_map<uint32_t, int> g_colour;            // by creature: its cone's colour (ColourOf)
+std::unordered_map<uint32_t, int> g_colour;            // by creature: its cone's colour (rules::ConeColourOf)
 
 // #9 c: the cones cut at walls.
 struct Vec3 {
@@ -382,16 +401,7 @@ int RingRow(int first, float range) {
 
 // A calm creature's sight: its vision cone's row, 0 when it sees all round (no
 // cones: the 2024 hiders_need_search off, NWN rules, or 360), -1 when it sees
-// no hider (vision_cone 0).
-// 0 (yellow: very unlikely) - 4 (red: very likely) from a calm look's margin.
-int ColourOf(int margin) {
-  if (margin >= 6) return 4;
-  if (margin >= 1) return 3;
-  if (margin >= -4) return 2;
-  if (margin >= -9) return 1;
-  return 0;
-}
-
+// no hider (vision_cone 0). `colour`: rules::ConeColourOf's, 0 green .. 3 red.
 int ConeRow(float range, int colour) {
   if (!(range > 0.0f) || g_config.perception != rules::RuleVariant::kFaithful || !g_config.hiders_need_search ||
       g_config.vision_cone >= 360) {
@@ -1313,6 +1323,55 @@ void Glance(void* creature, uint32_t id) {
   ++g.n;
 }
 
+// #193: red finds at once (the top) - with found_ends_hiding and the calm cones; off, nothing changes.
+bool RedFindOn() {
+  return g_config.found_ends_hiding && g_config.perception == rules::RuleVariant::kFaithful &&
+         g_config.hiders_need_search && g_config.vision_cone > 0 && g_config.vision_cone < 360;
+}
+
+// #193, at a creature's once-a-second weighing (`margin` just weighed, its rings drawn in the last pass): a calm
+// hostile whose cone is red, with the hiding player character inside it as drawn, looks for it now.
+void FindInRedCone(void* creature, uint32_t id, int margin, float sight) {
+  if (!RedFindOn() || rules::ConeColourOf(margin) != rules::kConeRed) return;
+  void* hider = CreatureById(g_hider);
+  if (!hider || Field<uint8_t>(hider, ee::kCreatureStealthMode) != 1 ||
+      engine::GetLocalInt(hider, "nwn5e_found_out") != 0) {
+    return;  // not hiding, or found already (its stealth mode goes on the next script tick)
+  }
+  if (SearchingNow(creature) || Field<int32_t>(creature, ee::kCreatureIsPlayerCharacter) != 0 ||
+      engine::IsDeadOrDying(creature) || !engine::IsEnemy(creature, g_hider)) {
+    return;
+  }
+  float metres = 0.0f, reach = 0.0f;
+  const int inside = DrawnConeSees(creature, hider, &metres, &reach);
+  bool in_cone = inside == 1;
+  if (inside < 0) {
+    // Not drawn in slices yet: the cone's angle on its facing, within its sight.
+    const float dx = Field<float>(hider, ee::kObjectPositionX) - Field<float>(creature, ee::kObjectPositionX);
+    const float dy = Field<float>(hider, ee::kObjectPositionY) - Field<float>(creature, ee::kObjectPositionY);
+    metres = sqrtf(dx * dx + dy * dy);
+    in_cone = metres <= sight && rules::WithinVisionCone(dx, dy, Field<float>(creature, ee::kObjectOrientationX),
+                                                         Field<float>(creature, ee::kObjectOrientationY),
+                                                         static_cast<float>(g_config.vision_cone));
+  }
+  if (!in_cone) return;
+  const bool found = LookForHiderNow(creature, hider);
+  static int finds_logged = 0, misses_logged = 0;
+  int& logged = found ? finds_logged : misses_logged;
+  if (logged >= (found ? 100 : 40)) return;
+  ++logged;
+  Run("SetLocalString(OBJECT_SELF, \"nwn5e_red_name\", GetName(OBJECT_SELF));", id, "name");
+  const std::string name = engine::GetLocalString(creature, "nwn5e_red_name");
+  if (found) {
+    Log("stealth: 0x%08X %s's cone is red (margin %d) - finds 0x%08X at once, %.1f m away%s", id, name.c_str(), margin,
+        g_hider, metres, logged == 100 ? " (further red finds not logged)" : "");
+  } else {
+    Log("stealth: 0x%08X %s's cone is red (margin %d) with 0x%08X inside it, %.1f m away - but its look doesn't find "
+        "it (the engine's sight range or line, cover, or the light)%s",
+        id, name.c_str(), margin, g_hider, metres, logged == 40 ? " (further misses not logged)" : "");
+  }
+}
+
 // Every creature, each AI pass: its ring rows as locals, written when they change.
 void WriteRanges(void* creature, uint32_t id) {
   const bool fighting = Field<int32_t>(creature, ee::kCreatureInCombat) != 0;
@@ -1320,13 +1379,17 @@ void WriteRanges(void* creature, uint32_t id) {
   const float hear = Field<float>(creature, kHearRange + (fighting ? 4 : 0));
   const int sight_row = RingRow(kSightRingRow, sight), hear_row = RingRow(kHearRingRow, hear);
   // The cone's colour: this creature's look against the hiding character, once a second.
-  int& colour = g_colour.emplace(id, 2).first->second;
+  int& colour = g_colour.emplace(id, rules::kConeYellow).first->second;
   const uint64_t now = GetTickCount64();
   uint64_t& next = g_next_colour[id];
+  bool weighed = false;
+  int margin = 0;
   if (g_hider && g_hider != id && now >= next) {
     next = now + 1000;
-    int margin = 0;
-    if (SpotMargin(creature, CreatureById(g_hider), &margin)) colour = ColourOf(margin);
+    if (SpotMargin(creature, CreatureById(g_hider), &margin)) {
+      colour = rules::ConeColourOf(margin);
+      weighed = true;
+    }
   }
   const int cone_row = ConeRow(sight, colour);
   // #9 c and the sweep: its cone, in slices, when the last pass drew its rings.
@@ -1334,6 +1397,8 @@ void WriteRanges(void* creature, uint32_t id) {
     const bool drawn = g_hider && g_hider != id && g_pass > 0 && hear_row > 0 &&
                        engine::GetLocalInt(creature, "nwn5e_ring_pass") == g_pass;
     UpdateCone(creature, id, sight, colour, cone_row, drawn);
+    // #193: a red cone finds at once - after its slices are drawn, so the look reads the cone as it is shown.
+    if (weighed && drawn && cone_row > 0) FindInRedCone(creature, id, margin, sight);
   }
   const int64_t key = (static_cast<int64_t>(sight_row) * 10000 + hear_row) * 10000 + (cone_row + 1);
   auto it = g_rings.find(id);

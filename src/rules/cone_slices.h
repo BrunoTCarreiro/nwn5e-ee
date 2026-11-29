@@ -22,14 +22,27 @@ constexpr int kConeSliceLengthCount = 16;
 // Metres, shortest first (tools/data/stealth_rings.py has the same list): fine steps near the creature, where a wall
 // is most often, coarser far out.
 extern const float kConeSliceLengths[kConeSliceLengthCount];
-constexpr int kConeSliceColours = 5;  // 0 yellow (very unlikely to see the hider) .. 4 red (very likely), as the cones
+// The cones' colours - the danger of being seen (#193; owner, 2026-11-29: "If there's no danger the cone should be
+// green, yellow for mild danger of being seen, increasing through orange to red where there should be no need for a
+// roll and the player should be detected immediately"), from a calm look's margin (ConeColourOf).
+constexpr int kConeGreen = 0;   // no chance: even a searching enemy's d20 of 20 falls short
+constexpr int kConeYellow = 1;  // a searching enemy needs 16-20
+constexpr int kConeOrange = 2;  // a searching enemy needs 11-15
+constexpr int kConeRed = 3;     // a calm look sees the hider (found at once: core/stealth_watch.cpp)
+constexpr int kConeSliceColours = 4;
 // visualeffects.2da: the front ten positions (7-16: -75 .. +75 degrees, #9 part 1; visualeffects.slices.txt) at
 // 2260 + 160 x colour + 16 x (p - 7) + the length's index; the other fourteen (0-6 and 17-23; the sweep's,
 // visualeffects.sweep.txt) at 3060 + 224 x colour + 16 x j + the length's index, j = p for 0-6, p - 10 for 17-23.
+// (Five colours until #193: 2900-3059 and 3956-4179 are free since.)
 constexpr int kConeSliceRow = 2260;
-constexpr int kConeSliceRowLast = 3059;
+constexpr int kConeSliceRowLast = 2899;
 constexpr int kConeSliceRearRow = 3060;
-constexpr int kConeSliceRearRowLast = 4179;
+constexpr int kConeSliceRearRowLast = 3955;
+
+// #193: a calm look's colour from its margin (core/rules_perception.cpp SpotMargin: its passive Perception +
+// kMeetsTheDc - the hider's Stealth total; over 0 it sees the hider): green -10 or less, yellow -9 .. -5, orange -4 .. 0,
+// red 1 or more.
+int ConeColourOf(int margin);
 
 // The drawn cone for `degrees`: the nearest multiple of 30 (an even count of slices, centred on its line), 30-330.
 int DrawnConeDegrees(int degrees);
