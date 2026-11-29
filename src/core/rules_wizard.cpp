@@ -4,7 +4,7 @@
 //   levels add up to half the Wizard level (rounded up), none of level 6+, once per Long Rest (record
 //   nwn5e_arcane_recovery_used, cleared as a rest ends: ResetFeatRemainingUses). A player character picks them in the
 //   Prepare spells window's Arcane Recovery tab (Q2 A; prepare_spells.cpp) - closing it unpicked keeps the use; a
-//   henchman (no window) takes the highest that fit. A slot back is given to the shared multiclass pool's every class
+//   henchman (no window) takes the slots giving back the most levels. A slot back is given to the shared multiclass pool's every class
 //   (rules_spell_slots.cpp's RestoreSpellSlot). Memorize Spell (Wizard 5): the same window's one prepared swap.
 //   Its use on the resource panel.
 
@@ -32,7 +32,7 @@ bool CasterSlotUses(void* stats, int class_slot, rules::SlotUses* total, rules::
 bool RestoreSpellSlot(void* stats, int class_slot, int spell_level);
 // Below (prepare_spells.cpp uses them too).
 std::vector<int> ArcaneRecoveryRowsOf(void* creature, int class_slot);
-bool ApplyArcaneRecovery(void* creature, int class_slot, const std::vector<int>& levels);
+std::vector<int> ApplyArcaneRecovery(void* creature, int class_slot, const std::vector<int>& levels);
 
 namespace {
 
@@ -89,12 +89,13 @@ std::string WizardShortRest(void* creature) {
   if (ReadCreatureFacts(stats).is_player) {
     const bool memorize = rules::ShortRestChange(kNwnClassWizard, level) != rules::ListChange::kNone;
     if (rows.empty() && !memorize) return "";
-    PrepareSpellsOpenShortRest(creature, slot);
+    if (!PrepareSpellsOpenShortRest(creature, slot)) return "";
     return " " + PlayerText(rows.empty() ? "wizard.short_rest_window_memorize" : "wizard.short_rest_window");
   }
   const std::vector<int> picked = rules::ArcaneRecoveryAuto(rows, level);
-  if (picked.empty() || !ApplyArcaneRecovery(creature, slot, picked)) return "";
-  return " " + PlayerText("wizard.recovered_henchman", {{"slots", SlotsText(picked)}});
+  const std::vector<int> taken = picked.empty() ? std::vector<int>() : ApplyArcaneRecovery(creature, slot, picked);
+  if (taken.empty()) return "";
+  return " " + PlayerText("wizard.recovered_henchman", {{"slots", SlotsText(taken)}});
 }
 
 // The end of a Long Rest (the engine's ResetFeatRemainingUses): Arcane Recovery's use back.
@@ -133,23 +134,24 @@ std::vector<int> ArcaneRecoveryRowsOf(void* creature, int class_slot) {
   return rules::ArcaneRecoveryRows(total, left, level);
 }
 
-// The picked slots given back - checked again (the budget, still spent, the use) - and the use spent.
-bool ApplyArcaneRecovery(void* creature, int class_slot, const std::vector<int>& levels) {
+// The picked slots given back - checked again (the budget, still spent, the use) - and the use spent: the levels
+// given back (empty: none, the use kept).
+std::vector<int> ApplyArcaneRecovery(void* creature, int class_slot, const std::vector<int>& levels) {
   void* stats = creature ? StatsOf(creature) : nullptr;
   const int level = WizardLevel(stats);
-  if (level < 1 || class_slot != WizardSlot(stats) || RecoveryUsed(creature) || levels.empty()) return false;
+  if (level < 1 || class_slot != WizardSlot(stats) || RecoveryUsed(creature) || levels.empty()) return {};
   std::vector<int> taken;
   for (int slot_level : levels) {
     if (!rules::ArcaneRecoveryFits(taken, slot_level, level)) continue;
     if (RestoreSpellSlot(stats, class_slot, slot_level)) taken.push_back(slot_level);
   }
-  if (taken.empty()) return false;
+  if (taken.empty()) return {};
   SetRecord(creature, kVarRecoveryUsed, 1);
   if (LogLine()) {
     Log("wizard: 0x%08X Arcane Recovery - slots %s back (%d of %d levels), used until a Long Rest", IdOf(creature),
         SlotsText(taken).c_str(), rules::SlotLevelsPicked(taken), rules::ArcaneRecoveryBudget(level));
   }
-  return true;
+  return taken;
 }
 
 void InstallWizardRules() {
@@ -158,7 +160,7 @@ void InstallWizardRules() {
   AddShortRestListener(&WizardShortRest);
   const bool rest = AddRestListener(&WizardLongRest);
   AddHudPool(&RecoveryHudPool);
-  Log("wizard: build 1a - Arcane Recovery (a Short Rest's end: the Prepare spells window's tab, a henchman's highest "
-      "slots; once per Long Rest) and Memorize Spell (Wizard 5: a prepared swap in that window) (#47)%s",
+  Log("wizard: build 1a - Arcane Recovery (a Short Rest's end: the Prepare spells window's tab, a henchman's most "
+      "levels; once per Long Rest) and Memorize Spell (Wizard 5: a prepared swap in that window) (#47)%s",
       rest ? "" : " - the Long Rest doesn't give its use back");
 }

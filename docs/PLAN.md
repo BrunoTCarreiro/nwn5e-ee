@@ -2723,6 +2723,21 @@ monster AC by CR.
     Rest's end; Q3 A - the book's Rituals among the Wizard's spells out of combat; Q4 A - Scribe Scroll, Summon
     Familiar and the schools out in faithful; Q5 A - copying costs 50 GP and 2 hours a level; Q6 A - Evocation Savant
     picks on the level-up page, Sculpt Spells automatic; Q7 A - window marks and an Overchannel button.
+  - *Built 0.99.157 (build 1a: Arcane Recovery and Memorize Spell):* rules/wizard.{h,cpp} (ArcaneRecoveryBudget - half
+    the Wizard level rounded up -, ArcaneRecoveryRows - a row per spent slot of levels 1-5 within the budget, highest
+    first -, ArcaneRecoveryFits, ArcaneRecoveryAuto - a henchman's: the most levels, then the fewer slots, then the
+    higher -, ShortRestChange - a Wizard 5+'s one prepared swap); tests WizardArcaneRecoveryBudget / Rows / Picks,
+    WizardMemorizeSpell (12 of 12 mutations caught). core/rules_wizard.cpp: a Short Rest's listener - a player
+    character's Prepare spells window opens (PrepareSpellsOpenShortRest), a henchman's slots come back at once; the use
+    a record (nwn5e_arcane_recovery_used) cleared as a Long Rest ends; the resource panel's Arcane Recovery block.
+    prepare_spells.cpp: the window's short-rest mode - an Arcane Recovery tab (rows ticked within the budget, the SRD
+    text beside them; Accept gives them back, closing unpicked keeps the use) and Memorize Spell's one swap on the
+    Prepared tab; a spell cast while it's open closes it, nothing changed; a Long Rest begun clears it.
+    rules_spell_slots.cpp: CasterSlotUses, RestoreSpellSlot (a slot back in every class of the shared multiclass pool,
+    capped at each one's slots). rules_rest.cpp (the review): a Short Rest with no Hit Dice left still runs the
+    short-rest features (Second Wind, Rage, Channel Divinity ... were skipped before). Text: data/text/en.txt's
+    wizard.* (generated, in docs/TEXT-REVIEW.md; the SRD's Arcane Recovery verbatim). !test recoverywizard (Wizard 4),
+    memorizewizard (Wizard 5). Matrix AR-1 to AR-5, MS-1, MS-2.
 - **Visual effects that follow a body part (#144).** *Decided (owner, 2026-11-08: "I'd go for engine work as it
   allows for more flexibility with effects later by allowing nodes to follow body parts"),* over a held item (it
   takes the hand's slot) or an offset from the chest (it drifts as the character moves); asked for Produce Flame's

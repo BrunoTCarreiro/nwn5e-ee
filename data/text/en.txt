@@ -962,6 +962,7 @@ wizard.hud_tooltip_used | generated | Arcane Recovery: used - back after a Long 
 wizard.recovery_tab_button | generated | Arcane Recovery
 wizard.recovery_tab | generated | Arcane Recovery - click spent slots to regain them
 wizard.recovery_row | generated | Level {level} spell slot
+wizard.recovery_level | generated | Level {level}
 wizard.recovery_mark | generated | regain
 wizard.recovery_counts | generated | Arcane Recovery {picked} of {budget} levels
 wizard.recovery_over_budget | generated | That slot is over Arcane Recovery's levels - drop one first.

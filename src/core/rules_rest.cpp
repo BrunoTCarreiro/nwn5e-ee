@@ -339,6 +339,20 @@ std::string CantRest(void* creature) {
   return "";
 }
 
+// The short-rest features: Second Wind one use back, then the listeners' (Rage, Arcane Recovery ...) - with Hit Dice
+// spent or none left (#47's review: a 2024 Short Rest needs no die spent).
+std::string ShortRestFeatures(void* creature, void* stats) {
+  std::string features;
+  for (int feat = rules::kFeatSecondWind2; feat <= rules::kFeatSecondWind4; ++feat) {
+    if (engine::HasFeat(stats, feat) && g_feat_use_back) {
+      g_feat_use_back(stats, static_cast<uint16_t>(feat));
+      features = " " + PlayerText("rest.second_wind_back");
+      break;
+    }
+  }
+  return features + AfterShortRest(creature);  // X6: the other short-rest features
+}
+
 // One creature's Short Rest: its Hit Dice, Second Wind. The line for the player.
 std::string ShortRestOf(void* creature, const std::string& who) {
   void* stats = StatsOf(creature);
@@ -346,7 +360,7 @@ std::string ShortRestOf(void* creature, const std::string& who) {
   const rules::HitDice all = rules::HitDiceOf(ClassLevelsOf(stats));
   const rules::HitDice spent = SpentHitDice(creature);
   const rules::HitDice left = rules::Remaining(all, spent);
-  if (left.Total() == 0) return PlayerText("rest.no_hit_dice", {{"who", who}});
+  if (left.Total() == 0) return PlayerText("rest.no_hit_dice", {{"who", who}}) + ShortRestFeatures(creature, stats);
   const int max_hp = g_max_hit_points ? g_max_hit_points(creature, 1) : CurrentHitPoints(creature);
   const rules::ShortRest rest =
       rules::ShortRestDice(left, CurrentHitPoints(creature), max_hp, engine::AbilityModifier(stats, kAbilityConstitution),
@@ -368,16 +382,7 @@ std::string ShortRestOf(void* creature, const std::string& who) {
   for (size_t i = 0; i < rest.sides.size(); ++i) {
     rolls += (i ? ", " : "") + std::string("d") + std::to_string(rest.sides[i]) + " " + std::to_string(rest.rolls[i]);
   }
-  // Short-rest features: Second Wind one use back.
-  std::string features;
-  for (int feat = rules::kFeatSecondWind2; feat <= rules::kFeatSecondWind4; ++feat) {
-    if (engine::HasFeat(stats, feat) && g_feat_use_back) {
-      g_feat_use_back(stats, static_cast<uint16_t>(feat));
-      features = " " + PlayerText("rest.second_wind_back");
-      break;
-    }
-  }
-  features += AfterShortRest(creature);  // X6: the other short-rest features (Rage)
+  const std::string features = ShortRestFeatures(creature, stats);
   Log("rests: 0x%08X Short Rest - %s (Con %+d): +%d HP; Hit Dice left %s", IdOf(creature), rolls.c_str(),
       engine::AbilityModifier(stats, kAbilityConstitution), rest.healed,
       DiceText(rules::Remaining(all, now_spent)).c_str());

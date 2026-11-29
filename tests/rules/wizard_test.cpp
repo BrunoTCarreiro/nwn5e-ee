@@ -57,6 +57,16 @@ TEST(WizardArcaneRecoveryPicks) {
   CHECK_EQ(ArcaneRecoveryAuto({1, 2, 1}, 5) == std::vector<int>({2, 1}), true);
   CHECK_EQ(ArcaneRecoveryAuto({1, 1, 1, 1}, 5) == std::vector<int>({1, 1, 1}), true);
   CHECK_EQ(ArcaneRecoveryAuto({}, 5).empty(), true);
+  // The most levels, not the highest first: budget 4 (Wizard 7), spent 3 / 2 / 2 - 2 + 2.
+  CHECK_EQ(ArcaneRecoveryAuto({3, 2, 2}, 7) == std::vector<int>({2, 2}), true);
+  // A tie on levels: the fewer slots (budget 2: one level 2, not two level 1s).
+  CHECK_EQ(ArcaneRecoveryAuto({1, 2, 1}, 4) == std::vector<int>({2}), true);
+  // Then the higher: budget 5 (Wizard 9), spent 4 / 3 / 1 / 1 - 4 + 1 (two slots), not 3 + 1 + 1.
+  CHECK_EQ(ArcaneRecoveryAuto({1, 4, 1, 3}, 9) == std::vector<int>({4, 1}), true);
+  // Same levels and slots: the higher (budget 5, spent 4 / 3 / 2 / 1 - 4 + 1, not 3 + 2).
+  CHECK_EQ(ArcaneRecoveryAuto({2, 4, 1, 3}, 9) == std::vector<int>({4, 1}), true);
+  // Level 6+ never (Wizard 20, budget 10).
+  CHECK_EQ(ArcaneRecoveryAuto({6, 6, 5}, 20) == std::vector<int>({5}), true);
 }
 
 // Memorize Spell, SRD 5.2.1 p. 79: a Wizard 5+ swaps one prepared spell at a Short Rest's end.

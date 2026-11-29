@@ -32,13 +32,34 @@ bool ArcaneRecoveryFits(const std::vector<int>& picked_levels, int level, int wi
 }
 
 std::vector<int> ArcaneRecoveryAuto(const std::vector<int>& rows, int wizard_level) {
-  std::vector<int> picked;
-  std::vector<int> sorted = rows;
-  std::sort(sorted.begin(), sorted.end(), [](int a, int b) { return a > b; });
-  for (int level : sorted) {
-    if (ArcaneRecoveryFits(picked, level, wizard_level)) picked.push_back(level);
+  // The spent slots per level (1-5), then every count of each within the budget: at most 5^5 tries.
+  int spent[kArcaneRecoveryTopLevel + 1] = {};
+  for (int level : rows) {
+    if (level >= 1 && level <= kArcaneRecoveryTopLevel) ++spent[level];
   }
-  return picked;
+  const int budget = ArcaneRecoveryBudget(wizard_level);
+  std::vector<int> best;
+  int best_levels = 0;
+  int take[kArcaneRecoveryTopLevel + 1] = {};
+  // An odometer over take[1..5], each 0..spent[level].
+  while (true) {
+    int levels = 0, slots = 0;
+    for (int level = 1; level <= kArcaneRecoveryTopLevel; ++level) levels += level * take[level], slots += take[level];
+    if (levels <= budget && levels > 0) {
+      std::vector<int> picked;
+      for (int level = kArcaneRecoveryTopLevel; level >= 1; --level) picked.insert(picked.end(), take[level], level);
+      // More levels; then fewer slots; then the higher slots (vectors compare highest first).
+      const bool better = levels > best_levels ||
+                          (levels == best_levels && (picked.size() < best.size() ||
+                                                     (picked.size() == best.size() && picked > best)));
+      if (better) best = picked, best_levels = levels;
+    }
+    int level = 1;
+    while (level <= kArcaneRecoveryTopLevel && take[level] == spent[level]) take[level++] = 0;
+    if (level > kArcaneRecoveryTopLevel) break;
+    ++take[level];
+  }
+  return best;
 }
 
 ListChange ShortRestChange(int class_row, int class_level) {

@@ -30,7 +30,8 @@ int SlotLevelsPicked(const std::vector<int>& picked_levels);
 // Whether one more slot of `level` fits with the picked ones (the budget, level 1-5).
 bool ArcaneRecoveryFits(const std::vector<int>& picked_levels, int level, int wizard_level);
 
-// A creature with no window (a henchman): the rows taken highest first while they fit.
+// A creature with no window (a henchman): the rows giving back the most slot levels within the budget (#47's
+// review: budget 4, spent 3 / 2 / 2 takes 2 + 2), the fewer slots and then the higher ones on a tie; highest first.
 std::vector<int> ArcaneRecoveryAuto(const std::vector<int>& rows, int wizard_level);
 
 // --- Memorize Spell (Wizard 5) -------------------------------------------------------------------------------------

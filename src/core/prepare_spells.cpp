@@ -58,7 +58,7 @@ int ClericExtraCantrips(void* stats, int class_row);  // rules_cleric.cpp (#42: 
 // rules_wizard.cpp (#47 build 1a): Arcane Recovery's spent slots (levels, highest first; empty when it's spent or
 // there's none) and the picked ones given back.
 std::vector<int> ArcaneRecoveryRowsOf(void* creature, int class_slot);
-bool ApplyArcaneRecovery(void* creature, int class_slot, const std::vector<int>& levels);
+std::vector<int> ApplyArcaneRecovery(void* creature, int class_slot, const std::vector<int>& levels);
 
 namespace {
 
@@ -96,6 +96,7 @@ SpellNameFn g_spell_name = nullptr;
 ExoStringFreeFn g_free_text = nullptr;
 LearnScrollFn g_learn_scroll = nullptr;
 int g_lines = 0;
+bool g_installed = false;  // InstallPrepareSpells ran with its window and updates
 
 bool LogLine() { return g_lines < 300 && ++g_lines; }
 
@@ -520,7 +521,7 @@ void SyncSpellRows(uint32_t player, Session& s) {
 void SyncRecoveryRows(uint32_t player, Session& s) {
   s.shown.clear();
   const std::vector<int> picked_levels = RecoveryLevels(s);
-  std::string names = "[", levels = "[", marks = "[", enabled = "[", icons = "[";
+  std::string names = "[", levels = "[", marks = "[", enabled = "[";
   for (size_t i = 0; i < s.recovery_rows.size(); ++i) {
     s.shown.push_back(static_cast<int>(i));
     const int level = s.recovery_rows[i];
@@ -529,7 +530,7 @@ void SyncRecoveryRows(uint32_t player, Session& s) {
     enabled += std::string(sep) + (on || rules::ArcaneRecoveryFits(picked_levels, level, s.caster.level) ? "true"
                                                                                                          : "false");
     names += sep + JsonString(PlayerText("wizard.recovery_row", {{"level", std::to_string(level)}}));
-    levels += sep + JsonString("Level " + std::to_string(level));
+    levels += sep + JsonString(PlayerText("wizard.recovery_level", {{"level", std::to_string(level)}}));
     marks += sep + JsonString(on ? PlayerText("wizard.recovery_mark") : std::string());
   }
   names += "]";
@@ -662,6 +663,7 @@ void Open(uint32_t player, int slot, bool resting, bool short_rest = false) {
   }
   g_sessions[player].token = token;
   Sync(player);
+  if (s.tab == kTabRecovery) NuiSetTexts(player, kWindow, {{"desc", PlayerText("wizard.arcane_recovery_srd")}});
   if (LogLine()) {
     Log("prepare: 0x%08X window opened - %s %d%s%s, cantrips %zu, prepared %zu%s", player, ClassName(s.caster.row),
         s.caster.level, resting ? " (a rest began)" : "", short_rest ? " (a Short Rest ended)" : "",
@@ -702,8 +704,10 @@ void Commit(uint32_t player) {
   }
   if (s.caster.row == kNwnClassWizard && s.book != s.start_book) WriteBook(creature, s.book);
   // #47: Arcane Recovery's picked slots back (the use spent only when one is picked).
-  const std::vector<int> recovered = RecoveryLevels(s);
-  if (!recovered.empty() && ApplyArcaneRecovery(creature, s.caster.slot, recovered)) {
+  const std::vector<int> picked = RecoveryLevels(s);
+  const std::vector<int> recovered =
+      picked.empty() ? std::vector<int>() : ApplyArcaneRecovery(creature, s.caster.slot, picked);
+  if (!recovered.empty()) {
     std::string slots;
     for (int level : recovered) slots += (slots.empty() ? "" : ", ") + std::to_string(level);
     TellPlayer(player, PlayerText("wizard.recovered", {{"slots", slots}}));
@@ -776,10 +780,12 @@ void OnEvent(const NuiEvent& event) {
   Session& s = found->second;
   if (event.element == "sp" || event.element == "pi") {
     Toggle(event.player, event.array_index);
-  } else if (event.element == "t0" || event.element == "t1" || event.element == "t2") {
+  } else if (event.element == "t0" || event.element == "t1" || event.element == "t2" ||
+             (event.element == "t3" && !s.recovery_rows.empty())) {
     s.tab = event.element[1] - '0';
     s.note.clear();
     Sync(event.player);
+    if (s.tab == kTabRecovery) NuiSetTexts(event.player, kWindow, {{"desc", PlayerText("wizard.arcane_recovery_srd")}});
   } else if (event.element == "cls") {
     void* stats = StatsOf(CreatureById(event.player));
     const std::vector<CasterSlot> casters = stats ? CasterSlots(stats) : std::vector<CasterSlot>();
@@ -787,7 +793,8 @@ void OnEvent(const NuiEvent& event) {
     for (size_t i = 0; i < casters.size(); ++i) {
       if (casters[i].slot == s.caster.slot && i + 1 < casters.size()) next = casters[i + 1].slot;
     }
-    g_open_pending[event.player] = {next, Waiting(s), s.short_rest};  // NuiOpen replaces it on the next update
+    // NuiOpen replaces it on the next update; a spell cast since the Short Rest ended its offer (#47).
+    g_open_pending[event.player] = {next, Waiting(s), s.short_rest && !s.short_rest_over};
     g_sessions.erase(event.player);
   } else if (event.element == "ok") {
     void* creature = CreatureById(event.player);
@@ -828,6 +835,11 @@ void RestBegun(void* creature) {
   if (found != g_sessions.end()) {  // open already: it waits for the rest's end now
     found->second.resting = true;
     found->second.rest_done = false;
+    // #47: a Short Rest's offer is over - the Long Rest refills the slots.
+    found->second.short_rest = false;
+    found->second.recovery_rows.clear();
+    found->second.recovery_picked.clear();
+    if (found->second.tab == kTabRecovery) found->second.tab = kTabPrepared;
     Sync(id);
     return;
   }
@@ -1219,11 +1231,12 @@ std::vector<std::string> PrepareSpellsReset(void* creature, const std::vector<st
 
 // #47 build 1a: a Wizard's Short Rest ended (rules_wizard.cpp) - its window opens on the next update, an open one
 // replaced (a Long Rest's change still open stays open in it).
-void PrepareSpellsOpenShortRest(void* creature, int class_slot) {
-  if (g_config.spellcasting != rules::RuleVariant::kFaithful || !IsPlayer(creature)) return;
+bool PrepareSpellsOpenShortRest(void* creature, int class_slot) {
+  if (!g_installed || !IsPlayer(creature)) return false;
   const uint32_t id = IdOf(creature);
   g_sessions.erase(id);
   g_open_pending[id] = {class_slot, false, true};
+  return true;
 }
 
 void PrepareSpellsKeepShut(void* creature) {
@@ -1251,6 +1264,7 @@ void InstallPrepareSpells() {
   }
   const bool window = AddNuiWindow(kWindow, &OnEvent);
   const bool update = AddCreatureUpdateListener(&Update);
+  g_installed = window && update;  // #47: the window can open (a Short Rest's)
   const bool rest = AddRestStartListener(&RestBegun) && AddRestListener(&RestDone) &&
                     AddRestListener(&RestDoneForCreatures);
   const bool scrolls = HookExport("CNWSCreature::LearnScroll (a Wizard's scroll into its Spellbook, #36)",

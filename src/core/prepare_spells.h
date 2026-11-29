@@ -26,7 +26,8 @@ std::vector<std::string> PrepareSpellsReset(void* creature, const std::vector<st
 void PrepareSpellsKeepShut(void* creature);
 // #47 build 1a (Q2 A): a Wizard's Short Rest ended - the window opens for its class slot on the next update (an open
 // one replaced): Arcane Recovery's tab and Memorize Spell's one swap (rules_wizard.cpp).
-void PrepareSpellsOpenShortRest(void* creature, int class_slot);
+// False when it can't (not a player character, the window not installed).
+bool PrepareSpellsOpenShortRest(void* creature, int class_slot);
 
 // Part 3b-2: the player character's Spellbook (single player: the one player character; its book's spell ids), for
 // the client's Spells page. Empty when there is none.

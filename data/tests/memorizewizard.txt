@@ -16,4 +16,4 @@ spells = Fire Bolt, Light, Mage Hand, Ray of Frost
 spells = Mage Armor, Magic Missile, Burning Hands, Shield, Shatter, Acid Arrow, Scorching Ray, Fireball, Lightning Bolt
 spellbook = Grease, Sleep, Detect Magic, Mind Spike, Counterspell
 note = Spend slots: Your radial - Spells - Wizard - Level 1 - Mage Armor on yourself; Level 2 - Shatter, Level 3 - Fireball at the ground
-note = Short Rest: the Short Rest button next to Rest; the Prepare spells window opens (Arcane Recovery tab, then Prepared for the swap)
+note = Short Rest: wait 10 seconds after a cast, then the Short Rest button next to Rest; the Prepare spells window opens (Arcane Recovery tab, then Prepared for the swap)
