@@ -32,3 +32,10 @@ bool PrepareSpellsOpenShortRest(void* creature, int class_slot);
 // Part 3b-2: the player character's Spellbook (single player: the one player character; its book's spell ids), for
 // the client's Spells page. Empty when there is none.
 std::vector<int> PrepareSpellsPlayerBook();
+
+// #47 build 1b (Q3 A): whether `spell` (a cast's row: Alarm's kinds, Find Familiar's forms count as theirs) is one of
+// Ritual Adept's in `creature`'s known list for that class slot - a Wizard's unprepared book Ritual, there out of
+// combat: cast only as a Ritual (rules_spells2024.cpp), at no slot (rules_spell_slots.cpp).
+bool RitualAdeptSpell(void* creature, int class_slot, int spell);
+// The same for the player character (single player; the client's radial and quickbar).
+bool RitualAdeptPlayerSpell(int class_slot, int spell);

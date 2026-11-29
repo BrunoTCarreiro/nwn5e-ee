@@ -1,5 +1,6 @@
 #include "check.h"
 #include "rules/spell_slots.h"
+#include "rules/spells2024.h"
 #include "rules/wizard.h"
 
 #include <vector>
@@ -77,4 +78,43 @@ TEST(WizardMemorizeSpell) {
   CHECK_EQ(ShortRestChange(2, 5) == ListChange::kNone, true);  // a Cleric: no
   CHECK_EQ(ShortRestChange(9, 20) == ListChange::kNone, true);  // a Sorcerer: no
   CHECK_EQ(kMemorizeSpellLevel, 5);
+}
+
+// #47 build 1b (Q3 A): Ritual Adept, SRD 5.2.1 p. 78 - the book's unprepared Ritual spells.
+TEST(WizardRitualAdeptSpells) {
+  const std::vector<BookSpell> book = {{kMageArmor, 1}, {kDetectMagic, 1}, {kAlarm, 1},    {kIdentify, 1},
+                                       {kDetectMagic, 1}, {kUnseenServant, 1}, {kFindFamiliar, 1}};
+  // Mage Armor has no Ritual tag; Identify is prepared; Detect Magic once.
+  const std::vector<int> shown = RitualAdeptSpells(book, {kIdentify}, 2);
+  CHECK_EQ(shown == std::vector<int>({kDetectMagic, kAlarm, kUnseenServant, kFindFamiliar}), true);
+  // A level with no Wizard slots isn't shown; none below level 1.
+  CHECK_EQ(RitualAdeptSpells({{kDetectMagic, 2}}, {}, 1).empty(), true);
+  CHECK_EQ(RitualAdeptSpells({{kDetectMagic, 2}}, {}, 2) == std::vector<int>({kDetectMagic}), true);
+  CHECK_EQ(RitualAdeptSpells({{kDetectMagic, 0}}, {}, 9).empty(), true);
+  CHECK_EQ(RitualAdeptSpells({{kDetectMagic, 1}}, {}, 0).empty(), true);
+  // Alarm's kinds and Find Familiar's forms are cast as their spell.
+  CHECK_EQ(RitualMasterRow(kAlarmAudible), kAlarm);
+  CHECK_EQ(RitualMasterRow(kAlarmMental), kAlarm);
+  CHECK_EQ(RitualMasterRow(kFamiliarBat), kFindFamiliar);
+  CHECK_EQ(RitualMasterRow(kDetectMagic), kDetectMagic);
+}
+
+// #47 build 1b (Q5 A): copying a spell into the book - 2 hours and 50 GP a level, SRD 5.2.1 p. 78.
+TEST(WizardCopyFromScroll) {
+  CHECK_EQ(CopyGold(1), 50);
+  CHECK_EQ(CopyGold(3), 150);
+  CHECK_EQ(CopyHours(2), 4);
+  CHECK_EQ(CopyGold(0), 0);
+  CHECK_EQ(CopyHours(0), 0);
+  CHECK_EQ(CopyFromScroll(2, 2, 100, false) == CopyCheck::kOk, true);
+  CHECK_EQ(CopyFromScroll(2, 2, 99, false) == CopyCheck::kNoGold, true);
+  CHECK_EQ(CopyFromScroll(3, 2, 1000, false) == CopyCheck::kTooHigh, true);
+  CHECK_EQ(CopyFromScroll(0, 2, 1000, false) == CopyCheck::kCantrip, true);
+  CHECK_EQ(CopyFromScroll(1, 2, 1000, true) == CopyCheck::kInFight, true);
+  CHECK_EQ(CopyFromScroll(1, 2, 0, true) == CopyCheck::kInFight, true);  // the fight said first
+  CHECK_EQ(WizardHighestSlotLevel(0), 0);
+  CHECK_EQ(WizardHighestSlotLevel(1), 1);
+  CHECK_EQ(WizardHighestSlotLevel(3), 2);
+  CHECK_EQ(WizardHighestSlotLevel(5), 3);
+  CHECK_EQ(WizardHighestSlotLevel(20), 9);
 }

@@ -166,6 +166,7 @@ void* g_cast_callback = nullptr;                 // the radial's leaf callback t
 std::vector<uintptr_t> g_radial_count_sites;     // the radial spell lists' calls of the client getter (returns)
 thread_local uintptr_t t_upcast_text_at = 0;     // the next ToString that writes an upcast button's number
 thread_local int t_upcast_text_level = 0;
+thread_local uintptr_t t_ritual_text_at = 0;     // #47 build 1b: the next ToString that writes Ritual Adept's "R"
 thread_local uintptr_t t_np_text_at = 0;         // 0.84.2: the next ToString that writes a "NP" (not prepared)
 bool g_radial_ready = false;                     // the radial's level menu installed
 // The client's uses getter called from (its return address) -> that caller's next ToString (its return address).
@@ -279,6 +280,8 @@ int ChosenSlot(int row, uint32_t spell_id, uint8_t domain_level, uint8_t metamag
 // its own level (asked with domain 0 and that level's byte set to 1 for the question).
 uint8_t UsesLeftHook(void* stats, uint32_t spell_id, uint8_t slot, uint8_t domain_level, uint8_t metamagic) {
   int row = 0, level = 0, own = -1;
+  // #47 build 1b: Ritual Adept's spell - a Ritual, no slot (its order is always one, rules_spells2024.cpp).
+  if (RitualAdeptSpell(CreatureOf(stats), slot, static_cast<int>(spell_id))) return 1;
   if (domain_level == 0 || !CasterSlot(stats, slot, &row, &level)) {
     return g_uses_left(stats, spell_id, slot, domain_level, metamagic);
   }
@@ -381,6 +384,8 @@ bool SlotsSpokenFor(void* creature, const SpellOrder& order) {
       order.class_slot >= ee::kMaxClassSlots || !g_uses_left) {
     return false;
   }
+  // #47 build 1b: Ritual Adept's spell uses no slot (a Ritual) - the Ritual's own guard has it.
+  if (RitualAdeptSpell(creature, order.class_slot, static_cast<int>(order.spell))) return false;
   void* stats = StatsOf(creature);
   const uint8_t slot = static_cast<uint8_t>(order.class_slot);
   int row = 0, level = 0;
@@ -451,6 +456,7 @@ uint8_t ClientUsesLeft(void* client_stats, uint32_t spell_id, uint8_t slot, uint
   t_blank_at = 0;
   t_upcast_text_at = 0;
   t_np_text_at = 0;
+  t_ritual_text_at = 0;
   // #39 build 2: a choice cantrip's variant (a quickbar button's "Resistance: Fire") counts as its cantrip - known,
   // at will, no count shown (the engine itself spends and checks the master's use for it).
   if (const rules::ChoiceCantrip* choice = rules::ChoiceCantripOf(static_cast<int>(spell_id))) {
@@ -462,6 +468,14 @@ uint8_t ClientUsesLeft(void* client_stats, uint32_t spell_id, uint8_t slot, uint
                                                               slot * ee::kClientStatsClassSlotSize)
                              : -1;
   const bool caster = known_slot && rules::CasterKindOfClass(row) != rules::CasterKind::kNone;
+  // #47 build 1b (Q3 A): a Wizard's unprepared book Ritual (Ritual Adept, out of combat) - castable at no slot, its
+  // number "R".
+  if (caster && RitualAdeptPlayerSpell(slot, static_cast<int>(spell_id))) {
+    for (const auto& site : g_count_sites) {
+      if (site.first == from) t_ritual_text_at = site.second;
+    }
+    return 1;
+  }
   // 0.84.1: a spell the class doesn't know (a 2024 caster's known list: its cantrips and prepared spells) has no
   // uses - a quickbar button left from another class, or from before a Long Rest's change, reads 0 and greys out
   // (NWN's count for a spontaneous class reads the level's slots only; the server refuses the cast).
@@ -510,6 +524,14 @@ uint8_t ClientUsesLeft(void* client_stats, uint32_t spell_id, uint8_t slot, uint
 
 void* ToString(void* out, int value) {
   void* result = g_to_string(out, value);
+  if (t_ritual_text_at && reinterpret_cast<uintptr_t>(_ReturnAddress()) == t_ritual_text_at) {
+    t_ritual_text_at = 0;
+    if (result && g_exo_destroy && g_exo_from_chars) {  // #47 build 1b: Ritual Adept's spell
+      g_exo_destroy(result);
+      g_exo_from_chars(result, PlayerText("wizard.ritual_count").c_str());
+    }
+    return result;
+  }
   if (t_np_text_at && reinterpret_cast<uintptr_t>(_ReturnAddress()) == t_np_text_at) {
     t_np_text_at = 0;
     if (result && g_exo_destroy && g_exo_from_chars) {  // 0.84.2 (UC-9): a spell the class doesn't know
@@ -551,6 +573,8 @@ std::vector<int> UpcastLevels(int64_t param, void** client_stats_out, rules::Rad
   const rules::RadialCast cast = rules::DecodeRadialCast(param);
   if (cast.other || cast.domain_level != 0 || cast.metamagic != 0) return {};
   if (rules::IsNoSlotOption(static_cast<int>(cast.spell))) return {};  // #39 build 4b: Silent Image's Move
+  // #47 build 1b: Ritual Adept's spell - a Ritual, never upcast.
+  if (RitualAdeptPlayerSpell(cast.class_slot, static_cast<int>(cast.spell))) return {};
   void* const client_stats = ClientControlledStats();
   if (!client_stats || cast.class_slot >= ee::kClientStatsClassSlots ||
       cast.class_slot >= Field<uint8_t>(client_stats, ee::kClientStatsClassCount)) {

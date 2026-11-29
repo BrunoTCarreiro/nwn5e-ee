@@ -42,4 +42,37 @@ constexpr int kMemorizeSpellLevel = 5;
 // What a Short Rest lets a class change in its prepared list (1+): a Wizard 5+ one spell, else none. Cantrips never.
 ListChange ShortRestChange(int class_row, int class_level);
 
+// --- Ritual Adept (Wizard 1) ---------------------------------------------------------------------------------------
+// "You can cast any spell as a Ritual if that spell has the Ritual tag and the spell is in your spellbook. You needn't
+// have the spell prepared, but you must read from the book to cast a spell in this way." Q3 A: the book's unprepared
+// Ritual spells among the Wizard's spells out of combat (the Spellbook item carried), cast only as a Ritual.
+struct BookSpell {
+  int row = 0;    // spells.2da
+  int level = 0;  // its Wizard level
+};
+
+// The spell a cast row belongs to: Alarm's kinds Alarm, Find Familiar's forms Find Familiar, else the row itself.
+int RitualMasterRow(int row);
+
+// The book's Ritual spells to show unprepared: level 1+, of a level with Wizard slots (`highest_slot_level`), not
+// among the `prepared` ones - in book order, each once.
+std::vector<int> RitualAdeptSpells(const std::vector<BookSpell>& book, const std::vector<int>& prepared,
+                                   int highest_slot_level);
+
+// --- Copying a spell into the book ----------------------------------------------------------------------------------
+// "When you find a level 1+ Wizard spell, you can copy it into your spellbook if it's of a level you can prepare and if
+// you have time to copy it. For each level of the spell, the transcription takes 2 hours and costs 50 GP." Q5 A: a
+// scroll learned (NWN's Learn) costs them, out of combat, refused without the gold (the scroll kept).
+constexpr int kCopyGoldPerLevel = 50;
+constexpr int kCopyHoursPerLevel = 2;
+int CopyGold(int spell_level);
+int CopyHours(int spell_level);
+
+enum class CopyCheck { kOk, kCantrip, kTooHigh, kInFight, kNoGold };
+// In that order: a cantrip, a level above `highest_slot_level`, a fight, not the gold.
+CopyCheck CopyFromScroll(int spell_level, int highest_slot_level, int gold, bool in_fight);
+
+// The highest spell level a Wizard of `wizard_level` has slots for (its own table; 0 below level 1).
+int WizardHighestSlotLevel(int wizard_level);
+
 }  // namespace rules

@@ -1,5 +1,7 @@
 #include "rules/wizard.h"
 
+#include "rules/spells2024.h"
+
 #include <algorithm>
 
 namespace rules {
@@ -64,6 +66,43 @@ std::vector<int> ArcaneRecoveryAuto(const std::vector<int>& rows, int wizard_lev
 
 ListChange ShortRestChange(int class_row, int class_level) {
   return class_row == kWizardRow && class_level >= kMemorizeSpellLevel ? ListChange::kOne : ListChange::kNone;
+}
+
+int RitualMasterRow(int row) {
+  if (AlarmModeOf(row) != AlarmMode::kNone) return kAlarm;
+  if (IsFamiliarCastRow(row)) return kFindFamiliar;
+  return row;
+}
+
+std::vector<int> RitualAdeptSpells(const std::vector<BookSpell>& book, const std::vector<int>& prepared,
+                                   int highest_slot_level) {
+  std::vector<int> out;
+  for (const BookSpell& spell : book) {
+    if (spell.level < 1 || spell.level > highest_slot_level || !IsRitualSpell(spell.row)) continue;
+    if (std::find(prepared.begin(), prepared.end(), spell.row) != prepared.end()) continue;
+    if (std::find(out.begin(), out.end(), spell.row) != out.end()) continue;
+    out.push_back(spell.row);
+  }
+  return out;
+}
+
+int CopyGold(int spell_level) { return spell_level > 0 ? spell_level * kCopyGoldPerLevel : 0; }
+int CopyHours(int spell_level) { return spell_level > 0 ? spell_level * kCopyHoursPerLevel : 0; }
+
+CopyCheck CopyFromScroll(int spell_level, int highest_slot_level, int gold, bool in_fight) {
+  if (spell_level < 1) return CopyCheck::kCantrip;
+  if (spell_level > highest_slot_level) return CopyCheck::kTooHigh;
+  if (in_fight) return CopyCheck::kInFight;
+  if (gold < CopyGold(spell_level)) return CopyCheck::kNoGold;
+  return CopyCheck::kOk;
+}
+
+int WizardHighestSlotLevel(int wizard_level) {
+  int highest = 0;
+  for (int level = 1; level <= 9; ++level) {
+    if (SpellGain2024(kWizardRow, wizard_level, level) > 0) highest = level;
+  }
+  return highest;
 }
 
 }  // namespace rules

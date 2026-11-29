@@ -24,6 +24,8 @@
 
 #include "prepare_spells.h"
 
+#include <windows.h>
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,10 +49,12 @@
 #include "rest.h"
 #include "script_hooks.h"
 #include "player_text.h"
+#include "records.h"
 #include "rules/class_features.h"
 #include "rules/nwn_conversion.h"
 #include "rules/spell_lists.h"
 #include "rules/spell_slots.h"
+#include "rules/spells2024.h"
 #include "rules/test_profile.h"
 #include "rules/wizard.h"
 
@@ -126,13 +130,43 @@ bool IsPlayer(void* creature) { return creature && Field<int32_t>(creature, ee::
 
 uint32_t IdOf(void* creature) { return Field<uint32_t>(creature, ee::kObjectId); }
 
-std::vector<int> Known(void* stats, int slot, int level) {
+// The engine's known list at a level, as it is (Ritual Adept's spells too).
+std::vector<int> KnownRaw(void* stats, int slot, int level) {
   std::vector<int> spells;
   void* info = ClassInfoOf(stats, slot);
   const int count = g_number_known(info, static_cast<uint8_t>(level));
   for (int i = 0; i < count && i < 255; ++i) {
     spells.push_back(static_cast<int>(g_get_known(info, static_cast<uint8_t>(level), static_cast<uint8_t>(i))));
   }
+  return spells;
+}
+
+// #47 build 1b (Q3 A), Ritual Adept: a Wizard player character's unprepared book Ritual spells sit in its known list
+// (the radial lists only that) while it may cast them - each marked by a record (saved with the character, so a loaded
+// game knows them apart from its prepared spells). Every reader here of the prepared list skips them (Known).
+constexpr const char* kAdeptPrefix = "nwn5e_adept_";  // + spell row: 1 while Ritual Adept put it in the known list
+
+std::string AdeptVar(int spell) { return kAdeptPrefix + std::to_string(spell); }
+
+bool AdeptMarked(void* creature, int spell) {
+  if (!creature) return false;
+  EnsureRecords(creature);
+  return engine::GetLocalInt(creature, AdeptVar(spell).c_str()) == 1;
+}
+
+bool IsWizardSlot(void* stats, int slot) {
+  const std::vector<rules::NwnClassSlot> slots = ReadClassSlots(stats);
+  return slot >= 0 && slot < static_cast<int>(slots.size()) && slots[slot].nwn_class_id == kNwnClassWizard;
+}
+
+// The class's cantrips (level 0) or prepared spells at a level - a Wizard's without Ritual Adept's.
+std::vector<int> Known(void* stats, int slot, int level) {
+  std::vector<int> spells = KnownRaw(stats, slot, level);
+  if (level < 1 || spells.empty()) return spells;
+  void* creature = CreatureOf(stats);
+  if (!IsPlayer(creature) || !IsWizardSlot(stats, slot)) return spells;
+  spells.erase(std::remove_if(spells.begin(), spells.end(), [&](int spell) { return AdeptMarked(creature, spell); }),
+               spells.end());
   return spells;
 }
 
@@ -340,6 +374,131 @@ struct PendingOpen {
 };
 std::map<uint32_t, PendingOpen> g_open_pending;
 constexpr const char* kSeenVar = "nwn5e_prepare_seen";  // on a creature: its lists looked at (saved with it)
+
+// --- #47 build 1b (Q3 A): Ritual Adept's spells in the known list ------------------------------------------------
+constexpr const char* kAdeptOkVar = "n5_adept_ok";  // the update's look: out of a fight, the Spellbook carried
+constexpr uint64_t kAdeptLookMs = 1000;
+std::map<uint32_t, uint64_t> g_adept_due;  // a player character -> when its next look is due
+struct AdeptNow {
+  int slot = -1;            // its Wizard class slot
+  std::vector<int> spells;  // Ritual Adept's spells in its known list
+};
+std::map<uint32_t, AdeptNow> g_adept_now;  // a player character -> the same, for the slot and client hooks (fast)
+
+bool WizardFeaturesFaithful() {
+  return g_config.class_features == rules::RuleVariant::kFaithful &&
+         g_config.spellcasting == rules::RuleVariant::kFaithful;
+}
+
+int WizardSlotOf(void* stats) {
+  for (const CasterSlot& c : CasterSlots(stats)) {
+    if (c.row == kNwnClassWizard) return c.slot;
+  }
+  return -1;
+}
+
+// The Ritual Adept spells in its Wizard known list now.
+std::vector<int> AdeptKnown(void* creature, void* stats, int slot) {
+  std::vector<int> spells;
+  if (slot < 0) return spells;
+  for (int level = 1; level <= 9; ++level) {
+    for (int spell : KnownRaw(stats, slot, level)) {
+      if (AdeptMarked(creature, spell)) spells.push_back(spell);
+    }
+  }
+  return spells;
+}
+
+void AddAdept(void* creature, void* stats, int slot, int spell) {
+  const SpellEntry* e = EntryOf(kNwnClassWizard, spell);
+  if (!e || e->level < 1) return;
+  g_add_known(ClassInfoOf(stats, slot), static_cast<uint8_t>(e->level), static_cast<uint32_t>(spell));
+  RegisterRecord(AdeptVar(spell));
+  SetRecord(creature, AdeptVar(spell).c_str(), 1);
+}
+
+void RemoveAdept(void* creature, void* stats, int slot, int spell) {
+  const SpellEntry* e = EntryOf(kNwnClassWizard, spell);
+  if (e && slot >= 0) {
+    g_remove_known(ClassInfoOf(stats, slot), static_cast<uint8_t>(e->level), static_cast<uint32_t>(spell));
+  }
+  SetRecord(creature, AdeptVar(spell).c_str(), 0);
+}
+
+// Ritual Adept's spells out of the known list - before anything reads or rewrites it as the prepared list (the window,
+// a rest, a level-up, !test). Every Wizard Ritual spell's record is cleared, so none is left marked. The spells taken
+// out; the next look (a second on) puts them back when it may.
+std::vector<int> StripRitualAdept(void* creature, const char* why) {
+  std::vector<int> removed;
+  void* stats = StatsOf(creature);
+  if (!stats || !IsPlayer(creature) || !g_installed) return removed;
+  const int slot = WizardSlotOf(stats);
+  removed = AdeptKnown(creature, stats, slot);
+  for (int spell : removed) RemoveAdept(creature, stats, slot, spell);
+  for (const SpellEntry& e : ClassSpells(kNwnClassWizard)) {
+    if (rules::IsRitualSpell(e.id) && AdeptMarked(creature, e.id)) SetRecord(creature, AdeptVar(e.id).c_str(), 0);
+  }
+  g_adept_due[IdOf(creature)] = GetTickCount64() + kAdeptLookMs;
+  g_adept_now.erase(IdOf(creature));
+  if (!removed.empty() && LogLine()) {
+    Log("prepare: 0x%08X Ritual Adept - %zu spell(s) out of the known list (%s)", IdOf(creature), removed.size(), why);
+  }
+  return removed;
+}
+
+// Each second, a Wizard player character's known list holds its book's unprepared Ritual spells (of levels it has
+// slots for) while it may cast them: Wizard features faithful, out of a fight (in combat, or an enemy in sight), the
+// Spellbook item carried, no Prepare spells window open or due, not resting.
+void RitualAdeptUpdate(void* creature, void* stats) {
+  const uint32_t id = IdOf(creature);
+  const uint64_t now = GetTickCount64();
+  uint64_t& due = g_adept_due[id];
+  if (now < due) return;
+  due = now + kAdeptLookMs;
+  const int slot = WizardSlotOf(stats);
+  if (slot < 0) {
+    g_adept_now.erase(id);
+    return;
+  }
+  std::vector<int> want;
+  const bool resting = (Field<uint32_t>(creature, ee::kCreatureActivities) & ee::kActivityResting) != 0;
+  if (WizardFeaturesFaithful() && !g_sessions.count(id) && !g_open_pending.count(id) && !resting) {
+    const std::string code =
+        "object b = GetItemPossessedBy(OBJECT_SELF, \"" + std::string(kBookTag) + "\");\n"
+        "if (GetIsObjectValid(b)) SetLocalString(OBJECT_SELF, \"" + kBookCopy + "\", GetLocalString(b, \"" + kBookVar +
+        "\"));\n"
+        "int f = GetIsInCombat() || GetIsObjectValid(GetNearestCreature(CREATURE_TYPE_REPUTATION, "
+        "REPUTATION_TYPE_ENEMY, OBJECT_SELF, 1, CREATURE_TYPE_PERCEPTION, PERCEPTION_SEEN));\n"
+        "SetLocalInt(OBJECT_SELF, \"" + kAdeptOkVar + "\", GetIsObjectValid(b) && !f);";
+    engine::SetLocalInt(creature, kAdeptOkVar, 0);
+    RunScriptChunk(code.c_str(), id);
+    if (engine::GetLocalInt(creature, kAdeptOkVar) == 1) {
+      std::vector<rules::BookSpell> book;
+      for (int spell : Book(creature)) {
+        const SpellEntry* e = EntryOf(kNwnClassWizard, spell);
+        if (e) book.push_back({spell, e->level});
+      }
+      int wizard_level = 0;
+      for (const CasterSlot& c : CasterSlots(stats)) {
+        if (c.slot == slot) wizard_level = c.level;
+      }
+      want = rules::RitualAdeptSpells(book, KnownFrom(stats, slot, 1, 9), rules::WizardHighestSlotLevel(wizard_level));
+    }
+  }
+  const std::vector<int> have = AdeptKnown(creature, stats, slot);
+  int added = 0, removed = 0;
+  for (int spell : have) {
+    if (!Contains(want, spell)) RemoveAdept(creature, stats, slot, spell), ++removed;
+  }
+  for (int spell : want) {
+    if (!Contains(have, spell)) AddAdept(creature, stats, slot, spell), ++added;
+  }
+  g_adept_now[id] = {slot, want};
+  if ((added || removed) && LogLine()) {
+    Log("prepare: 0x%08X Ritual Adept - %d unprepared Ritual spell(s) in the radial (%d in, %d out)", id,
+        static_cast<int>(want.size()), added, removed);
+  }
+}
 
 int CantripLimit(const Session& s) {
   return rules::CantripsKnown2024(s.caster.row, s.caster.level) + s.extra_cantrips;
@@ -624,6 +783,7 @@ void Open(uint32_t player, int slot, bool resting, bool short_rest = false) {
   void* creature = CreatureById(player);
   void* stats = StatsOf(creature);
   if (!stats) return;
+  StripRitualAdept(creature, "the Prepare spells window");  // #47 build 1b: its lists are the prepared ones
   const std::vector<CasterSlot> casters = CasterSlots(stats);
   if (casters.empty()) {
     TellPlayer(player, PlayerText("prepare_spells.prepare_spells_you_have_no"));
@@ -828,6 +988,7 @@ int FirstLongRestSlot(void* stats) {
 }
 
 void RestBegun(void* creature) {
+  if (IsPlayer(creature)) StripRitualAdept(creature, "a rest");  // #47 build 1b
   if (!IsPlayer(creature) || !HasLongRestChange(StatsOf(creature))) return;
   SetChangeOpen(creature, false);  // 0.75.2: an earlier rest's change ends - only this rest's end opens one
   const uint32_t id = IdOf(creature);
@@ -986,6 +1147,7 @@ void Update(void* creature) {
   if (!IsPlayer(creature)) return;
   const uint32_t id = IdOf(creature);
   g_player_id = id;
+  RitualAdeptUpdate(creature, stats);  // #47 build 1b
   // A level-up: the new places are to fill.
   const int levels = CasterLevels(stats);
   auto known_levels = g_levels.find(id);
@@ -1034,6 +1196,46 @@ void RestDoneForCreatures(void* stats) {
   if (creature && !IsPlayer(creature)) FillCreatureLists(stats);
 }
 
+// #47 build 1b: the level-up message (the server checks the new known lists against the class's counts): Ritual
+// Adept's spells out first, and out again after should the message have put them back (the level-up page's lists
+// held them). The next look puts them back.
+using LevelUpMessageFn = int (*)(void* message, void* player, uint8_t minor);
+using PlayerObjectFn = void* (*)(void* player);
+constexpr const char* kPlayerGameObject = "?GetGameObject@CNWSPlayer@@QEAAPEAVCNWSObject@@XZ";
+LevelUpMessageFn g_levelup_message = nullptr;
+PlayerObjectFn g_player_object = nullptr;
+
+int LevelUpMessage(void* message, void* player, uint8_t minor) {
+  void* object = player && g_player_object ? g_player_object(player) : nullptr;
+  void* creature = object ? CreatureById(IdOf(object)) : nullptr;
+  if (!creature || !IsPlayer(creature)) return g_levelup_message(message, player, minor);
+  const std::vector<int> adept = StripRitualAdept(creature, "a level-up");
+  const int result = g_levelup_message(message, player, minor);
+  void* stats = StatsOf(creature);
+  const int slot = stats ? WizardSlotOf(stats) : -1;
+  for (int spell : adept) {
+    const SpellEntry* e = EntryOf(kNwnClassWizard, spell);
+    if (e && slot >= 0 && Contains(KnownRaw(stats, slot, e->level), spell)) {
+      g_remove_known(ClassInfoOf(stats, slot), static_cast<uint8_t>(e->level), static_cast<uint32_t>(spell));
+      if (LogLine()) Log("prepare: 0x%08X Ritual Adept - spell %d back from the level-up, taken out", IdOf(creature), spell);
+    }
+  }
+  return result;
+}
+
+// #47 build 1b (Q5 A): the clock `minutes` on (SetTime: an hour past midnight is the next day's).
+void ClockOn(uint32_t id, int minutes) {
+  char code[600];
+  sprintf_s(code,
+            "int per = FloatToInt(HoursToSeconds(1) * 1000.0); int add = per * %d / 60;"
+            " int ms = (GetTimeMinute() * 60 + GetTimeSecond()) * 1000 + GetTimeMillisecond() + add; int h = GetTimeHour();"
+            " while (ms >= per) { ms -= per; h++; }"
+            " while (h >= 24) h -= 24;"
+            " DelayCommand(0.0, SetTime(h, ms / 60000, (ms / 1000) %% 60, ms %% 1000));",
+            minutes);
+  RunScriptChunk(code, id);
+}
+
 // A scroll a Wizard learns: into its book, not its prepared spells.
 int LearnScroll(void* creature, uint32_t item) {
   void* stats = StatsOf(creature);
@@ -1062,6 +1264,58 @@ int LearnScroll(void* creature, uint32_t item) {
     if (LogLine()) Log("prepare: 0x%08X scroll of spell %d refused - already in the Spellbook", IdOf(creature), scroll_spell);
     return 0;
   }
+  // #47 build 1b (Q5 A): copying it costs 50 GP and 2 hours a spell level - a level 1+ Wizard spell of a level with
+  // Wizard slots, out of a fight; refused (the scroll kept) otherwise.
+  int copy_level = 0;
+  const SpellEntry* copied = scroll_spell >= 0 ? EntryOf(kNwnClassWizard, scroll_spell) : nullptr;
+  if (copied && WizardFeaturesFaithful()) {
+    engine::SetLocalInt(creature, "n5_copy_fight", 0);
+    engine::SetLocalInt(creature, "n5_copy_gold", 0);
+    RunScriptChunk("SetLocalInt(OBJECT_SELF, \"n5_copy_gold\", GetGold(OBJECT_SELF));"
+                   " SetLocalInt(OBJECT_SELF, \"n5_copy_fight\", GetIsInCombat() || GetIsObjectValid(GetNearestCreature("
+                   "CREATURE_TYPE_REPUTATION, REPUTATION_TYPE_ENEMY, OBJECT_SELF, 1, CREATURE_TYPE_PERCEPTION, "
+                   "PERCEPTION_SEEN)));",
+                   IdOf(creature));
+    int wizard_level = 0;
+    for (const CasterSlot& c : CasterSlots(stats)) {
+      if (c.slot == slot) wizard_level = c.level;
+    }
+    const int highest = rules::WizardHighestSlotLevel(wizard_level);
+    const int gold = engine::GetLocalInt(creature, "n5_copy_gold");
+    const rules::CopyCheck check =
+        rules::CopyFromScroll(copied->level, highest, gold, engine::GetLocalInt(creature, "n5_copy_fight") != 0);
+    const std::string level = std::to_string(copied->level);
+    const std::string cost = std::to_string(rules::CopyGold(copied->level));
+    const std::string hours = std::to_string(rules::CopyHours(copied->level));
+    std::string refusal;
+    switch (check) {
+      case rules::CopyCheck::kCantrip:
+        refusal = PlayerText("wizard.copy_cantrip", {{"spell", copied->name}});
+        break;
+      case rules::CopyCheck::kTooHigh:
+        refusal = PlayerText("wizard.copy_too_high",
+                             {{"spell", copied->name}, {"level", level}, {"highest", std::to_string(highest)}});
+        break;
+      case rules::CopyCheck::kInFight:
+        refusal = PlayerText("wizard.copy_in_fight", {{"spell", copied->name}, {"hours", hours}});
+        break;
+      case rules::CopyCheck::kNoGold:
+        refusal = PlayerText("wizard.copy_no_gold",
+                             {{"spell", copied->name}, {"gold", cost}, {"have", std::to_string(gold)}});
+        break;
+      case rules::CopyCheck::kOk:
+        copy_level = copied->level;
+        break;
+    }
+    if (!refusal.empty()) {
+      TellPlayer(IdOf(creature), refusal);
+      if (LogLine()) {
+        Log("prepare: 0x%08X scroll of spell %d refused - copying (level %d, %d GP, %d GP carried)", IdOf(creature),
+            scroll_spell, copied->level, rules::CopyGold(copied->level), gold);
+      }
+      return 0;
+    }
+  }
   const std::vector<int> before = KnownFrom(stats, slot, 1, 9);
   const int result = g_learn_scroll(creature, item);
   std::vector<int> book = Book(creature);
@@ -1074,6 +1328,19 @@ int LearnScroll(void* creature, uint32_t item) {
     if (LogLine()) Log("prepare: 0x%08X learned spell %d from a scroll - into the Spellbook", IdOf(creature), id);
   }
   if (changed) WriteBook(creature, book);
+  if (copy_level > 0 && changed && Contains(book, scroll_spell)) {  // #47 build 1b: the copy's gold and hours
+    const int gold = rules::CopyGold(copy_level);
+    const int hours = rules::CopyHours(copy_level);
+    RunScriptChunk(("TakeGoldFromCreature(" + std::to_string(gold) + ", OBJECT_SELF, TRUE);").c_str(), IdOf(creature));
+    ClockOn(IdOf(creature), hours * 60);
+    TellPlayer(IdOf(creature), PlayerText("wizard.copied", {{"spell", copied->name},
+                                                            {"gold", std::to_string(gold)},
+                                                            {"hours", std::to_string(hours)}}));
+    if (LogLine()) {
+      Log("prepare: 0x%08X copied spell %d into the Spellbook - %d GP, %d hours", IdOf(creature), scroll_spell, gold,
+          hours);
+    }
+  }
   return result;
 }
 
@@ -1183,6 +1450,18 @@ std::vector<int> PrepareSpellsPlayerBook() {
   return creature ? Book(creature) : std::vector<int>();
 }
 
+bool RitualAdeptSpell(void* creature, int class_slot, int spell) {
+  if (!creature) return false;
+  auto found = g_adept_now.find(IdOf(creature));
+  return found != g_adept_now.end() && found->second.slot == class_slot &&
+         Contains(found->second.spells, rules::RitualMasterRow(spell));
+}
+
+bool RitualAdeptPlayerSpell(int class_slot, int spell) {
+  void* creature = g_player_id ? CreatureById(g_player_id) : nullptr;
+  return RitualAdeptSpell(creature, class_slot, spell);
+}
+
 void PrepareSpellsNoteCast(void* creature) {
   if (!IsPlayer(creature)) return;
   auto found = g_sessions.find(IdOf(creature));
@@ -1199,6 +1478,7 @@ std::vector<std::string> PrepareSpellsReset(void* creature, const std::vector<st
     return {};
   }
   const uint32_t id = IdOf(creature);
+  StripRitualAdept(creature, "!test");  // #47 build 1b: no record left for the rebuilt lists
   int removed = 0;
   bool wizard = false;
   for (const CasterSlot& c : CasterSlots(stats)) {
@@ -1270,9 +1550,18 @@ void InstallPrepareSpells() {
   const bool scrolls = HookExport("CNWSCreature::LearnScroll (a Wizard's scroll into its Spellbook, #36)",
                                   ee::kCreatureLearnScroll, reinterpret_cast<void*>(&LearnScroll),
                                   reinterpret_cast<void**>(&g_learn_scroll));
+  // #47 build 1b: Ritual Adept's spells out of the known list as a level-up's message is checked.
+  g_player_object = reinterpret_cast<PlayerObjectFn>(EngineExport(kPlayerGameObject));
+  const bool levelup = g_player_object &&
+                       HookExport("CNWSMessage::HandlePlayerToServerLevelUpMessage (Ritual Adept's spells out, #47)",
+                                  ee::kHandleLevelUpMessage, reinterpret_cast<void*>(&LevelUpMessage),
+                                  reinterpret_cast<void**>(&g_levelup_message));
   AddScriptHandler("n5_prepspl", &OpenScript);
   AddChatCommand("!prepare", &PrepareCommand);
   Log("prepare: the Prepare spells window (radial Prepare Spells, !prepare; opens as a rest begins, Accept at its end); "
       "a Wizard's Spellbook item; other creatures know their class's spells (#36 Part 3a)%s",
       window && update && rest && scrolls ? "" : " - SOME hooks missing");
+  Log("prepare: #47 build 1b - Ritual Adept (a Wizard's unprepared book Rituals in the radial out of combat, cast only "
+      "as a Ritual) and copying a scroll (50 GP and 2 hours a level)%s",
+      levelup ? "" : " - the level-up hook MISSING: Ritual Adept's spells stay out of the radial");
 }

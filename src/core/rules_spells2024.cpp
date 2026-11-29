@@ -156,6 +156,7 @@
 #include "log.h"
 #include "mastery.h"
 #include "movement_rate.h"
+#include "prepare_spells.h"
 #include "reactions.h"
 #include "resolve_damage.h"
 #include "resource_panel.h"
@@ -4894,7 +4895,14 @@ bool RitualOrder(void* creature, uint32_t id, const SpellOrder& order) {
   const int row = static_cast<int>(order.spell);
   const bool class_cast = order.class_slot >= 0 && order.class_slot <= 7;
   if (!rules::IsRitualSpell(row) || !class_cast || !IsPlayerCreature(creature)) return false;
-  if (!rules::CastAsRitual(true, RitualSwitchOn(creature), InFightNow(id, creature), true)) return false;
+  // #47 build 1b (Q3 A): a Wizard's unprepared book Ritual (Ritual Adept) - only ever a Ritual, the switch or not; in a
+  // fight (it leaves the radial within a second of one) refused, nothing spent.
+  const bool adept = RitualAdeptSpell(creature, order.class_slot, row);
+  const bool fight = InFightNow(id, creature);
+  if (adept && fight) {
+    return Refuse(id, SpellNameOf(row), PlayerText("wizard.ritual_adept_in_fight"), ee::kObjectInvalid);
+  }
+  if (!rules::CastAsRitual(true, adept || RitualSwitchOn(creature), fight, true)) return false;
   const int minutes = rules::RitualCastingMinutes(rules::CastingMinutes(row));
   char code[1100];
   sprintf_s(code,
