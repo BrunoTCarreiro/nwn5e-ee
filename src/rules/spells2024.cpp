@@ -1014,6 +1014,16 @@ bool NpcRepeatRoundNow(uint32_t rounds_then, uint32_t rounds_now, long long ms_s
   return ms_since >= kNpcRepeatNoRoundMs;
 }
 
+int NpcRepeatFoe(const std::vector<NpcFoeSeen>& seen, uint32_t self) {
+  for (size_t i = 0; i < seen.size(); ++i) {
+    const NpcFoeSeen& one = seen[i];
+    if (one.id == 0 || one.id == 0x7F000000u || one.id == self || !one.living_enemy) continue;
+    if (one.swing && (one.swing_ms < 0 || one.swing_ms > kNpcRepeatSwingMs)) continue;  // an old swing, or a clock behind
+    return static_cast<int>(i);
+  }
+  return -1;
+}
+
 TouchReach BonusSpellTouchReach(int feet, bool out_of_reach, bool walked) {
   if (!out_of_reach) return TouchReach::kCast;
   const bool touch = feet > 0 && feet <= kDragonsBreathTouchFeet;  // within 5 feet: a touch

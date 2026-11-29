@@ -228,3 +228,36 @@ TEST(NpcRepeatRoundAsked) {
   CHECK_EQ(NpcRepeatRoundNow(4, 5, -1), false);    // a clock behind (a new game): not yet
   CHECK_EQ(NpcRepeatRoundNow(9, 2, 4000), true);   // a count that went back still differs
 }
+
+// The owner's DT-6c (0.99.155: "Still doesn't do vampiric touch:again"): the creature an NPC caster's repeat aims at -
+// the first of its fight's records naming a living enemy; its attack target reads none between swings.
+TEST(NpcRepeatFoeFound) {
+  const uint32_t self = 0x1A4, player = 0x7FFFFFFF, none = 0x7F000000;
+  auto order = [](uint32_t id, bool living_enemy) {
+    NpcFoeSeen seen;
+    seen.id = id;
+    seen.living_enemy = living_enemy;
+    return seen;
+  };
+  auto swing = [](uint32_t id, bool living_enemy, long long ms) {
+    NpcFoeSeen seen;
+    seen.id = id;
+    seen.living_enemy = living_enemy;
+    seen.swing = true;
+    seen.swing_ms = ms;
+    return seen;
+  };
+  CHECK_EQ(NpcRepeatFoe({order(player, true)}, self), 0);                         // its attack target
+  // DT-6c: no attack target between swings - its round's target names the player
+  CHECK_EQ(NpcRepeatFoe({order(none, false), order(0, false), order(player, true)}, self), 2);
+  CHECK_EQ(NpcRepeatFoe({order(0x55, false), order(player, true)}, self), 1);      // a dead or friendly one passed over
+  CHECK_EQ(NpcRepeatFoe({order(self, true), order(player, true)}, self), 1);       // never itself
+  CHECK_EQ(NpcRepeatFoe({order(none, true), order(0, true)}, self), -1);           // none named
+  CHECK_EQ(NpcRepeatFoe({order(player, false)}, self), -1);                        // the player dead: none
+  CHECK_EQ(NpcRepeatFoe({}, self), -1);
+  CHECK_EQ(NpcRepeatFoe({order(none, false), swing(player, true, 9000)}, self), 1);  // swung at within 9 s
+  CHECK_EQ(NpcRepeatFoe({order(none, false), swing(player, true, 9001)}, self), -1);  // an old swing
+  CHECK_EQ(NpcRepeatFoe({swing(player, true, -1)}, self), -1);                     // a clock behind (a new game)
+  CHECK_EQ(NpcRepeatFoe({swing(player, true, 0)}, self), 0);
+  CHECK_EQ(NpcRepeatFoe({order(0x66, true), swing(player, true, 100)}, self), 0);  // the orders first
+}

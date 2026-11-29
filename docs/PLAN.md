@@ -4613,6 +4613,20 @@ fine").
   asks its Concentration save (DC 10), which ends Vampiric Touch and the repeat. 0.99.155: "Vampiric Touch ends" (and
   "Call Lightning ends") say why - down, or the mark gone (Concentration lost, or the time up). Retest DT-6c: you don't
   attack the orc, so only the chance decides.
+- *DT-6c (owner, 0.99.155: "Still doesn't do vampiric touch:again"):* the log (session 2026-11-29 22:43) has the melee
+  orc 0x1A4 cast it five times by `!castat 188` and kill the player three times, yet one "by chance" line (21:48:42, 3 s
+  after the last cast) and one "no living enemy it attacks" (21:47:20). After its 21:48:08 cast it fought the player
+  for 25 s with nothing logged: each ask came as a round of its ended, when its attack target (+0x724) reads none
+  (between swings, as 0.59.9's charm found), so each was "no living enemy it attacks" - logged once a caster, so
+  silent. The 21:48:42 ask passed only because the 3 s gate held it past the round end. The dying lines are the player
+  dead between fights (no living enemy, rightly).
+  - The fix: the creature an NPC caster fights is the first of its fight's records naming a living enemy
+    (rules::NpcRepeatFoe): its attack target, its attempted attack target, its combat round's target, its queued
+    attack, the attack it carries out, the creature it last rolled an attack at (within 9 s). All four repeats use
+    it. A recent attack roll also counts as fighting.
+  - A reason not tried is logged again after a roll or a new cast, and the "by chance" line names the creature and
+    the record ("; at 0x7FFFFFFF (its combat round's target)").
+  - Test NpcRepeatFoeFound; 9 of 9 mutations caught. Retest DT-6d.
 
 ## Open decisions (owner)
 

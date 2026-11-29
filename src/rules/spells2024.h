@@ -766,6 +766,21 @@ bool NpcBonusRepeats(int chance, int d100);  // the d100 (1-100) at or under the
 constexpr long long kNpcRepeatHalfRoundMs = 3000;
 constexpr long long kNpcRepeatNoRoundMs = 7000;
 bool NpcRepeatRoundNow(uint32_t rounds_then, uint32_t rounds_now, long long ms_since);
+// The owner's DT-6c (0.99.155: "Still doesn't do vampiric touch:again"): the creature an NPC caster's repeat aims at.
+// The engine's attack target reads none between swings (0.59.9's charm), and a repeat is asked just as a round of the
+// caster's ends - DT-6c's orc, fighting the player in melee, was asked at round ends and found "no living enemy it
+// attacks" each time. So its fight's records are read in order - its attack target, its attempted attack target, its
+// combat round's target, its queued attack, the attack it carries out, then the creature it last rolled an attack at
+// if that was within kNpcRepeatSwingMs of game time (a round and a half) - and the first naming a living enemy (not
+// itself, not none) is the one. Returns its index in `seen`, or -1 with none.
+constexpr long long kNpcRepeatSwingMs = 9000;
+struct NpcFoeSeen {
+  uint32_t id = 0;            // 0 or OBJECT_INVALID (0x7F000000): none
+  bool living_enemy = false;  // a creature, not dead or dying, its enemy
+  bool swing = false;         // the last swing's record (not an order)
+  long long swing_ms = 0;     // its game ms since that roll
+};
+int NpcRepeatFoe(const std::vector<NpcFoeSeen>& seen, uint32_t self);
 
 // 3 ("Walk over and cast"): a touch Bonus Action spell (Dragon's Breath) at a willing creature out of reach - the caster
 // walks to it, as NWN's own touch spells do, then casts; every check is made before the walk and again at its end.

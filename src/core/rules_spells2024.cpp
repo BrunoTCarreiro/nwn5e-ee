@@ -7187,24 +7187,92 @@ bool Level2FeatGuard(void* creature, uint32_t id, int feat) {
 // each asked only in a round the engine's EndCombatRound counted for it and with its +0x700 "in combat" flag set:
 // CL-7's archer (0x69, 0.99.149's log) attacked every 5.0 s for two minutes with its Call Lightning held and was
 // never asked - no "by chance" line in the session. Now: fighting is that flag or an attack target; a round is a
-// counted round end or, failing one, 7 s of game time. Each reason a repeat isn't tried is logged once a caster.
+// counted round end or, failing one, 7 s of game time. Each reason a repeat isn't tried is logged once a caster
+// (DT-6c: logged again after a roll or a new cast).
 std::unordered_map<uint64_t, std::string> g_npc_skips;  // (caster, what) -> the last reason logged
 
+uint64_t NpcSkipKey(uint32_t id, const char* what) {
+  return (static_cast<uint64_t>(id) << 32) | (std::hash<std::string>()(what) & 0xFFFFFFFFu);
+}
+
 void NpcRepeatSkipped(uint32_t id, const char* what, const char* why) {
-  const uint64_t key = (static_cast<uint64_t>(id) << 32) | (std::hash<std::string>()(what) & 0xFFFFFFFFu);
-  std::string& last = g_npc_skips[key];
+  std::string& last = g_npc_skips[NpcSkipKey(id, what)];
   if (last == why) return;
   last = why;
   if (g_npc_skips.size() > 1024) g_npc_skips.clear();
   if (LogSlot()) Log("spells2024: 0x%08X %s not tried this round - %s", id, what, why);
 }
 
+// DT-6c: a roll or a new cast - the next reason it isn't tried is logged again, even the one logged last.
+void NpcRepeatFresh(uint32_t id, const char* what) { g_npc_skips.erase(NpcSkipKey(id, what)); }
+
+// The owner's DT-6c (0.99.155: "Still doesn't do vampiric touch:again"): the creature an NPC caster fights. Its attack
+// target (+0x724) reads none between swings (0.59.9's charm), and the repeat is asked as a round of its ends: DT-6c's
+// orc fought the player in melee for 25 s with Vampiric Touch held, asked at each round end, and found "no living enemy
+// it attacks" each time (logged once). Now its fight's records in turn (rules::NpcRepeatFoe): the attack target, the
+// attempted one, its combat round's target, its queued attack, the attack it carries out, the creature it last rolled
+// an attack at (within 9 s of game time).
+struct NpcSwing {
+  uint32_t target = 0;
+  uint64_t at = 0;  // game ms
+};
+std::unordered_map<uint32_t, NpcSwing> g_npc_swings;  // an NPC attacker -> its last attack roll
+
+void NpcSwingHeard(AttackRoll& roll) {
+  if (!roll.attacker || !roll.target || IsPlayerCreature(roll.attacker)) return;
+  if (g_npc_swings.size() > 1024) g_npc_swings.clear();
+  g_npc_swings[Field<uint32_t>(roll.attacker, ee::kObjectId)] =
+      NpcSwing{Field<uint32_t>(roll.target, ee::kObjectId), GameMs()};
+}
+
+const char* const kNpcFoeWhere[] = {"its attack target", "its attempted attack target", "its combat round's target",
+                                    "its queued attack", "the attack it carries out", "the creature it last swung at"};
+
+// The living enemy it fights (and, in `where`, the record that named it), or 0 with none.
+uint32_t NpcFoeOf(void* creature, uint32_t id, void** foe_creature, const char** where) {
+  std::vector<rules::NpcFoeSeen> seen(6);
+  seen[0].id = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
+  seen[1].id = Field<uint32_t>(creature, ee::kCreatureAttemptedAttackTarget);
+  const void* round = Field<void*>(creature, ee::kCreatureCombatRound);
+  seen[2].id = round ? Field<uint32_t>(round, ee::kRoundTarget) : ee::kObjectInvalid;
+  const void* list = Field<void*>(creature, ee::kObjectActionQueue);
+  const void* head = list ? Field<void*>(list, ee::kListHead) : nullptr;
+  const void* action = head ? Field<void*>(head, ee::kListNodeData) : nullptr;
+  seen[3].id = action && Field<int32_t>(action, ee::kActionId) == ee::kActionAttackObject
+                   ? Field<uint32_t>(action, ee::kActionFirstParam)
+                   : ee::kObjectInvalid;
+  seen[4].id = Field<uint16_t>(creature, ee::kObjectCurrentAction) == ee::kActionAttackObject
+                   ? Field<uint32_t>(creature, ee::kObjectCurrentActionTarget)
+                   : ee::kObjectInvalid;
+  const auto swing = g_npc_swings.find(id);
+  if (swing != g_npc_swings.end()) {
+    seen[5].id = swing->second.target;
+    seen[5].swing = true;
+    seen[5].swing_ms = static_cast<long long>(GameMs()) - static_cast<long long>(swing->second.at);
+  }
+  for (rules::NpcFoeSeen& one : seen) {
+    void* target = one.id != 0 && one.id != ee::kObjectInvalid ? CreatureById(one.id) : nullptr;
+    one.living_enemy =
+        target && target != creature && !engine::IsDeadOrDying(target) && engine::IsEnemy(creature, one.id);
+  }
+  const int found = rules::NpcRepeatFoe(seen, id);
+  if (found < 0) return 0;
+  if (foe_creature) *foe_creature = CreatureById(seen[found].id);
+  if (where) *where = kNpcFoeWhere[found];
+  return seen[found].id;
+}
+
 bool NpcRepeatTurn(void* creature, uint32_t id, uint32_t* rounds_then, uint64_t* at_then, const char* what) {
   if (IsPlayerCreature(creature)) return false;
   const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
   const bool target = foe != 0 && foe != ee::kObjectInvalid;
-  if (!Field<int32_t>(creature, ee::kCreatureInCombat) && !target) return false;  // not fighting
   const uint64_t now = GameMs();
+  const auto swing = g_npc_swings.find(id);  // DT-6c: or an attack rolled lately (its attack target none between swings)
+  const long long since = swing == g_npc_swings.end()
+                              ? -1
+                              : static_cast<long long>(now) - static_cast<long long>(swing->second.at);
+  const bool swung = since >= 0 && since <= rules::kNpcRepeatSwingMs;
+  if (!Field<int32_t>(creature, ee::kCreatureInCombat) && !target && !swung) return false;  // not fighting
   const uint32_t rounds = CombatRoundsEnded(id);
   if (!rules::NpcRepeatRoundNow(*rounds_then, rounds,
                                 static_cast<long long>(now) - static_cast<long long>(*at_then))) {
@@ -7219,6 +7287,7 @@ bool NpcRepeatTurn(void* creature, uint32_t id, uint32_t* rounds_then, uint64_t*
 }
 
 bool NpcRepeatsBonus(void* creature, uint32_t id, const char* what) {
+  NpcRepeatFresh(id, what);
   void* stats = StatsOf(creature);
   const int intelligence = stats ? engine::AbilityScore(stats, 3) : 10;
   const int wisdom = stats ? engine::AbilityScore(stats, 4) : 10;
@@ -7281,11 +7350,10 @@ void SpiritUpdate(void* creature, uint32_t id) {
   }
   // An NPC's round: its Bonus Action strikes the creature it fights, if the force reaches.
   if (!NpcRepeatTurn(creature, id, &weapon.rounds, &weapon.npc_at, "Spiritual Weapon: Strike")) return;
-  const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
-  void* target = foe != ee::kObjectInvalid ? CreatureById(foe) : nullptr;
+  void* target = nullptr;
+  const uint32_t foe = NpcFoeOf(creature, id, &target, nullptr);
   const rules::Spell2024* spell = rules::Spell2024Of(rules::kSpiritualWeapon);
-  if (!spell || !target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe) ||
-      !SpiritReaches(weapon, target)) {
+  if (!spell || !foe || !target || !SpiritReaches(weapon, target)) {
     NpcRepeatSkipped(id, "Spiritual Weapon: Strike", "no living enemy it attacks within the force's reach");
     return;
   }
@@ -7462,6 +7530,8 @@ void Level2bGameStarted() {
   g_heat_held.clear();
   g_dropped.clear();
   g_touch_walks.clear();
+  g_npc_swings.clear();
+  g_npc_skips.clear();
 }
 
 // --- #39 level 3, build 1b: Counterspell (rules/counterspell.h) ---
@@ -8162,7 +8232,8 @@ long long MsSinceDeath(uint32_t id, uint64_t now) {
 
 // --- An NPC caster's repeat (a Magic action): by chance, as build 1b's Bonus Action repeats ---
 
-bool NpcRepeatsMagic(void* creature, uint32_t id, const char* what) {
+bool NpcRepeatsMagic(void* creature, uint32_t id, const char* what, uint32_t foe, const char* where) {
+  NpcRepeatFresh(id, what);
   void* stats = StatsOf(creature);
   const int intelligence = stats ? engine::AbilityScore(stats, 3) : 10;
   const int wisdom = stats ? engine::AbilityScore(stats, 4) : 10;
@@ -8171,8 +8242,8 @@ bool NpcRepeatsMagic(void* creature, uint32_t id, const char* what) {
   const int d100 = RollEngineDice(1, 100);
   const bool repeats = rules::NpcBonusRepeats(chance, d100);
   if (LogSlot()) {
-    Log("spells2024: 0x%08X %s by chance (Intelligence %d, Wisdom %d: %d%%): d100 %d - %s", id, what, intelligence,
-        wisdom, chance, d100, repeats ? "used, its action this round" : "not this round");
+    Log("spells2024: 0x%08X %s by chance (Intelligence %d, Wisdom %d: %d%%): d100 %d - %s; at 0x%08X (%s)", id, what,
+        intelligence, wisdom, chance, d100, repeats ? "used, its action this round" : "not this round", foe, where);
   }
   return repeats;
 }
@@ -8412,6 +8483,7 @@ void CallLightning(uint32_t self, void* caster, const rules::Spell2024& spell) {
   storm.z = aim.z;
   storm.npc_rounds = CombatRoundsEnded(self);
   storm.npc_at = GameMs();
+  NpcRepeatFresh(self, "Call Lightning: Again");  // DT-6c: each cast's reasons logged afresh
   std::string cloud = kCloudMake;
   Replace(&cloud, "$X", Float(aim.x));
   Replace(&cloud, "$Y", Float(aim.y));
@@ -8539,6 +8611,7 @@ void VampiricTouch(uint32_t self, void* caster, const rules::Spell2024& spell) {
   drain.class_slot = !from_item && casting_slot <= 7 ? casting_slot : -1;
   drain.npc_rounds = CombatRoundsEnded(self);
   drain.npc_at = GameMs();
+  NpcRepeatFresh(self, "Vampiric Touch: Again");  // DT-6c: each cast's reasons logged afresh
   Mark(self, spell, Hex(self), row,
        MarkLook{kTagVampiricTouch, "EffectIcon(EFFECT_ICON_DAMAGE_INCREASE)",
                 SecondsScript(rules::kVampiricTouchMinutes), "VFX_IMP_HEAD_EVIL"});
@@ -8994,9 +9067,10 @@ void StormUpdate(void* creature, uint32_t id) {
   }
   // An NPC's round: a bolt at the creature it fights, under the cloud and seen.
   if (!NpcRepeatTurn(creature, id, &storm.npc_rounds, &storm.npc_at, "Call Lightning: Again")) return;
-  const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
-  void* target = foe != ee::kObjectInvalid ? CreatureById(foe) : nullptr;
-  if (!target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe)) {
+  void* target = nullptr;
+  const char* where = "";
+  const uint32_t foe = NpcFoeOf(creature, id, &target, &where);
+  if (!foe || !target) {
     NpcRepeatSkipped(id, "Call Lightning: Again", "no living enemy it attacks");
     return;
   }
@@ -9008,7 +9082,7 @@ void StormUpdate(void* creature, uint32_t id) {
     NpcRepeatSkipped(id, "Call Lightning: Again", BoltRefusalWords(now));
     return;
   }
-  if (!NpcRepeatsMagic(creature, id, "Call Lightning: Again")) return;
+  if (!NpcRepeatsMagic(creature, id, "Call Lightning: Again", foe, where)) return;
   NpcRepeatCast(id, foe, rules::kCallLightningAgain, "Call Lightning: Again (its AI)");
 }
 
@@ -9030,9 +9104,10 @@ void DrainUpdate(void* creature, uint32_t id) {
   }
   // An NPC's round: the attack again at the creature it fights, within reach.
   if (!NpcRepeatTurn(creature, id, &drain.npc_rounds, &drain.npc_at, "Vampiric Touch: Again")) return;
-  const uint32_t foe = Field<uint32_t>(creature, ee::kCreatureAttackTarget);
-  void* target = foe != ee::kObjectInvalid ? CreatureById(foe) : nullptr;
-  if (!target || engine::IsDeadOrDying(target) || !engine::IsEnemy(creature, foe)) {
+  void* target = nullptr;
+  const char* where = "";
+  const uint32_t foe = NpcFoeOf(creature, id, &target, &where);
+  if (!foe || !target) {
     NpcRepeatSkipped(id, "Vampiric Touch: Again", "no living enemy it attacks");
     return;
   }
@@ -9040,7 +9115,7 @@ void DrainUpdate(void* creature, uint32_t id) {
     NpcRepeatSkipped(id, "Vampiric Touch: Again", "the creature it attacks is beyond its reach (5 feet)");
     return;
   }
-  if (!NpcRepeatsMagic(creature, id, "Vampiric Touch: Again")) return;
+  if (!NpcRepeatsMagic(creature, id, "Vampiric Touch: Again", foe, where)) return;
   NpcRepeatCast(id, foe, rules::kVampiricTouchAgain, "Vampiric Touch: Again (its AI)");
 }
 
@@ -9594,7 +9669,8 @@ void InstallSpells2024() {
                       AddCreatureUpdateListener(&Level2bUpdate) && AddGameStartListener(&Level2bGameStarted) &&  // 1b
                       AddScriptHandler("n5_s_spiritland", &SpiritLandScript) &&    // 1b's option C, its flight
                       AddScriptHandler("n5_s_touchwalk", &TouchWalkEnd) &&         // 1b's answer 3
-                      AddDamageListener(&HeatDamageHeard);                          // 1b's answer 4
+                      AddDamageListener(&HeatDamageHeard) &&                        // 1b's answer 4
+                      AddAttackRollListeners(nullptr, &NpcSwingHeard);              // DT-6c: an NPC's last swing
   const bool level3 = InstallLevel3b();  // level 3 build 2: Spirit Guardians' area, deaths, the repeats
   if (reactions) {  // #162 G
     AddHudPool(&SmiteHudPool);
