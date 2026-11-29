@@ -134,6 +134,10 @@ extern "C" __declspec(dllimport) unsigned long long __stdcall GetTickCount64();
 
 void InstallEmergencySearch();  // emergency_watch.cpp (#9)
 
+// A calm look's two totals as the engine adds them up (below, with SpotMargin): false when nothing to weigh; 
+// `unseen` when the light hides the hider from it.
+bool SpotTotals(void* observer, void* hider, int* perception, int* stealth, bool* unseen);
+
 namespace {
 
 using SetStealthModeFn = void (*)(void* creature, uint8_t mode);
@@ -833,10 +837,12 @@ int PerceptionSkill(const SkillQuery& query, int value) {
   if (caller == g_spot_skill[0] || caller == g_spot_skill[1]) {
     const int light = t_target ? LightTerm(creature, t_target) : 0;  // G: dim light, -5
     const int carried = t_target ? CarriedLightTerm(t_target) : 0;   // its own light: +2 per 5 m
-    return (InCombat(creature) ? value + 10 : value) + (light == kUnseen ? 0 : light) + carried;
+    // 2026-11-29 (ties): + kMeetsTheDc - the engine finds a hider on a higher total only, 2024 on an equal one.
+    return (InCombat(creature) ? value + 10 : value) + (light == kUnseen ? 0 : light) + carried + rules::kMeetsTheDc;
   }
   if (caller == g_listen_skill[0] || caller == g_listen_skill[1]) {
-    return InCombat(creature) ? value + 10 : value;  // the engine takes 10 off in combat
+    // The engine takes 10 off in combat; + kMeetsTheDc, as for sight.
+    return (InCombat(creature) ? value + 10 : value) + rules::kMeetsTheDc;
   }
   return value;
 }
@@ -889,14 +895,25 @@ void TellCheck(void* observer, void* hider, int found, bool searching, bool up_c
   void* stats = StatsOf(observer);
   const int skill = stats && E().skill_rank ? static_cast<int8_t>(E().skill_rank(stats, ee::kSkillSpot, nullptr, 0)) : 0;
   const int die = Field<uint8_t>(observer, 0x7c6);
-  char how[64];
+  char how[160];
   if (up_close) {
     sprintf_s(how, player ? "is right in front of you" : "is right in front of it");
   } else if (searching) {
     sprintf_s(how, "searches (Perception d20 %d %+d)", die, skill);
   } else {
-    sprintf_s(how, player ? "looks your way (passive Perception %d)" : "looks its way (passive Perception %d)",
-              die + skill);
+    // 2026-11-29 (owner: "go with your recommendations" - CV3-5's "passive perception was not enough to see me?"):
+    // both totals the look weighs (SpotTotals), found when its total equals or exceeds yours.
+    int perception = 0, stealth = 0;
+    bool unseen = false;
+    if (SpotTotals(observer, hider, &perception, &stealth, &unseen) && !unseen) {
+      const std::string line =
+          PlayerText(player ? "perception.looks_your_way" : "perception.looks_its_way",
+                     {{"perception", std::to_string(perception)}, {"stealth", std::to_string(stealth)}});
+      sprintf_s(how, "%s", line.c_str());
+    } else {
+      sprintf_s(how, player ? "looks your way (passive Perception %d)" : "looks its way (passive Perception %d)",
+                die + skill);
+    }
   }
   const bool ends = found && g_config.found_ends_hiding;
   const char* leave = ends ? "DelayCommand(0.0, SetActionMode(OBJECT_SELF, ACTION_MODE_STEALTH, FALSE));"
@@ -1457,7 +1474,8 @@ bool Lit(void* object, bool darkvision) {
 
 }  // namespace
 
-bool SpotMargin(void* observer, void* hider, int* margin) {
+bool SpotTotals(void* observer, void* hider, int* perception, int* stealth_total, bool* unseen) {
+  *unseen = false;
   if (g_config.perception != rules::RuleVariant::kFaithful || !observer || !hider || !Hiding(hider)) return false;
   const auto kept = g_stealth_roll.find(IdOf(hider));
   if (kept == g_stealth_roll.end() || !E().skill_rank) return false;
@@ -1472,7 +1490,7 @@ bool SpotMargin(void* observer, void* hider, int* margin) {
   if (LightRule()) {
     const int light = LightTerm(observer, hider);  // G replaces EE's night terms (zeroed in ruleset.2da)
     if (light == kUnseen) {
-      *margin = -100;
+      *unseen = true;
       return true;
     }
     score += light + CarriedLightTerm(hider);
@@ -1480,8 +1498,18 @@ bool SpotMargin(void* observer, void* hider, int* margin) {
     if (!Lit(observer, true)) score -= 5;
     if (Lit(hider, false)) score += 10;
   }
-  const int stealth = kept->second + static_cast<int8_t>(E().skill_rank(hid, ee::kSkillHide, nullptr, 0));
-  *margin = score - stealth;
+  *perception = score;
+  *stealth_total = kept->second + static_cast<int8_t>(E().skill_rank(hid, ee::kSkillHide, nullptr, 0));
+  return true;
+}
+
+// Over 0: inside its cone it sees the hider - an equal total too (2026-11-29, ties: + kMeetsTheDc, as the engine's
+// check now gets it); -100 when the light hides the hider from it.
+bool SpotMargin(void* observer, void* hider, int* margin) {
+  int perception = 0, stealth = 0;
+  bool unseen = false;
+  if (!SpotTotals(observer, hider, &perception, &stealth, &unseen)) return false;
+  *margin = unseen ? -100 : perception + rules::kMeetsTheDc - stealth;
   return true;
 }
 

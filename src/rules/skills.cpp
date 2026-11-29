@@ -608,6 +608,8 @@ bool HiderSeen(bool in_cone, bool engine_saw, bool lit_enough, bool up_close) {
   return in_cone && ((engine_saw && lit_enough) || up_close);
 }
 
+bool FindsHider(int perception_total, int stealth_total) { return perception_total >= stealth_total; }
+
 bool WithinVisionCone(float dx, float dy, float fx, float fy, float degrees) {
   if (degrees >= 360.0f) return true;
   if (degrees <= 0.0f) return false;

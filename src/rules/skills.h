@@ -206,6 +206,17 @@ int HiderLightTerm(int light_level, bool darkvision_reaches, bool inside_light_c
 // not. Mind Spike's caster (the spell's own rule) is decided before; hearing never finds a hider.
 bool HiderSeen(bool in_cone, bool engine_saw, bool lit_enough, bool up_close);
 
+// 2026-11-29 (owner, on the CV3 fix: "go with your recommendations" - ties): SRD 5.2.1, a check succeeds when its total
+// "equals or exceeds" the DC, and a hider's Stealth total is the DC to find it. The engine's sight and hearing checks
+// (DoSpotDetection, DoListenDetection) find a hider only on a higher total; the observer's score gets kMeetsTheDc so
+// an equal one finds it too (faithful perception). FindsHider: the 2024 comparison.
+constexpr int kMeetsTheDc = 1;
+bool FindsHider(int perception_total, int stealth_total);
+// The engine's strict comparison with the term added: the same as FindsHider for any totals.
+inline bool EngineFindsWithTerm(int perception_total, int stealth_total) {
+  return perception_total + kMeetsTheDc > stealth_total;
+}
+
 // Reliable Talent (SRD 5.2 Rogue 7; owner, 2026-10-25: "go with all your
 // recommendations" - RB2, for the Stealth roll): a rogue of level 7 or more
 // proficient in the skill treats a d20 of 9 or lower as a 10.

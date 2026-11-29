@@ -8138,8 +8138,18 @@ even 2 meters in front of them"):* no code fault found; the rows expected the wr
   the dark and never sees you (the owner's 2026-11-22 rule).
 - "passive Perception 1": the line prints the die + Perception (11 for the orc); a 1 isn't a value it can print - read
   the exact chat line on the retest. The printed number leaves out the +-5 terms and the light.
-- Asked (not built): ties (the engine finds you only on a higher total; 2024 on an equal one); a found-in-plain-sight
-  house rule; the "looks your way" line with both totals. Retests CV3-5b to CV3-7b, SW9-12b, SW9-15b.
+- Asked: ties (the engine finds you only on a higher total; 2024 on an equal one); a found-in-plain-sight house rule;
+  the "looks your way" line with both totals. Retests CV3-5b to CV3-7b, SW9-12b, SW9-15b.
+- *Decided (owner, 2026-11-29: "I'm remoting, so I can only do 1, 2 and 3, go with your recommendations for those"):*
+  (1) ties find you - built; (2) no found-in-plain-sight house rule (2024's Hide has none) - not built; (3) the line
+  with both totals - built.
+- *Built 0.99.156:* (1) SRD 5.2.1, a check succeeds when it "equals or exceeds" the DC: the engine's sight and hearing
+  checks (strictly higher) get rules::kMeetsTheDc (+1) on the observer's score at PerceptionSkill's Spot and Listen
+  sites, and SpotMargin (the cones' colour) the same, so its "over 0 sees" holds. (2) A calm look's line:
+  "<name> looks your way (Perception N against your Stealth M; it finds you on an equal total or more): you stay
+  hidden" - SpotTotals, the sum SpotMargin always made (passive 10 or 5, Perception, the area's term, +-5 still, the
+  light), catalogue keys perception.looks_your_way / looks_its_way (generated, docs/TEXT-REVIEW.md); in darkness it
+  can't see by, the old line. Test AnEqualTotalFindsAHider; 2 of 2 mutations caught; test.bat 815 ok.
 *Open (the owner's):* (1) low obstacles - keep the six points (a waist-high table or crate gives no cover), or spread
 the points over the body's height so one right behind such an obstacle gives Half; (2) Total Cover in an area -
 SRD 5.2.1: "If all straight lines extending from the point of origin to a location in the area of effect are blocked,
