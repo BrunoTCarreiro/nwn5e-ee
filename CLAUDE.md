@@ -27,8 +27,9 @@ D&D 2024 (SRD 5.2) for Neverwinter Nights: Enhanced Edition, as an x64 DLL
    status, the PLAN.md section, what it depends on.
 2. **A decision is needed:** explain it info first in chat (the issue, how it
    is now, the options, a recommendation), no pop-up, and wait for the owner's
-   pick. Record the pick in PLAN.md (quoted) and as an issue comment; remove
-   `needs-decision`.
+   pick, the questions batched in the "Needs you" block ("Working lean").
+   "Your picks", or a queue the owner left, is the pick. Record the pick in
+   PLAN.md (quoted) and as an issue comment; remove `needs-decision`.
 3. **Starting:** board → In progress.
 4. **Building:** commits name the issue (`feat: 0.58.0 - Monk part 4 (#29)`);
    the version (`kVersion`, src/core/dllmain.cpp) is bumped by the game
@@ -43,7 +44,62 @@ D&D 2024 (SRD 5.2) for Neverwinter Nights: Enhanced Edition, as an x64 DLL
 8. **Follow-ups found on the way** get their own issue (`type:follow-up`),
    linked from the one they came from.
 9. **Never auto-advance:** finishing an issue isn't permission to start the
-   next one; the owner picks.
+   next one; the owner picks. A queue the owner left ("after X, do Y then Z")
+   is the owner's pick for each item in it.
+
+## Working lean
+
+Decided (owner, 2026-11-29: "apply fixes 1 to 7", after the slowdown report:
+a task went from ~10 to ~32 minutes and a day reached 1.6B context tokens).
+These hold over any skill's default workflow.
+
+- **The lean path when the owner has decided.** A handoff, an approved design,
+  an issue's recorded pick or "your picks" means build straight away:
+  implement, one review, the checks before "built". No brainstorming, design
+  doc, builder-check agent or plan file. That pipeline (brainstorming, then
+  writing-plans) is for open design questions only, once per epic. Build in
+  this session by default; subagent-driven-development only for independent
+  tasks big enough to be worth an agent each.
+- **Reviews that pay.** One review per task, by a reviewer that runs the
+  task's own checks (not the diff alone), and one whole-branch review before
+  "built". No re-reviews: the implementer fixes the points, re-runs the checks
+  and names them. Review fixes go back to the agent that wrote the code
+  (SendMessage), not to this session.
+- **One stage, one session.** A stage ends merged, its tests handed over, with
+  a hand-off note of 10 KB at most (the decisions, what's built, the next
+  tasks, pointers) in `docs/HANDOFF-<topic>.md`. The next stage starts in a
+  fresh session from that note; the Needs-you block says so. At a natural
+  break mid-stage (a merge, the tests sent), offer `/compact` there instead
+  of waiting for the automatic one.
+- **Agents.** This session plans, dispatches, checks and reports. Agents run
+  `model: sonnet` unless the task is hard (vfx_bench app.js internals, engine
+  C++, rules logic), then Opus. One agent, one task with a hand-back, never an
+  epic or a whole build: its brief says to stop and hand back a progress note
+  past about 150 tool calls or when the task grows, and a fresh agent goes on
+  from the note. At most 2-3 background agents at a time.
+- **Two repos: `scripts/stage_worktrees.py`.** `new <name>` makes the branch
+  and worktree in nwn5e-ee and nwn5e-tools from local `main`. Do one repo's
+  changes in one EnterWorktree, after `cd` into that repo's main checkout
+  (EnterWorktree takes only the current repo's worktrees). After ExitWorktree,
+  `land <name>` fast-forwards both `main`s and `drop <name>` cleans up. Before
+  an unattended stretch (overnight, the owner away), do anything that can
+  prompt first - a worktree switch, a delete - so the run never ends waiting
+  on a prompt.
+- **"Needs you".** Every message that stops for the owner ends with one block,
+  the same shape each time, and questions never sit only mid-report:
+
+  ```
+  **Needs you**
+  1. <question> - my pick: <recommendation>
+  Tests: <IDs> (python -I scripts/tests_board.py list open)
+  Next: <what runs once you answer; at a stage's end, "fresh session from docs/HANDOFF-<topic>.md">
+  ```
+
+  With nothing to decide: "**Needs you:** nothing - <what runs next>".
+- **Away means a queue.** When the owner says they'll be away ("I'll be
+  remoting", "I'll test later"), ask once for the queue of next items and the
+  questions they need, then run it without stopping between items; the
+  Needs-you block collects what came up.
 
 ## gh commands
 
