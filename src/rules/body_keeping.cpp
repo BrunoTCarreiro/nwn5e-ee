@@ -28,6 +28,10 @@ bool ClickableNow(uint64_t now_ms, uint64_t died_ms) {
   return now_ms < died_ms || now_ms - died_ms <= static_cast<uint64_t>(kRevivifySeconds) * 1000;
 }
 
+bool KeptBodyClickable(uint64_t now_ms, uint64_t died_ms, bool known_time, bool holds_loot) {
+  return holds_loot || (known_time && ClickableNow(now_ms, died_ms));
+}
+
 std::vector<uint32_t> KeptBodies::Keep(uint32_t id, uint32_t area, int cap) {
   Forget(id);
   std::vector<uint32_t> let_go;

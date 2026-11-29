@@ -29,6 +29,23 @@
 // - Raiseable (+0xF4): CNWSCreatureStats::ReadStatsFromGff reads IsRaiseable with 1 for its default (0x410063-0x410082),
 //   so a blueprint's creature can be raised unless its module says no; OnApplyResurrection checks it (0x430E6F).
 // - DestroyObject queues the same event 11 at its delay (0x51610C).
+// - #194, the engine's own Lootable body (read for it): SpawnBodyBag on a Lootable body links the two - the body's
+//   +0x4F0 the bag's id, the bag's +0x510 the body's (0x49C2A5-0x49C2B1; saved as BodyBagId) - and queues event 11 on
+//   the body DecayTime later (0x49C452-0x49C48F). CNWSObject::AIActionUseObject on a dead Lootable creature uses its bag
+//   instead (0x4A9EC3-0x4A9F24; the bag gone: feedback 247 and its Lootable and selectable cleared). Opening a bag
+//   linked to a body destroys the body's droppable worn things and strips them from its look (0x4AA6B0-0x4AA776):
+//   AcquireItemsFromObject (0x4B14A5-0x4B15FC) gave the bag copies of the head's, chest's and hands' things, the body
+//   keeping the originals on for its look; the other droppable things moved. The bag emptied and closed
+//   (CNWSPlaceable::AIUpdate 0x4B102F-0x4B1118): a Lootable body - event 11 on it and on the bag at the body's
+//   DecayTime, its Lootable and selectable cleared; else the bag destroyed at once. SetLootable changes only a living
+//   creature (0x543732-0x543759), so a dead body's Lootable changes only by the engine. ReadStatsFromGff makes a
+//   Lootable blueprint selectable when dead (0x4100B9-0x4100C1): the engine's Lootable body is meant to be clicked.
+//   The client (nwmain-linux, its symbols): a creature's update carries selectable and Lootable (client +0x248,
+//   +0x24C); a dead NPC not selectable is left out of the click's hit check (HandleServerToPlayerCreatureUpdate_Update
+//   0x7A4455-0x7A58BF). A click on a dead Lootable creature sends "use" on it (PerformDefaultActionOnCreature 0x65E320-
+//   0x65E4D6; the cursor a neutral highlight, GetFeedbackInfoOnCreature 0x65E8AE), and its radial has Loot
+//   (CGuiCreatureMenu::RadialMenuLoot). A useable bag linked to a body is left out of the hit check
+//   (CNWCObject::SetUseable 0x7E9450-0x7E94C6): the click goes to the body.
 //
 // nwn5e:
 // - A death: an NPC the engine would decay (not a player character or an associate, destroyable, not Lootable, not a
@@ -40,13 +57,24 @@
 //   Revivify's minute. An OnDeath that changed its flags (keeping it for a story, or SetIsDestroyable(TRUE, ...) of its
 //   own): the engine's decay queued as the engine would have - the module's. Made Lootable: the engine's bag, as ever.
 //   An OnDeath that destroys the body: its DestroyObject takes it (and makes its bag), as it would have.
-// - Its bag at its death + DecayTime (game time): SpawnBodyBag - the Remains as always, the body beside it. Its
-//   droppable items (slot and id) and gold are noted on it first, for a revival.
-// - Revived (Revivify, or any raising): what's left of its belongings in its bag goes back to it - each noted item
-//   still in the bag (the equipped ones equipped again) and the bag's gold. What a player took stays taken; a container
-//   stays in the bag. Then it's an ordinary creature again: its flags back, the locals gone.
-// - Let go each second: every kept body in an area no player character is in - the engine's event 11 at once, its bag
-//   already made (SpawnBodyBag finds nothing droppable: no second bag). While no player character is in any area
+// - Its bag at its death + DecayTime (game time): #194 (owner, 2026-11-29: "go for ... KB-1b (dead body as a
+//   container)") the body is its own container - the engine's Lootable body: made Lootable for SpawnBodyBag (its
+//   DecayTime stretched for the call: no decay), so its bag is the invisible one linked to it, and a click on the body
+//   opens it. It stays Lootable, its DecayTime stretched (the emptied bag's event 11 refused), while it holds that
+//   loot. Its droppable items (slot and id) are noted first, then noted again as the bag holds them (a worn thing's
+//   copy for its original's slot), for a revival.
+// - Clickable (selectable when dead) while it holds its loot and in Revivify's minute (rules::KeptBodyClickable). Its
+//   bag emptied: the engine clears its Lootable (and selectable) - its DecayTime put back, clickable until the minute's
+//   end.
+// - Revived (Revivify, or any raising): Lootable no longer, its DecayTime back; what's left of its belongings in its
+//   bag goes back to it - each noted item still in the bag (the equipped ones equipped again; a copy whose original it
+//   still wears destroyed) and the bag's gold. What a player took stays taken; a container stays in the bag. Then it's
+//   an ordinary creature again: its flags back, the locals gone.
+// - A second death on it: Lootable cleared for the engine's call (no second bag), put back after it. A gory one: its
+//   loot back on it first (below), so the engine's event 11 makes the Remains.
+// - Let go each second: every kept body in an area no player character is in - its loot back on it (the invisible bag
+//   destroyed, Lootable cleared), then the engine's event 11 at once: SpawnBodyBag makes the Remains, as always, and the
+//   body goes. A body with nothing left gets no bag. While no player character is in any area
 //   (between areas, a load), nothing is done: the left area's bodies go once its player has landed elsewhere. 40 an area at most (C2): a 41st lets the area's
 //   oldest go the same way. After a load, once a player character is in an area, every area's marked bodies are found
 //   again; those in areas no player is in go.
@@ -89,6 +117,7 @@ constexpr size_t kRaiseable = 0xf4;       // int32: bRaiseable
 constexpr size_t kSelectableDead = 0xf8;  // int32: bSelectableWhenDead
 constexpr size_t kLootable = 0x4e8;       // int32: "Leaves Lootable Corpse"
 constexpr size_t kDecayTime = 0x4ec;      // uint32 ms: "Corpse Decay Time" (5000 at least from a blueprint)
+constexpr size_t kBodyBagId = 0x4f0;      // uint32: a Lootable body's bag (SpawnBodyBag; saved as BodyBagId)
 constexpr size_t kGoryMode = 0x771;       // uint8: 15 makes OnApplyDeath's death spectacular (0x42ACF8)
 constexpr uint8_t kGoryModeValue = 15;
 constexpr size_t kWorldTimerDayMs = 0x30;  // uint32: a game day's milliseconds (AddWorldTimes' limit)
@@ -101,12 +130,15 @@ constexpr const char* kGetWorldTimer = "?GetWorldTimer@CServerExoApp@@QEAAPEAVCW
 constexpr const char* kGetFirstPCObject = "?GetFirstPCObject@CServerExoApp@@QEAAIXZ";
 constexpr const char* kGetNextPCObject = "?GetNextPCObject@CServerExoApp@@QEAAIXZ";
 constexpr const char* kGetAreaById = "?GetAreaByGameObjectID@CServerExoApp@@QEAAPEAVCNWSArea@@I@Z";
+constexpr const char* kGetPlaceableById = "?GetPlaceableByGameObjectID@CServerExoApp@@QEAAPEAVCNWSPlaceable@@I@Z";
 
 constexpr const char* kVarKept = "n5kb_kept";        // 1: a body nwn5e keeps (saved with the game)
 constexpr const char* kVarBagged = "n5kb_bag";       // 1 once its bag was made
 constexpr const char* kVarSelectable = "n5kb_sel";   // its selectable-when-dead flag before nwn5e's
 constexpr const char* kVarAreas = "n5kb_areas";      // the module's areas, for the look after a load
 constexpr const char* kVarModules = "n5kb_mod";      // 1: a death of it went to its module - never kept again
+constexpr const char* kVarDecay = "n5kb_decay";      // its own DecayTime while it holds its loot (stretched meanwhile)
+constexpr const char* kVarBagObject = "n5kb_bagobj"; // its bag (ObjectToString's hex), for the scripts
 constexpr const char* kGoneScript = "n5_kb_gone";    // `!spawn ... gone`: an OnDeath that destroys its body
 
 constexpr ULONGLONG kTickMs = 1000;
@@ -120,6 +152,7 @@ using AppGetterFn = void* (*)(void* app);
 using PcObjectFn = uint32_t (*)(void* app);
 using AreaByIdFn = void* (*)(void* app, uint32_t id);
 using DeadFn = int (*)(void* object);
+using PlaceableByIdFn = void* (*)(void* app, uint32_t id);
 
 struct Api {
   void** app_manager = nullptr;
@@ -131,6 +164,7 @@ struct Api {
   PcObjectFn next_pc = nullptr;
   AreaByIdFn area_by_id = nullptr;
   DeadFn dead = nullptr;
+  PlaceableByIdFn placeable = nullptr;
 } g;
 
 struct Body {
@@ -138,7 +172,9 @@ struct Body {
   uint32_t decay_ms = 0;
   bool known_time = true;  // false: found again after a load (its death's time unknown)
   bool bagged = false;
-  bool clickable = false;  // nwn5e made it selectable when dead (Revivify's minute)
+  bool holds_loot = false;  // #194: Lootable, its invisible bag linked to it - a click on it opens the bag
+  uint32_t bag = 0;
+  bool clickable = false;  // nwn5e made it selectable when dead (its loot, Revivify's minute)
   int selectable = 0;      // the flag before nwn5e's
   int destroyable = 1;     // its flags as it was kept: a later script's change makes it the module's
   int raiseable = 1;
@@ -199,13 +235,89 @@ SetLocalString(o, "n5kb_items", s);
 SetLocalInt(o, "n5kb_gold", GetGold(o));
 )nss";
 
-// Revived: what's left of its belongings in its bag back to it. The bag: a noted item's possessor (a placeable), else
-// (gold only) a placeable by the body holding that much gold. A noted item still in the bag (not in a container, not
-// one) comes back, the equipped ones equipped again; the bag's gold too. Its marks go.
+// #194: its bag made - the noted items as the bag holds them: a moved one by its id, a worn one (the engine copies the
+// head's, chest's and hands' things into the bag, the body keeping the originals on) by its copy, for its slot.
+const char* const kNoteBag = R"nss(
+object c = OBJECT_SELF; object bag = StringToObject(GetLocalString(c, "n5kb_bagobj"));
+string r = GetLocalString(c, "n5kb_items"); string out = ""; string claimed = ";";
+string e; int k; int colon; int slot; object t; object x;
+while (r != "") {
+  k = FindSubString(r, ";"); if (k < 0) break;
+  e = GetStringLeft(r, k); r = GetSubString(r, k + 1, GetStringLength(r) - k - 1);
+  colon = FindSubString(e, ":");
+  slot = StringToInt(GetStringLeft(e, colon));
+  t = StringToObject(GetSubString(e, colon + 1, 20));
+  if (GetItemPossessor(t) == bag) {
+    out += IntToString(slot) + ":" + ObjectToString(t) + ";"; claimed += ObjectToString(t) + ";";
+  } else if (slot >= 0 && GetItemPossessor(t) == c) {
+    x = GetFirstItemInInventory(bag);
+    while (GetIsObjectValid(x)) {
+      if (FindSubString(claimed, ";" + ObjectToString(x) + ";") < 0 && GetBaseItemType(x) == GetBaseItemType(t) &&
+          GetResRef(x) == GetResRef(t) && GetTag(x) == GetTag(t)) {
+        out += IntToString(slot) + ":" + ObjectToString(x) + ";"; claimed += ObjectToString(x) + ";";
+        break;
+      }
+      x = GetNextItemInInventory(bag);
+    }
+  }
+}
+SetLocalString(c, "n5kb_items", out);
+)nss";
+
+// #194: its loot back on the body (let go, or a gory death): every thing in its invisible bag moves to it - a worn
+// thing's copy destroyed (its original still on it) - and the bag's gold; the bag destroyed. Then the engine's event
+// 11 (the body not Lootable) makes the Remains, as always.
+const char* const kReturnLoot = R"nss(
+object c = OBJECT_SELF; object bag = StringToObject(GetLocalString(c, "n5kb_bagobj"));
+string r = GetLocalString(c, "n5kb_items"); string worn = ";";
+string e; int k; int colon; int slot; object t; object x;
+while (r != "") {
+  k = FindSubString(r, ";"); if (k < 0) break;
+  e = GetStringLeft(r, k); r = GetSubString(r, k + 1, GetStringLength(r) - k - 1);
+  colon = FindSubString(e, ":");
+  slot = StringToInt(GetStringLeft(e, colon));
+  t = StringToObject(GetSubString(e, colon + 1, 20));
+  if (slot < 0 || GetItemPossessor(t) != bag) continue;
+  x = GetItemInSlot(slot, c);
+  if (GetIsObjectValid(x) && x != t && GetResRef(x) == GetResRef(t) && GetTag(x) == GetTag(t)) {
+    worn += ObjectToString(t) + ";";
+  }
+}
+int moved = 0; int copies = 0; int coins = 0; int kept = 0;
+if (GetIsObjectValid(bag)) {
+  t = GetFirstItemInInventory(bag);
+  while (GetIsObjectValid(t)) {
+    if (GetObjectType(GetItemPossessor(t, TRUE)) != OBJECT_TYPE_ITEM) {  // one inside a container goes with it
+      if (GetBaseItemType(t) == BASE_ITEM_GOLD) {
+        coins += GetItemStackSize(t); DestroyObject(t);
+      } else if (FindSubString(worn, ";" + ObjectToString(t) + ";") >= 0) {
+        copies++; DestroyObject(t);
+      } else if (GetIsObjectValid(CopyItem(t, c, TRUE))) {
+        moved++; DestroyObject(t);
+      } else {
+        kept++;
+      }
+    }
+    t = GetNextItemInInventory(bag);
+  }
+  if (coins > 0) GiveGoldToCreature(c, coins);
+  if (kept == 0) DestroyObject(bag);
+}
+SetLocalInt(c, "n5kb_moved", moved); SetLocalInt(c, "n5kb_copies", copies); SetLocalInt(c, "n5kb_coins", coins);
+SetLocalInt(c, "n5kb_stuck", kept);
+DeleteLocalString(c, "n5kb_bagobj");
+)nss";
+
+// Revived: what's left of its belongings in its bag back to it. The bag: #194's link (n5kb_bagobj), else a noted
+// item's possessor (a placeable), else (gold only) a placeable by the body holding that much gold. A noted item still
+// in the bag (not in a container, not one) comes back, the equipped ones equipped again - a copy whose original it
+// still wears destroyed instead; the bag's gold too. Its marks go.
 const char* const kGiveBack = R"nss(
 object c = OBJECT_SELF;
 string s = GetLocalString(c, "n5kb_items"); int gold = GetLocalInt(c, "n5kb_gold");
-object bag = OBJECT_INVALID; string r = s; string e; int k; int colon; int slot; object t; object p; object n;
+object bag = StringToObject(GetLocalString(c, "n5kb_bagobj"));
+if (GetObjectType(bag) != OBJECT_TYPE_PLACEABLE) bag = OBJECT_INVALID;
+string r = s; string e; int k; int colon; int slot; object t; object p; object n; object x;
 while (r != "" && !GetIsObjectValid(bag)) {
   k = FindSubString(r, ";"); if (k < 0) break;
   e = GetStringLeft(r, k); r = GetSubString(r, k + 1, GetStringLength(r) - k - 1);
@@ -236,6 +348,12 @@ if (GetIsObjectValid(bag)) {
     t = StringToObject(GetSubString(e, colon + 1, 20));
     if (!GetIsObjectValid(t) || GetItemPossessor(t) != bag) { taken++; continue; }
     if (GetHasInventory(t) || GetObjectType(GetItemPossessor(t, TRUE)) == OBJECT_TYPE_ITEM) { left++; continue; }
+    if (slot >= 0) {
+      x = GetItemInSlot(slot, c);
+      if (GetIsObjectValid(x) && x != t && GetResRef(x) == GetResRef(t) && GetTag(x) == GetTag(t)) {
+        DestroyObject(t); back++; continue;  // its original still on it (the bag never opened)
+      }
+    }
     n = CopyItem(t, c, TRUE);
     if (!GetIsObjectValid(n)) { left++; continue; }
     DestroyObject(t);
@@ -254,11 +372,13 @@ SetLocalInt(c, "n5kb_back", back); SetLocalInt(c, "n5kb_taken", taken); SetLocal
 SetLocalInt(c, "n5kb_coins", coins);
 DeleteLocalString(c, "n5kb_items"); DeleteLocalInt(c, "n5kb_gold");
 DeleteLocalInt(c, "n5kb_kept"); DeleteLocalInt(c, "n5kb_bag"); DeleteLocalInt(c, "n5kb_sel");
+DeleteLocalInt(c, "n5kb_decay"); DeleteLocalString(c, "n5kb_bagobj");
 )nss";
 
 const char* const kForgetMarks = R"nss(
 DeleteLocalString(OBJECT_SELF, "n5kb_items"); DeleteLocalInt(OBJECT_SELF, "n5kb_gold");
 DeleteLocalInt(OBJECT_SELF, "n5kb_kept"); DeleteLocalInt(OBJECT_SELF, "n5kb_bag"); DeleteLocalInt(OBJECT_SELF, "n5kb_sel");
+DeleteLocalInt(OBJECT_SELF, "n5kb_decay"); DeleteLocalString(OBJECT_SELF, "n5kb_bagobj");
 )nss";
 
 const char* const kListAreas = R"nss(
@@ -267,24 +387,75 @@ while (GetIsObjectValid(a)) { s += ObjectToString(a) + ";"; a = GetNextArea(); }
 SetLocalString(OBJECT_SELF, "n5kb_areas", s);
 )nss";
 
-// Let go: forgotten, unmarked, the engine's event 11 at once (its bag first if it had none yet).
+std::string Hex(uint32_t id) {
+  char text[16];
+  snprintf(text, sizeof(text), "%x", id);
+  return text;
+}
+
+void* PlaceableById(uint32_t id) {
+  void* app = App();
+  return app && g.placeable && id && id != ee::kObjectInvalid ? g.placeable(app, id) : nullptr;
+}
+
+// #194: it holds its loot - the engine's Lootable body, its bag linked to it (nwn5e's, by its mark).
+bool HoldsLoot(void* creature) {
+  return Field<int32_t>(creature, kLootable) == 1 && !engine::GetLocalString(creature, kVarBagObject).empty();
+}
+
+// Not the engine's Lootable body any more: Lootable cleared, its bag's link gone, its own DecayTime back.
+void EndLoot(void* creature, Body* body) {
+  SetField<int32_t>(creature, kLootable, 0);
+  SetField<uint32_t>(creature, kBodyBagId, ee::kObjectInvalid);
+  const int decay = engine::GetLocalInt(creature, kVarDecay);
+  if (decay > 0) SetField<uint32_t>(creature, kDecayTime, static_cast<uint32_t>(decay));
+  engine::SetLocalInt(creature, kVarDecay, 0);
+  if (body) {
+    body->holds_loot = false;
+    body->lootable = 0;
+  }
+}
+
+// Its loot back on the body (let go, a gory death): the invisible bag's things moved to it, the bag destroyed, Lootable
+// cleared - so the engine's event 11 makes the Remains, as always. False if it held none.
+bool ReturnLoot(void* creature, uint32_t id, const char* why) {
+  if (!HoldsLoot(creature)) return false;
+  Run(kReturnLoot, id, "a body's loot back on it");
+  EndLoot(creature, nullptr);
+  if (LogSlot()) {
+    Log("kept bodies: 0x%08X its loot back on it (%s) - %d things moved, %d gold, %d copies of what it wears "
+        "destroyed%s; the Remains come with the engine's event 11",
+        id, why, engine::GetLocalInt(creature, "n5kb_moved"), engine::GetLocalInt(creature, "n5kb_coins"),
+        engine::GetLocalInt(creature, "n5kb_copies"),
+        engine::GetLocalInt(creature, "n5kb_stuck") ? " - some couldn't be moved: its bag stays" : "");
+  }
+  return true;
+}
+
+// Let go: forgotten, unmarked, its loot back on it, the engine's event 11 at once (the Remains with it).
 void Release(uint32_t id, const char* why) {
   g_bodies.erase(id);
   void* creature = CreatureById(id);
   if (!creature) return;
   engine::SetLocalInt(creature, kVarKept, 0);
+  ReturnLoot(creature, id, "let go");
   const bool queued = QueueDestroy(id, 0, id);
   if (LogSlot()) Log("kept bodies: 0x%08X let go - %s%s", id, why, queued ? "" : " (its destroy NOT queued)");
 }
 
 // The module's now (a script changed its flags): forgotten, its marks gone, its click as it was, never kept again.
+// Holding its loot, it stays the engine's Lootable body (clickable, its bag linked), its own DecayTime back.
 void Forget(uint32_t id, const char* why) {
   const auto it = g_bodies.find(id);
   const Body body = it != g_bodies.end() ? it->second : Body{};
   g_kept.Forget(id);
   g_bodies.erase(id);
   if (void* creature = CreatureById(id)) {
-    if (body.clickable && Field<int32_t>(creature, kSelectableDead) == 1) {
+    const bool loot = HoldsLoot(creature);
+    if (loot) {
+      const int decay = engine::GetLocalInt(creature, kVarDecay);
+      if (decay > 0) SetField<uint32_t>(creature, kDecayTime, static_cast<uint32_t>(decay));
+    } else if (body.clickable && Field<int32_t>(creature, kSelectableDead) == 1) {
       SetField<int32_t>(creature, kSelectableDead, body.selectable);
     }
     engine::SetLocalInt(creature, kVarKept, 0);
@@ -326,12 +497,35 @@ void MakeBag(void* creature, uint32_t id, Body* body) {
   Run(kNoteBelongings, id, "a body's belongings");
   const std::string items = engine::GetLocalString(creature, "n5kb_items");
   const int gold = engine::GetLocalInt(creature, "n5kb_gold");
+  int noted = 0;
+  for (char c : items) noted += c == ';';
+  // #194: the engine's Lootable body for the call - its bag the invisible one, linked to it; SpawnBodyBag's own decay
+  // for a Lootable body (event 11 DecayTime later) refused by the stretched DecayTime.
+  const uint32_t decay = Field<uint32_t>(creature, kDecayTime);
+  SetField<int32_t>(creature, kLootable, 1);
+  SetField<uint32_t>(creature, kBodyBagId, ee::kObjectInvalid);
+  SetField<uint32_t>(creature, kDecayTime, kStretchedDecayMs);
   g.spawn_body_bag(creature);
+  const uint32_t bag = Field<uint32_t>(creature, kBodyBagId);
+  if (!PlaceableById(bag)) {  // nothing droppable: no bag, as ever
+    SetField<int32_t>(creature, kLootable, 0);
+    SetField<uint32_t>(creature, kBodyBagId, ee::kObjectInvalid);
+    SetField<uint32_t>(creature, kDecayTime, decay);
+    if (LogSlot()) Log("kept bodies: 0x%08X no bag (nothing droppable: %d items noted, %d gold)", id, noted, gold);
+    return;
+  }
+  body->holds_loot = true;
+  body->bag = bag;
+  body->lootable = 1;
+  engine::SetLocalInt(creature, kVarDecay, static_cast<int>(decay));
+  engine::SetLocalString(creature, kVarBagObject, Hex(bag).c_str());
+  Run(kNoteBag, id, "a body's loot");
   if (LogSlot()) {
-    int noted = 0;
-    for (char c : items) noted += c == ';';
-    Log("kept bodies: 0x%08X its bag (SpawnBodyBag: %d droppable items noted, %d gold) - the body stays beside it", id,
-        noted, gold);
+    int bagged = 0;
+    for (char c : engine::GetLocalString(creature, "n5kb_items")) bagged += c == ';';
+    Log("kept bodies: 0x%08X its bag 0x%08X (SpawnBodyBag, Lootable: %d droppable items noted, %d found in the bag, "
+        "%d gold) - the body is its container: a click on it opens the bag",
+        id, bag, noted, bagged, gold);
   }
 }
 
@@ -339,8 +533,11 @@ void Revived(void* creature, uint32_t id) {
   const Body body = g_bodies.count(id) ? g_bodies[id] : Body{};
   g_kept.Forget(id);
   g_bodies.erase(id);
+  const bool loot = HoldsLoot(creature);
+  EndLoot(creature, nullptr);  // before its bag empties: a Lootable body's emptied bag would queue its event 11
   SetField<int32_t>(creature, kSelectableDead, body.selectable);
   engine::SetLocalInt(creature, kVarKept, 0);
+  if (loot && LogSlot()) Log("kept bodies: 0x%08X revived - Lootable no longer, its own DecayTime back", id);
   if (!body.bagged) {
     Run(kForgetMarks, id, "a revived body's marks");
     if (LogSlot()) Log("kept bodies: 0x%08X revived before its bag - it has all it had", id);
@@ -420,6 +617,8 @@ void FindAfterLoad(ULONGLONG real) {
       body = Body{};
       body.known_time = false;
       body.bagged = engine::GetLocalInt(creature, kVarBagged) == 1;
+      body.holds_loot = body.bagged && HoldsLoot(creature);
+      body.bag = body.holds_loot ? ParseHex(engine::GetLocalString(creature, kVarBagObject)) : 0;
       body.selectable = engine::GetLocalInt(creature, kVarSelectable);
       body.clickable = Field<int32_t>(creature, kSelectableDead) != body.selectable;
       body.destroyable = Field<int32_t>(creature, kDestroyable);
@@ -458,6 +657,17 @@ void Tick() {
       continue;
     }
     Body& body = g_bodies[id];
+    if (body.holds_loot && (Field<int32_t>(creature, kLootable) != 1 || !PlaceableById(body.bag))) {
+      // #194: its loot all taken - the engine cleared its Lootable (and selectable) as its bag emptied, or the bag is
+      // gone (a script). A dead creature's Lootable changes only by the engine (SetLootable skips the dead).
+      const bool emptied = Field<int32_t>(creature, kLootable) != 1;
+      EndLoot(creature, &body);
+      body.clickable = Field<int32_t>(creature, kSelectableDead) == 1;
+      if (LogSlot()) {
+        Log("kept bodies: 0x%08X its loot all taken (%s) - Lootable no longer, its own DecayTime back", id,
+            emptied ? "its bag emptied" : "its bag is gone");
+      }
+    }
     const int destroyable = Field<int32_t>(creature, kDestroyable);
     const int raiseable = Field<int32_t>(creature, kRaiseable);
     const int lootable = Field<int32_t>(creature, kLootable);
@@ -476,9 +686,15 @@ void Tick() {
     if (!body.bagged && (!body.known_time || rules::BagDue(now, body.died_ms, body.decay_ms))) {
       MakeBag(creature, id, &body);
     }
-    if (body.clickable && (!body.known_time || !rules::ClickableNow(now, body.died_ms))) {
-      SetField<int32_t>(creature, kSelectableDead, body.selectable);  // its bag beside it easy to click again
-      body.clickable = false;
+    const bool clickable = rules::KeptBodyClickable(now, body.died_ms, body.known_time, body.holds_loot);
+    if (clickable != body.clickable) {
+      SetField<int32_t>(creature, kSelectableDead, clickable ? 1 : body.selectable);
+      body.clickable = clickable;
+      if (LogSlot()) {
+        Log("kept bodies: 0x%08X %s", id,
+            !clickable ? "not clickable now (Revivify's minute over, nothing left to loot)"
+            : body.holds_loot ? "clickable (its loot)" : "clickable (Revivify's minute)");
+      }
     }
   }
   for (uint32_t id : g_kept.LetGoWhereNoPlayer(areas)) {
@@ -546,6 +762,19 @@ KeptDeath KeptBodyBeforeDeath(void* object, void* effect, int load_game) {
   const uint32_t day = GameDayMs();
   body.engine_decays = day > 0 && decay < day;
   body.in_area = engine::AreaOf(creature) != nullptr;
+  // #194: a kept body holding its loot is the engine's Lootable body - its death (Lootable: SpawnBodyBag at once,
+  // 0x42B302-0x42B451) would make it a second bag. A gory one: its loot back on it first, so the engine's event 11 (3 s
+  // later) makes the Remains. Else Lootable cleared for the call, put back after it.
+  if (body.kept && HoldsLoot(creature)) {
+    if (body.spectacular) {
+      ReturnLoot(creature, id, "a gory death");
+    } else {
+      SetField<int32_t>(creature, kLootable, 0);
+      kept.held_loot = true;
+      kept.id = id;
+    }
+    body.lootable = false;
+  }
   if (!rules::TakesOverDeath(body)) return kept;
   kept.taken = true;
   kept.kept = body.kept;
@@ -560,9 +789,13 @@ KeptDeath KeptBodyBeforeDeath(void* object, void* effect, int load_game) {
 }
 
 void KeptBodyAfterDeath(void* object, void* effect, const KeptDeath& before) {
-  if (!before.taken) return;
+  if (!before.taken && !before.held_loot) return;
   void* creature = CreatureById(before.id);
   if (!creature) return;
+  if (!before.taken) {  // a death nwn5e left to the engine (a game loading): its Lootable back
+    SetField<int32_t>(creature, kLootable, 1);
+    return;
+  }
   SetField<uint32_t>(creature, kDecayTime, before.decay_ms);
   rules::DeadBody body;
   body.dead = IsDead(creature);
@@ -573,6 +806,7 @@ void KeptBodyAfterDeath(void* object, void* effect, const KeptDeath& before) {
                        Field<int32_t>(creature, kRaiseable) != before.raiseable ||
                        Field<int32_t>(creature, kSelectableDead) != before.selectable ||
                        Field<int32_t>(creature, kLootable) != before.lootable;
+  if (before.held_loot) SetField<int32_t>(creature, kLootable, 1);  // its loot still in its bag: Lootable again
   switch (rules::AfterTheDeath(body)) {
     case rules::AfterDeath::kKeep:
       Keep(creature, before);
@@ -618,8 +852,9 @@ bool InstallKeptBodies() {
   g.next_pc = reinterpret_cast<PcObjectFn>(EngineExport(kGetNextPCObject));
   g.area_by_id = reinterpret_cast<AreaByIdFn>(EngineExport(kGetAreaById));
   g.dead = reinterpret_cast<DeadFn>(EngineExport(ee::kGetDead));
+  g.placeable = reinterpret_cast<PlaceableByIdFn>(EngineExport(kGetPlaceableById));
   if (!g.app_manager || !g.spawn_body_bag || !g.add_event || !g.ai_master || !g.world_timer || !g.first_pc ||
-      !g.next_pc || !g.area_by_id || !g.dead) {
+      !g.next_pc || !g.area_by_id || !g.dead || !g.placeable) {
     Log("SKIP kept bodies: an engine export is missing - NWN's decay stays");
     return false;
   }
@@ -629,8 +864,9 @@ bool InstallKeptBodies() {
   }
   AddScriptHandler(kGoneScript, &GoneOnDeath);
   g_installed = true;
-  Log("kept bodies: an NPC's body stays where it fell beside its bag until no player character is left in its area, "
-      "%d an area at most, clickable for Revivify's minute (#39, Revivify B)",
+  Log("kept bodies: an NPC's body stays where it fell until no player character is left in its area, %d an area at "
+      "most; it is its own container (a click opens its loot), clickable while it holds loot and for Revivify's "
+      "minute (#39, Revivify B; #194)",
       rules::kKeptBodiesPerArea);
   return true;
 }

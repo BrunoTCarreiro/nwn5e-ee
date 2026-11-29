@@ -56,9 +56,12 @@ AfterDeath AfterTheDeath(const DeadBody& body);
 
 // A kept body's bag comes when the engine's would: its death plus its decay time ("Corpse Decay Time").
 bool BagDue(uint64_t now_ms, uint64_t died_ms, uint32_t decay_ms);
-// It can be clicked (selectable when dead) while Revivify can still reach it: a minute from its death
-// (kRevivifySeconds); not after, so its bag beside it is easy to click.
+// Revivify can still reach it: a minute from its death (kRevivifySeconds).
 bool ClickableNow(uint64_t now_ms, uint64_t died_ms);
+// #194 (owner, 2026-11-29: "go for ... KB-1b (dead body as a container)"): a kept body is its own container - a click
+// on it opens what its bag holds. It can be clicked (selectable when dead) while it holds that loot, and in Revivify's
+// minute (a death whose time is known: not one found again after a load).
+bool KeptBodyClickable(uint64_t now_ms, uint64_t died_ms, bool known_time, bool holds_loot);
 
 // The kept bodies of every area (an area's object id), oldest first.
 class KeptBodies {

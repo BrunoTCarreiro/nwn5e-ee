@@ -4312,6 +4312,35 @@ death from rules_dying.cpp's OnApplyDeath hook (the one hook on it: MinHook take
     read back (with build 2's death record, rules_spells2024.cpp). Recommended: A now, B with build 6 if wanted.
   - **KB-4 Persistent worlds.** A respawner waiting for the body to be gone waits until the area empties. A: as built.
     B: a module switch (a module local) turning the body-keeping off. Recommended: A until a server needs B.
+- **#194 The body is the container.** KB-1b (0.99.155), Fail (owner): "The body remains, but it's impossible to open
+  the bag as the body is in the way. Can the dead body be the container?" *Decided (owner, 2026-11-29): "go for ...
+  KB-1b (dead body as a container)".*
+  - *The engine (D; nwmain.exe, and the client's side in nwmain-linux's symbols - the addresses in
+    rules_body_keeping.cpp's header).* EE has this already: the Lootable body. SpawnBodyBag on a Lootable body makes the
+    invisible bag (157) and links the two (the body's +0x4F0, the bag's +0x510; saved as BodyBagId). A click on a dead
+    Lootable creature sends "use" on it (the client's PerformDefaultActionOnCreature; a neutral highlight; Loot on its
+    radial), and the server's AIActionUseObject opens its bag instead. The client leaves a useable bag linked to a body
+    out of its hit check, so the click goes to the body - which must be selectable when dead (a Lootable blueprint is
+    made so, ReadStatsFromGff). Opening the bag destroys the body's droppable worn things and strips them from its look:
+    the bag holds copies of the head's, chest's and hands' things (the body kept the originals on for its look). The bag
+    emptied and closed: the body's Lootable and selectable cleared and event 11 on both at the body's DecayTime.
+    SetLootable changes only the living. So Revivify and the loot don't conflict: the body is clicked for both.
+  - *Built:* at the bag's time the kept body is made Lootable for SpawnBodyBag (its DecayTime stretched: the engine's
+    own Lootable decay refused), so its bag is the engine's invisible, linked one. It stays Lootable, its DecayTime
+    stretched (the emptied bag's event 11 refused), while it holds that loot; clickable while it does and for Revivify's
+    minute (rules::KeptBodyClickable). Its bag emptied (or gone): Lootable no longer, its DecayTime back, clickable to
+    the minute's end. Its noted belongings are noted again as the bag holds them (a worn thing's copy for its
+    original's slot): a revival gives back each, a copy whose original it still wears (the bag never opened) destroyed
+    instead - no doubles. Let go (no player character in its area, the cap) or a gory second death: its loot back on
+    it (moved from the invisible bag, which is destroyed; Lootable cleared), then the engine's event 11 makes the
+    Remains as always, so the loot is still found where the body lay. Another second death: Lootable cleared for the
+    engine's call (a Lootable death makes a bag at once), put back after it. A module making it its own (its flags
+    changed) while it holds its loot: left the engine's Lootable body, its own DecayTime back. Saves keep it all
+    (Lootable and BodyBagId are saved; nwn5e's notes are locals).
+  - *Left:* a kept body holding its loot that a script destroys (DestroyObject) leaves its invisible bag where it lay,
+    its loot unreachable - as an EE Lootable body does. A container in the bag stays there when the body is let go only
+    if CopyItem can't copy it (logged).
+  - Test BodyKeepingTheBodyIsTheContainer; 3 of 3 mutations caught; test.bat 822 ok.
 
 *Built (level 3's build 1a):*
 - **Fireball** (row 58, NWN's rewritten: data/rows/spells.if_spells2024.l3b1a.txt; Sorcerer, Wizard; Long range).
