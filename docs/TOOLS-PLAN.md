@@ -4365,3 +4365,35 @@ docs/superpowers/specs/2026-11-28-vfx-bench-path-design.md (with two mockups pos
 *Approved (owner, 2026-11-28: "approved, go with your recommendations, don't keep ball lightning"):* the stage 2
 design as written; an emitter makes particles and a beat is any row on the timeline; the Composer is the hub's
 Effects › Models. (The NB-8 test ship, ball_lightning, was removed from data\looks unshipped.)
+
+*Built, stage 2 (2026-11-29; nwn5e-tools 1e02720, on local main; no DLL change):* the VFX Bench's path, hierarchy and
+words (plan: docs/superpowers/plans/2026-11-28-nwn5e-bench-stage2.md, six tasks, each reviewed, then a whole-branch
+review and its fix wave).
+- **The bar:** Library, the name, New, Duplicate, Save, Ship... (in the hub) | Undo, Redo | Play in game, Stop in game.
+  Type and Seconds moved to step 2; the Composer button became the step bar's Effects | Models.
+- **Effects, five steps** (the step bar at the panel's top; the preview and the timeline stay in every step):
+  - 1 Pick or start;
+  - 2 The effect: What kind, Where it sits, How long, Sound and shake, and More (Permanent, the draft text); an open
+    area above it;
+  - 3 Its parts: one list (Emitters, Lights, Meshes, Nodes) with + Add, and the picked part's card: its name and a
+    "..." menu, then Timing, Look, then folds;
+  - 4 Try it: Walk, Figure, Backdrop, Soft particles, the particle count;
+  - 5 Save.
+  Picking a part goes to step 3; leaving step 3 puts it away.
+- **From parts** never adds by itself: + Emitter from parts opens it, only Add as a new emitter adds. Its cost line
+  shows in step 3 while a mix is tried. After Add it sits in the new emitter's Look group, still driving it (#163).
+- **Models (the Composer), five steps:** 1 Pick or start, 2 The model (the kind's card and the guide), 3 Its parts (the
+  part's card: its name and "...", Place, Look, folds), 4 Variants, 5 Save and build.
+- **The hub:** one bench, two rail entries under Effects - Effects and Models, each with its steps (a `mode` message both
+  ways; `#vfx/models`).
+- **No browser dialogs:** every question is the bench's own box.
+- **The words:** Saved and Mine (were "Yours"); Re-read the list; Reload from its file; From parts; + Emitter from parts,
+  + Plain emitter, + Light, + Mesh; Line to a target; Delete keys. All are in common/words.md, and its "Wording for the
+  owner to review" list holds the texts written for this stage.
+- **Checks:** vfx_bench/check_words.js (old words and dialogs); the VFX page check 202 steps, the Composer check 123, the
+  hub's 45. Every tools check passes (the Spell Bench's with the animation helper copied in).
+- **Found on the way:** a Composer check race (the async box), fixed in the check.
+- **Tests:** VP-1 to VP-9 on the board.
+- **Word questions left for the owner:**
+  - the Composer part menu's "Duplicate" (the glossary says Copy inside, Duplicate for a new effect or project);
+  - "Yours" still names From parts' kept parts and the texture picker's game ovr textures.
