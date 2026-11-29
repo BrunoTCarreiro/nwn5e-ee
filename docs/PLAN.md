@@ -4621,7 +4621,8 @@ fine").
     attack, the attack it carries out, the creature it last rolled an attack at (within 9 s). All four repeats use
     it. A recent attack roll also counts as fighting.
   - A reason not tried is logged again after a roll or a new cast, and the "by chance" line names the creature and
-    the record ("; at 0x7FFFFFFF (its combat round's target)").
+    the record ("; at 0x7FFFFFFF (its combat round's target)"). A clock ask is logged once a caster, as "<repeat>
+    asked by the clock - no round end counted for it in 7 s of game time" (it is tried, so not "not tried").
   - Test NpcRepeatFoeFound; 9 of 9 mutations caught. Retest DT-6d.
 
 ## Open decisions (owner)
