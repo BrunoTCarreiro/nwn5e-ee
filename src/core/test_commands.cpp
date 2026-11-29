@@ -311,7 +311,8 @@ std::vector<std::string> SpawnCommand(void* creature, const std::string& args) {
 // #156 (owner, 2026-11-10: "yes, open the issue and pass it to animation"; the shapes from the animation session,
 // which builds the module): the Test Grounds (n5test.mod, tools/testmodule) mark each area's spot with a waypoint
 // tagged n5test_cast_<name> - field, hall, dark. "!go <name>" jumps the speaker to it, facing its way, from anywhere
-// in the module; in another module it says so.
+// in the module; in another module it says so - or in a saved game of an older Test Grounds (0.99.159, CV3-5b: a save
+// keeps its own copy of the areas, so a mark added later isn't in it).
 std::vector<std::string> GoCommand(void* creature, const std::string& args) {
   const std::string tag = rules::CastMarkTag(args);
   if (tag.empty()) return {"nwn5e: !go <field | hall | dark> - to that area's cast mark in the Test Grounds (n5test)."};
@@ -320,11 +321,14 @@ std::vector<std::string> GoCommand(void* creature, const std::string& args) {
       "object w = GetWaypointByTag(\"" + tag + "\"); SetLocalInt(OBJECT_SELF, \"nwn5e_test_go\", GetIsObjectValid(w)); "
       "if (GetIsObjectValid(w)) { ClearAllActions(TRUE); JumpToLocation(GetLocation(w)); "
       "SendMessageToPC(OBJECT_SELF, \"nwn5e: to " + tag + ".\"); } "
-      "else SendMessageToPC(OBJECT_SELF, \"nwn5e: not in the Test Grounds (no " + tag + ").\");";
+      "else SendMessageToPC(OBJECT_SELF, \"nwn5e: no " + tag + " here - not the Test Grounds, or a game saved before "
+      "that mark was added: start a New Game of the Test Grounds.\");";
   engine::SetLocalInt(creature, "nwn5e_test_go", -1);
   RunScriptChunk(code.c_str(), id);
   Log("test: 0x%08X !go %s: %s", id, tag.c_str(),
-      engine::GetLocalInt(creature, "nwn5e_test_go") == 1 ? "jumps there" : "no such waypoint (not the Test Grounds)");
+      engine::GetLocalInt(creature, "nwn5e_test_go") == 1
+          ? "jumps there"
+          : "no such waypoint (not the Test Grounds, or a game saved before the mark was added)");
   return {};
 }
 

@@ -4312,6 +4312,10 @@ death from rules_dying.cpp's OnApplyDeath hook (the one hook on it: MinHook take
     read back (with build 2's death record, rules_spells2024.cpp). Recommended: A now, B with build 6 if wanted.
   - **KB-4 Persistent worlds.** A respawner waiting for the body to be gone waits until the area empties. A: as built.
     B: a module switch (a module local) turning the body-keeping off. Recommended: A until a server needs B.
+- *#194, the body is the container (owner, 2026-11-29, KB-1b: "The body remains, but it's impossible to open the bag
+  as the body is in the way. Can the dead body be the container?"; then "go for ... KB-1b (dead body as a
+  container)"):* a click on a kept body opens its loot - no bag under it in the way; it stays Revivify's target. How
+  it's done: the build's note below.
 
 *Built (level 3's build 1a):*
 - **Fireball** (row 58, NWN's rewritten: data/rows/spells.if_spells2024.l3b1a.txt; Sorcerer, Wizard; Long range).
@@ -7313,6 +7317,14 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   players' characters, run to the shouter's spot in search mode and wait there (an investigation); back to a normal
   search emergency_search_fade_seconds (12) after the last harm. Logged "emergency search: ..." at each start, shout
   and fade. A harmful effect without damage doesn't start it. emergency_search=1 (with hiders_need_search, faithful).
+  *#193, the cone colours as the danger of being seen (owner, 2026-11-29, SW9-12b: "It's a pass but needs refinement.
+  They can hear, but on turning around they don't react much while I'm in the cone and it's red"; then "If there's no
+  danger the cone should be green, yellow for mild danger of being seen, increasing through orange to red where
+  there should be no need for a roll and the player should be detected immediately", and "go for SW9-12b"):* four
+  colours by the margin of the calm look (its passive Perception against the Stealth total, SpotMargin) - green -10
+  or less (no chance: even a searching 20 falls short), yellow -9 to -5 (a search needs 16-20), orange -4 to 0
+  (11-15), red 1 or more (seen) - replacing the five tiers yellow to red; and red at once: the stealth watch's pass
+  (once a second) finds a hider inside a red cone itself, not at the engine's next detection.
 - **Light where you hide** (0.32.0; owner: "do the sensible distances, I'll add
   light queries down the line"). The !light readings (Training Halls, night,
   interior): moon ambient 58 (dim), braziers / torch brackets found lit by
