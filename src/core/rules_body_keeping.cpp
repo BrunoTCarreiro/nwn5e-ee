@@ -35,8 +35,8 @@
 //   gory death, its DecayTime under a game day) has its DecayTime stretched past a game day for the engine's call, put
 //   back after it: no decay is queued. 0.99.155 (KB-1: "Body disappears. Loot is correct"): any kill, a weapon's or a
 //   spell's too - "dead already" kept every damage kill out before. A second death on a body nwn5e keeps (not a gory
-//   one): its decay put off again and the body still kept as it was. After the call, dead, still destroyable and not Lootable, its OnDeath having
-//   changed none of its flags: kept (the local n5kb_kept finds it after a load), and selectable when dead for
+//   one): its decay put off again and the body still kept as it was. After the call, dead, still destroyable and not
+//   Lootable, its OnDeath having changed none of its flags: kept (the local n5kb_kept finds it after a load), and selectable when dead for
 //   Revivify's minute. An OnDeath that changed its flags (keeping it for a story, or SetIsDestroyable(TRUE, ...) of its
 //   own): the engine's decay queued as the engine would have - the module's. Made Lootable: the engine's bag, as ever.
 //   An OnDeath that destroys the body: its DestroyObject takes it (and makes its bag), as it would have.
