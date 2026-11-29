@@ -17,6 +17,7 @@ struct KeptDeath {
   int raiseable = 0;
   int selectable = 0;
   int lootable = 0;
+  bool held_loot = false;  // #194: a kept body holding its loot - its Lootable cleared for the call (no second bag)
 };
 
 // Before and after the engine's death, from rules_dying.cpp's OnApplyDeath hook (the one hook on it).

@@ -131,6 +131,16 @@ TEST(BodyKeepingBagAndClick) {
   CHECK_EQ(ClickableNow(5000, 10000), true);  // a clock behind the death: still its minute
 }
 
+TEST(BodyKeepingTheBodyIsTheContainer) {
+  // #194: clickable while it holds its loot (a click opens it), and in Revivify's minute.
+  CHECK_EQ(KeptBodyClickable(70000, 10000, true, false), true);    // the minute's last moment, nothing to loot
+  CHECK_EQ(KeptBodyClickable(70001, 10000, true, false), false);   // after it, nothing to loot: not clickable
+  CHECK_EQ(KeptBodyClickable(70001, 10000, true, true), true);     // after it, still holding its loot
+  CHECK_EQ(KeptBodyClickable(900000, 10000, true, true), true);
+  CHECK_EQ(KeptBodyClickable(10000, 10000, false, false), false);  // found again after a load: no minute
+  CHECK_EQ(KeptBodyClickable(10000, 10000, false, true), true);    // ... but its loot
+}
+
 TEST(BodyKeepingCapLetsTheOldestGo) {
   CHECK_EQ(kKeptBodiesPerArea, 40);  // C2: "40 max for now"
   KeptBodies bodies;
