@@ -741,7 +741,7 @@ mastery.nwn_none_focus | generated | nwn5e: weapon mastery (NWN mode): your clas
 perception.hidden_search | generated | nwn5e: hidden - Stealth {total} (d20 {roll} {bonus}); enemies that search roll Perception against it
 perception.stealth_kept | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}), kept while you stay hidden
 perception.looks_your_way | generated | looks your way (Perception {perception} against your Stealth {stealth}; it finds you on an equal total or more)
-perception.looks_its_way | generated | looks its way (Perception {perception} against its Stealth {stealth}; it finds it on an equal total or more)
+perception.looks_its_way | generated | looks its way (Perception {perception} against the hider's Stealth {stealth}; found on an equal total or more)
 perception.stealth_hidden | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}) - hidden; that roll holds while you stay hidden
 perception.stealth_not_hidden | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}) - below 15, you are not hidden (stop and hide again to retry)
 perception.reliable_talent | generated | {line} - Reliable Talent: your d20 of {rolled} counts as 10

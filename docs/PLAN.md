@@ -8149,7 +8149,10 @@ even 2 meters in front of them"):* no code fault found; the rows expected the wr
   "<name> looks your way (Perception N against your Stealth M; it finds you on an equal total or more): you stay
   hidden" - SpotTotals, the sum SpotMargin always made (passive 10 or 5, Perception, the area's term, +-5 still, the
   light), catalogue keys perception.looks_your_way / looks_its_way (generated, docs/TEXT-REVIEW.md); in darkness it
-  can't see by, the old line. Test AnEqualTotalFindsAHider; 2 of 2 mutations caught; test.bat 815 ok.
+  can't see by, the old line. Test AnEqualTotalFindsAHider; 2 of 2 mutations caught; test.bat 815 ok. The review's
+  points: the totals only for a look the engine scored (its sight range or line decided before, the old line); the
+  catalogue text cut to the buffer, no quote or backslash into the script. Left: hearing's distance term (a float, a
+  third of the metres) makes its "equal" approximate - hearing only sends a guard to look, never finds.
 *Open (the owner's):* (1) low obstacles - keep the six points (a waist-high table or crate gives no cover), or spread
 the points over the body's height so one right behind such an obstacle gives Half; (2) Total Cover in an area -
 SRD 5.2.1: "If all straight lines extending from the point of origin to a location in the area of effect are blocked,

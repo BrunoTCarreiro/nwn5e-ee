@@ -187,8 +187,6 @@ TEST(AHiderOutsideTheConeIsNeverSeen) {
   CHECK_EQ(HiderSeen(true, false, false, false), false);
 }
 
-// SK5 G and #9 (2026-11-22, light-drawn cones). Breaks caught: bright or dim off their terms, darkness seen without
-// darkvision or the light-drawn cone, darkvision or the cone not seeing darkness (at -5).
 // 2026-11-29 (owner: "go with your recommendations" - ties): an equal total finds a hider (SRD 5.2.1: "equals or
 // exceeds"); the engine's strict check with kMeetsTheDc agrees for every pair.
 TEST(AnEqualTotalFindsAHider) {
@@ -203,6 +201,8 @@ TEST(AnEqualTotalFindsAHider) {
   CHECK_EQ(disagree, 0);
 }
 
+// SK5 G and #9 (2026-11-22, light-drawn cones). Breaks caught: bright or dim off their terms, darkness seen without
+// darkvision or the light-drawn cone, darkvision or the cone not seeing darkness (at -5).
 TEST(HiderLightTermInsideTheLightCone) {
   CHECK_EQ(HiderLightTerm(2, false, false), 0);
   CHECK_EQ(HiderLightTerm(1, false, false), -5);

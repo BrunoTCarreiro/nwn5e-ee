@@ -885,7 +885,7 @@ bool InVisionCone(void* observer, void* hider, int degrees) {
 // and again when the result changes): a searcher's d20 or a calm look's passive
 // score (its Spot die +0x7c6: the d20, or 10 / 5) and its Perception. Only a
 // hostile's; one that finds the character takes it out of stealth mode (F).
-void TellCheck(void* observer, void* hider, int found, bool searching, bool up_close) {
+void TellCheck(void* observer, void* hider, int found, bool searching, bool up_close, bool scored) {
   const uint64_t key = static_cast<uint64_t>(IdOf(observer)) << 32 | IdOf(hider);
   const auto it = g_told.find(key);
   if (it != g_told.end() && it->second == found) return;
@@ -905,11 +905,17 @@ void TellCheck(void* observer, void* hider, int found, bool searching, bool up_c
     // both totals the look weighs (SpotTotals), found when its total equals or exceeds yours.
     int perception = 0, stealth = 0;
     bool unseen = false;
-    if (SpotTotals(observer, hider, &perception, &stealth, &unseen) && !unseen) {
-      const std::string line =
+    // Only a look the engine scored (not one its sight range or line decided first): the totals are what it weighed.
+    if (scored && SpotTotals(observer, hider, &perception, &stealth, &unseen) && !unseen) {
+      std::string line =
           PlayerText(player ? "perception.looks_your_way" : "perception.looks_its_way",
                      {{"perception", std::to_string(perception)}, {"stealth", std::to_string(stealth)}});
-      sprintf_s(how, "%s", line.c_str());
+      // Into a script's string literal: no quote or backslash from the catalogue's text, cut to the buffer.
+      std::string safe;
+      for (char c : line) {
+        if (c != '"' && c != '\\') safe += c;
+      }
+      _snprintf_s(how, sizeof(how), _TRUNCATE, "%s", safe.c_str());
     } else {
       sprintf_s(how, player ? "looks your way (passive Perception %d)" : "looks its way (passive Perception %d)",
                 die + skill);
@@ -1033,7 +1039,7 @@ int Detection(DetectionFn original, bool spot, void* observer, void* target, int
   }
   if (spot) result = rules::HiderSeen(in_cone, engine_saw, lit_enough, close) ? 1 : 0;
   if (spot && g_config.hiders_need_search && (in_cone || result) && PartyHider(target)) {
-    TellCheck(observer, target, result, searching, close);
+    TellCheck(observer, target, result, searching, close, scored);
   }
   // #133: where it heard a hider - a search goes there (UnseenHiderSearch).
   if (!spot && result && Hiding(target)) {
@@ -1431,8 +1437,9 @@ bool HiddenByStealth(void* creature) {
 // minus the hider's kept Stealth total. No size term (0.35.0, RB3): the engine
 // adds one to the observer's score and PerceptionSkill cancels it on the
 // hider's side, so the check weighs none - 0.34.0 added it on the hider's side
-// only, 4 or 8 points off against a smaller or larger observer. Over 0: inside
-// its cone it sees the hider. False when there's nothing to weigh.
+// only, 4 or 8 points off against a smaller or larger observer. SpotTotals gives
+// the two totals (false when there's nothing to weigh); SpotMargin their margin
+// (below).
 namespace {
 
 constexpr size_t kAreaSpotModifier = 0x21c;  // int32, the area's Spot modifier
