@@ -4232,7 +4232,11 @@ death from rules_dying.cpp's OnApplyDeath hook (the one hook on it: MinHook take
   damage kill came to OnApplyDeath dead, and the engine's own decay ran (the bag at 5 s, the body deleted). Only an
   EffectDeath at full HP (`!spawn ... dies`) was kept. Now a second death is one on a body nwn5e keeps already: its
   decay put off again and the body still kept as it was (its death's time, bag and belongings; not a gory one, which
-  leaves no body). Test BodyKeepingSecondDeath; 4 of 4 mutations caught; test.bat 814 ok.
+  leaves no body). The review's points: a marked body after a load, before it's found again, counts as kept (no
+  second record over its notes); a body whose death went to its module (n5kb_mod) is never kept again; a body forgotten
+  in its clickable minute gets its click back as it was. Left: a body revived and killed again within the same second
+  is still kept from its first death (its Revivify minute and bag timed from it) - a hook on the raising would see it.
+  Test BodyKeepingSecondDeath; 5 of 5 mutations caught; test.bat 814 ok.
 - *Asked (each explained first; the recommendation last):*
   - **KB-1 How long a kept body can be clicked.** Clicking it is Revivify's way (the ground within 5 feet works too);
     a clickable body lies over its bag and takes the click meant for it. Built: clickable for Revivify's minute, then

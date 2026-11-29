@@ -106,6 +106,7 @@ constexpr const char* kVarKept = "n5kb_kept";        // 1: a body nwn5e keeps (s
 constexpr const char* kVarBagged = "n5kb_bag";       // 1 once its bag was made
 constexpr const char* kVarSelectable = "n5kb_sel";   // its selectable-when-dead flag before nwn5e's
 constexpr const char* kVarAreas = "n5kb_areas";      // the module's areas, for the look after a load
+constexpr const char* kVarModules = "n5kb_mod";      // 1: a death of it went to its module - never kept again
 constexpr const char* kGoneScript = "n5_kb_gone";    // `!spawn ... gone`: an OnDeath that destroys its body
 
 constexpr ULONGLONG kTickMs = 1000;
@@ -276,11 +277,18 @@ void Release(uint32_t id, const char* why) {
   if (LogSlot()) Log("kept bodies: 0x%08X let go - %s%s", id, why, queued ? "" : " (its destroy NOT queued)");
 }
 
+// The module's now (a script changed its flags): forgotten, its marks gone, its click as it was, never kept again.
 void Forget(uint32_t id, const char* why) {
+  const auto it = g_bodies.find(id);
+  const Body body = it != g_bodies.end() ? it->second : Body{};
   g_kept.Forget(id);
   g_bodies.erase(id);
   if (void* creature = CreatureById(id)) {
+    if (body.clickable && Field<int32_t>(creature, kSelectableDead) == 1) {
+      SetField<int32_t>(creature, kSelectableDead, body.selectable);
+    }
     engine::SetLocalInt(creature, kVarKept, 0);
+    engine::SetLocalInt(creature, kVarModules, 1);
     Run(kForgetMarks, id, "a body's marks");
   }
   if (LogSlot()) Log("kept bodies: 0x%08X no longer kept - %s", id, why);
@@ -524,7 +532,9 @@ KeptDeath KeptBodyBeforeDeath(void* object, void* effect, int load_game) {
   if (!creature) return kept;  // a door's or a placeable's death
   rules::DyingBody body;
   body.load_game = load_game != 0;
-  body.kept = g_kept.Has(id);  // not IsDead: a damage kill comes here at 0 HP already (above)
+  // Not IsDead: a damage kill comes here at 0 HP already (above). Its mark too: after a load, before it's found again.
+  body.kept = g_kept.Has(id) || engine::GetLocalInt(creature, kVarKept) == 1;
+  body.modules = engine::GetLocalInt(creature, kVarModules) == 1;
   body.player = Field<int32_t>(creature, ee::kCreatureIsPlayerCharacter) != 0;
   const uint32_t master = Field<uint32_t>(creature, ee::kCreatureMaster);
   body.associate = Field<uint16_t>(creature, ee::kCreatureAssociateType) != 0 ||
@@ -573,7 +583,11 @@ void KeptBodyAfterDeath(void* object, void* effect, const KeptDeath& before) {
     case rules::AfterDeath::kEnginesDecay: {
       const uint32_t creator = effect ? effects::Creator(effect) : before.id;
       const bool queued = QueueDestroy(before.id, before.decay_ms, creator);
-      if (before.kept) Forget(before.id, "a second death's OnDeath changed its flags - the module's");
+      if (before.kept) {
+        Forget(before.id, "its flags changed since it was kept (a script, its OnDeath) - the module's");
+      } else {
+        engine::SetLocalInt(creature, kVarModules, 1);
+      }
       if (LogSlot()) {
         Log("kept bodies: 0x%08X - its OnDeath changed its flags (destroyable %d, raiseable %d, selectable %d, "
             "Lootable %d): the module's, the engine's decay in %u ms%s",

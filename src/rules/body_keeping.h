@@ -24,6 +24,7 @@ constexpr int kKeptBodiesPerArea = 40;
 struct DyingBody {
   bool load_game = false;     // the effect put back as a saved game loads
   bool kept = false;          // nwn5e keeps its body already: a second death on it
+  bool modules = false;       // an earlier death of it went to its module (its OnDeath, a script changed its flags)
   bool player = false;        // a player character (or a possessed familiar)
   bool associate = false;     // henchman, companion, familiar, summon, dominated...: their own death scripts
   bool destroyable = true;    // SetIsDestroyable(FALSE) before the death: a module keeps the body
@@ -33,7 +34,8 @@ struct DyingBody {
   bool in_area = false;
 };
 // nwn5e takes the death over: the engine's decay is put off for its call (and nwn5e decides after it). A kept body's
-// second death too (unless gory): its decay put off again, so the engine doesn't delete it.
+// second death too (unless gory): its decay put off again, so the engine doesn't delete it. A body whose earlier
+// death went to its module stays the module's.
 bool TakesOverDeath(const DyingBody& body);
 
 // The same creature after the engine's death, for a death nwn5e took over.

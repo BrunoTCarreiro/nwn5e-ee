@@ -7,7 +7,9 @@
 namespace rules {
 
 bool TakesOverDeath(const DyingBody& body) {
-  if (body.load_game || body.player || body.associate || body.spectacular || !body.in_area) return false;
+  if (body.load_game || body.player || body.associate || body.modules || body.spectacular || !body.in_area) {
+    return false;
+  }
   if (body.kept) return true;
   return body.destroyable && !body.lootable && body.engine_decays;
 }

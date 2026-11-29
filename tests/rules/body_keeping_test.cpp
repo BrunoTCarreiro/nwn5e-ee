@@ -70,6 +70,14 @@ TEST(BodyKeepingSecondDeath) {
   body = kept;
   body.in_area = false;
   CHECK_EQ(TakesOverDeath(body), false);
+  // An earlier death went to its module (its OnDeath, a script changed its flags): the module's still, kept or not.
+  body = kept;
+  body.modules = true;
+  CHECK_EQ(TakesOverDeath(body), false);
+  body.kept = false;
+  CHECK_EQ(TakesOverDeath(body), false);
+  body.modules = false;
+  CHECK_EQ(TakesOverDeath(body), true);
 
   DeadBody dead;
   dead.dead = true;
