@@ -113,20 +113,21 @@ TEST(ConeSliceReachRoundsDownToTheWall) {
 }
 
 // Breaks caught: the front ten off #9 part 1's rows, the others overlapping them or each other, the last row past
-// 4179, a row read back as another slice, a bad part given a row.
+// 3955 (four colours since #193), a row read back as another slice, a bad part given a row.
 TEST(ConeSliceRowsRoundTrip) {
   CHECK_EQ(ConeSliceRow(0, 7, 0), 2260);    // part 1's position 0 (-75 .. -60)
   CHECK_EQ(ConeSliceRow(0, 7, 15), 2275);
   CHECK_EQ(ConeSliceRow(0, 8, 0), 2276);
   CHECK_EQ(ConeSliceRow(1, 7, 0), 2420);
-  CHECK_EQ(ConeSliceRow(4, 16, 15), 3059);
+  CHECK_EQ(ConeSliceRow(3, 16, 15), 2899);
+  CHECK_EQ(kConeSliceRowLast, 2899);
   CHECK_EQ(ConeSliceRow(0, 0, 0), 3060);    // the sweep's
   CHECK_EQ(ConeSliceRow(0, 6, 15), 3171);
   CHECK_EQ(ConeSliceRow(0, 17, 0), 3172);
   CHECK_EQ(ConeSliceRow(1, 0, 0), 3284);
-  CHECK_EQ(ConeSliceRow(4, 23, 15), 4179);
-  CHECK_EQ(kConeSliceRearRowLast, 4179);
-  CHECK_EQ(ConeSliceRow(5, 0, 0), 0);
+  CHECK_EQ(ConeSliceRow(3, 23, 15), 3955);
+  CHECK_EQ(kConeSliceRearRowLast, 3955);
+  CHECK_EQ(ConeSliceRow(4, 0, 0), 0);  // no fifth colour since #193
   CHECK_EQ(ConeSliceRow(0, 24, 0), 0);
   CHECK_EQ(ConeSliceRow(0, 0, 16), 0);
   CHECK_EQ(ConeSliceRow(-1, 0, 0), 0);
@@ -138,7 +139,7 @@ TEST(ConeSliceRowsRoundTrip) {
         const int row = ConeSliceRow(c, k, i);
         int cc = -1, kk = -1, ii = -1;
         if (!ConeSliceRowParts(row, &cc, &kk, &ii) || cc != c || kk != k || ii != i) ++bad;
-        if (row < 2260 || row > 4179) ++out;
+        if (row < 2260 || (row > 2899 && row < 3060) || row > 3955) ++out;
       }
     }
   }
@@ -146,7 +147,31 @@ TEST(ConeSliceRowsRoundTrip) {
   CHECK_EQ(out, 0);
   int c = 0, k = 0, i = 0;
   CHECK_EQ(ConeSliceRowParts(2259, &c, &k, &i), false);
-  CHECK_EQ(ConeSliceRowParts(4180, &c, &k, &i), false);
+  CHECK_EQ(ConeSliceRowParts(2900, &c, &k, &i), false);
+  CHECK_EQ(ConeSliceRowParts(3059, &c, &k, &i), false);
+  CHECK_EQ(ConeSliceRowParts(3956, &c, &k, &i), false);
+}
+
+// #193 (owner, 2026-11-29): the colours as the danger of being seen - green no chance (a searching d20 of 20 falls
+// short), yellow a searching enemy needs 16-20, orange 11-15, red a calm look sees. Breaks caught: any cut-off moved
+// by one either way (-10 / -9, -5 / -4, 0 / 1), a tier dropped or swapped, the light's unseen (-100) not green.
+TEST(ConeColoursAreTheDangerOfBeingSeen) {
+  CHECK_EQ(ConeColourOf(-100), kConeGreen);  // SpotMargin when the light hides the hider
+  CHECK_EQ(ConeColourOf(-11), kConeGreen);
+  CHECK_EQ(ConeColourOf(-10), kConeGreen);
+  CHECK_EQ(ConeColourOf(-9), kConeYellow);
+  CHECK_EQ(ConeColourOf(-7), kConeYellow);
+  CHECK_EQ(ConeColourOf(-5), kConeYellow);
+  CHECK_EQ(ConeColourOf(-4), kConeOrange);
+  CHECK_EQ(ConeColourOf(-2), kConeOrange);
+  CHECK_EQ(ConeColourOf(0), kConeOrange);
+  CHECK_EQ(ConeColourOf(1), kConeRed);
+  CHECK_EQ(ConeColourOf(6), kConeRed);
+  CHECK_EQ(ConeColourOf(40), kConeRed);
+  // Four distinct colours, each a slice row of its own, in order of danger.
+  CHECK_EQ(kConeGreen < kConeYellow && kConeYellow < kConeOrange && kConeOrange < kConeRed, true);
+  CHECK_EQ(kConeRed, kConeSliceColours - 1);
+  CHECK_EQ(ConeSliceRow(kConeRed, 12, 0) != 0, true);
 }
 
 // The rule and the drawing agree. Breaks caught: a hider past its slice's length seen, one in an undrawn slice seen,
@@ -154,9 +179,9 @@ TEST(ConeSliceRowsRoundTrip) {
 TEST(ConeSlicesDecideWhatTheRuleSees) {
   int rows[kConeSlicePositions] = {};
   // A 90-degree cone (positions 9-14), red: 20 m but for slices 12 (cut at 3 m: a wall ahead-left) and 13 (8 m).
-  for (int k = 9; k <= 14; ++k) rows[k] = ConeSliceRow(4, k, ConeSliceLengthAtMost(20.0f));
-  rows[12] = ConeSliceRow(4, 12, ConeSliceLengthAtMost(3.4f));
-  rows[13] = ConeSliceRow(4, 13, ConeSliceLengthAtMost(8.0f));
+  for (int k = 9; k <= 14; ++k) rows[k] = ConeSliceRow(kConeRed, k, ConeSliceLengthAtMost(20.0f));
+  rows[12] = ConeSliceRow(kConeRed, 12, ConeSliceLengthAtMost(3.4f));
+  rows[13] = ConeSliceRow(kConeRed, 13, ConeSliceLengthAtMost(8.0f));
   CHECK_EQ(SeenInsideSlices(rows, 5.0f, 2.9f), true);    // in front of the wall
   CHECK_EQ(SeenInsideSlices(rows, 5.0f, 3.0f), true);    // at the slice's end
   CHECK_EQ(SeenInsideSlices(rows, 5.0f, 3.2f), false);   // past where its slice is cut
@@ -167,7 +192,7 @@ TEST(ConeSlicesDecideWhatTheRuleSees) {
   CHECK_EQ(SeenInsideSlices(rows, -5.0f, 20.5f), false);  // past its sight
   CHECK_EQ(SeenInsideSlices(rows, 50.0f, 1.0f), false);  // slice 15: not drawn
   CHECK_EQ(SeenInsideSlices(rows, 179.0f, 1.0f), false);  // behind it
-  rows[10] = ConeSliceRow(4, 9, ConeSliceLengthAtMost(20.0f));  // a row from another position is not this slice's
+  rows[10] = ConeSliceRow(kConeRed, 9, ConeSliceLengthAtMost(20.0f));  // a row from another position is not this slice's
   CHECK_EQ(SeenInsideSlices(rows, -25.0f, 5.0f), false);
   rows[0] = ConeSliceRow(2, 0, ConeSliceLengthAtMost(5.0f));     // behind, a searching cone swung round
   CHECK_EQ(SeenInsideSlices(rows, -178.0f, 4.0f), true);
@@ -177,9 +202,9 @@ TEST(ConeSlicesDecideWhatTheRuleSees) {
   CHECK_EQ(ConeSliceSignature(none), 0);
   const int before = ConeSliceSignature(rows);
   CHECK_EQ(before != 0, true);
-  rows[13] = ConeSliceRow(4, 13, ConeSliceLengthAtMost(10.0f));
+  rows[13] = ConeSliceRow(kConeRed, 13, ConeSliceLengthAtMost(10.0f));
   CHECK_EQ(ConeSliceSignature(rows) != before, true);
-  rows[13] = ConeSliceRow(3, 13, ConeSliceLengthAtMost(10.0f));  // the colour alone
+  rows[13] = ConeSliceRow(kConeOrange, 13, ConeSliceLengthAtMost(10.0f));  // the colour alone
   const int orange = ConeSliceSignature(rows);
   CHECK_EQ(orange != before && orange != 0, true);
 }

@@ -78,6 +78,13 @@ int ConeSliceReach(int top, int hint, const std::function<bool(int)>& clear) {
   return clear_to;
 }
 
+int ConeColourOf(int margin) {
+  if (margin >= 1) return kConeRed;
+  if (margin >= -4) return kConeOrange;
+  if (margin >= -9) return kConeYellow;
+  return kConeGreen;
+}
+
 int ConeSliceRow(int colour, int position, int length_index) {
   if (colour < 0 || colour >= kConeSliceColours || position < 0 || position >= kConeSlicePositions ||
       length_index < 0 || length_index >= kConeSliceLengthCount) {

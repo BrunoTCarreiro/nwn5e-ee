@@ -1,5 +1,5 @@
 #MAXMODEL ASCII
-# nwn5e (tools/data/stealth_rings.py): a filled 120-degree vision cone 5 m deep, colour 3 (0 yellow: very unlikely to see the hider - 4 red: very likely) (stealth_watch.cpp). nwn5e's own art.
+# nwn5e (tools/data/stealth_rings.py): a filled 120-degree vision cone 5 m deep, colour 3 (0 green: no chance to see the hider - 3 red: seen) (stealth_watch.cpp). nwn5e's own art.
 newmodel n5_rc3_120_5
 setsupermodel n5_rc3_120_5 NULL
 classification effect

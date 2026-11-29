@@ -44,6 +44,12 @@
 //   a look inside its cone, or up close - takes it out of stealth mode (on the
 //   next script tick, not inside the engine's detection), told why; its
 //   markers, rings and cones go with it (stealth_watch.cpp). found_ends_hiding;
+//   a red cone finds at once (#193; owner, 2026-11-29: "red where there should
+//   be no need for a roll and the player should be detected immediately"): a
+//   calm hostile whose look sees the hider (SpotMargin 1+, its cone red) with
+//   the hider inside its cone as drawn looks now, within the watch's second,
+//   not on the engine's own detection timer (LookForHiderNow: this same check);
+//   with found_ends_hiding off it changes nothing;
 // - light (G; owner, 2026-10-25: "explore if we can make it so that
 //   environmental light sources can increase detection" - "do the sensible
 //   distances"): the light where a hiding player character stands - bright, dim
@@ -258,6 +264,10 @@ thread_local int t_die = -1;              // its Spot / Listen die this 6 s
 thread_local void* t_observer = nullptr;  // the detection check's observer
 thread_local void* t_target = nullptr;    // ... and its target
 thread_local bool t_scored = false;       // that check got as far as its score
+// #193: LookForHiderNow's look - its observer and hider while it runs, and whether its sight check found the hider.
+thread_local void* t_look_observer = nullptr;
+thread_local void* t_look_hider = nullptr;
+thread_local bool t_look_found = false;
 
 bool LogSlot() { return g_config.log_attacks && g_log_lines < 400 && ++g_log_lines; }
 uint32_t IdOf(const void* object) { return Field<uint32_t>(object, ee::kObjectId); }
@@ -1038,6 +1048,7 @@ int Detection(DetectionFn original, bool spot, void* observer, void* target, int
     sprintf_s(up_close, "; found up close: %.1f m in front, clear line, inside its cone", metres);
   }
   if (spot) result = rules::HiderSeen(in_cone, engine_saw, lit_enough, close) ? 1 : 0;
+  if (spot && result && observer == t_look_observer && target == t_look_hider) t_look_found = true;  // #193
   if (spot && g_config.hiders_need_search && (in_cone || result) && PartyHider(target)) {
     TellCheck(observer, target, result, searching, close, scored);
   }
@@ -1518,6 +1529,32 @@ bool SpotMargin(void* observer, void* hider, int* margin) {
   if (!SpotTotals(observer, hider, &perception, &stealth, &unseen)) return false;
   *margin = unseen ? -100 : perception + rules::kMeetsTheDc - stealth;
   return true;
+}
+
+// #193 (owner, 2026-11-29: "red where there should be no need for a roll and the player should be detected
+// immediately"): a calm hostile whose red cone holds the hider (stealth_watch.cpp) looks now, not at the engine's next
+// detection: its own perception update of the hider, the stealth checks forced (#129's PerceiveHiderNow, for one
+// observer) - the same check as a look on the engine's timer: its sight range and line, the passive Perception
+// against the kept Stealth total, the cone as drawn, cover and light (Detection), and a find told and ending the hide
+// (TellCheck, found_ends_hiding); its visible list and perception event follow. True when its sight check found it.
+bool LookForHiderNow(void* observer, void* hider) {
+  static const auto update = reinterpret_cast<PerceptionUpdateFn>(EngineExport(kDoPerceptionUpdateOnCreature));
+  if (!update || !g_spot_detection || !observer || !hider || !Hiding(hider)) return false;
+  void* outer = t_rechecked_hider;
+  void* outer_observer = t_look_observer;
+  void* outer_hider = t_look_hider;
+  const bool outer_found = t_look_found;
+  t_rechecked_hider = StatsOf(hider);
+  t_look_observer = observer;
+  t_look_hider = hider;
+  t_look_found = false;
+  update(observer, hider, 1);
+  const bool found = t_look_found;
+  t_rechecked_hider = outer;
+  t_look_observer = outer_observer;
+  t_look_hider = outer_hider;
+  t_look_found = outer_found;
+  return found;
 }
 
 // G (stealth_watch.cpp): a light it carries itself - a torch, a light item, the Light spell.

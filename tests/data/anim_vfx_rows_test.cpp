@@ -83,14 +83,21 @@ TEST(VisualEffectsRowFilesNeverShareARow) {
     CHECK_EQ(owner.count(row) == 1 && owner[row] == "visualeffects.debris.txt", true);
   }
   CHECK_EQ(owner.count(2259), 0u);
-  // #9 c's cone slices (tools/data/stealth_rings.py): 800 rows from 2260, a file of their own
+  // #9 c's cone slices (tools/data/stealth_rings.py): 640 rows from 2260 (four colours since #193), a file of their own;
+  // 2900-3059 free since
   int slices = 0;
-  for (int row = 2260; row <= 3059; ++row) slices += owner.count(row) == 1 && owner[row] == "visualeffects.slices.txt";
-  CHECK_EQ(slices, 800);
-  // ... and the sweeping cone's other 14 positions (#9, 2026-11-22): 1120 rows from 3060, a file of their own
+  for (int row = 2260; row <= 2899; ++row) slices += owner.count(row) == 1 && owner[row] == "visualeffects.slices.txt";
+  CHECK_EQ(slices, 640);
+  int freed = 0;
+  for (int row = 2900; row <= 3059; ++row) freed += static_cast<int>(owner.count(row));
+  CHECK_EQ(freed, 0);
+  // ... and the sweeping cone's other 14 positions (#9, 2026-11-22): 896 rows from 3060 (four colours), a file of their
+  // own; 3956-4179 free since #193
   int sweep = 0;
-  for (int row = 3060; row <= 4179; ++row) sweep += owner.count(row) == 1 && owner[row] == "visualeffects.sweep.txt";
-  CHECK_EQ(sweep, 1120);
+  for (int row = 3060; row <= 3955; ++row) sweep += owner.count(row) == 1 && owner[row] == "visualeffects.sweep.txt";
+  CHECK_EQ(sweep, 896);
+  for (int row = 3956; row <= 4179; ++row) freed += static_cast<int>(owner.count(row));
+  CHECK_EQ(freed, 0);
   // #39's Spiritual Weapon look (the owner, 2026-11-22: "A, make the draft look"): the force as it waits (4180) and its
   // strike (4182), after the sweep, a file of their own; 4181 left free (the flight is spells.2da's projectile).
   for (int row : {4180, 4182}) CHECK_EQ(owner.count(row) == 1 && owner[row] == "visualeffects.spiritweapon.txt", true);
