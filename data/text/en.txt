@@ -953,3 +953,22 @@ test_commands.castat_dead_none | generated | nwn5e: !castat ... dead - no dead c
 test_commands.weather_usage | generated | nwn5e: !weather rain | snow | clear | area - this area's weather (area: back to its own); Call Lightning reads it as it's cast.
 test_commands.weather_storm | generated | nwn5e: test - this area's weather is {weather}: outdoors in a storm, for Call Lightning.
 test_commands.weather_no_storm | generated | nwn5e: test - this area's weather reads {weather}: no storm for Call Lightning (an interior or underground area always reads clear).
+
+# --- The Wizard (#47 build 1a): Arcane Recovery, Memorize Spell ---------------------------------------------------
+wizard.hud_name | srd:Arcane Recovery | Arcane Recovery
+wizard.arcane_recovery_srd | srd:Arcane Recovery | You can regain some of your magical energy by studying your spellbook. When you finish a Short Rest, you can choose expended spell slots to recover. The spell slots can have a combined level equal to no more than half your Wizard level (round up), and none of the slots can be level 6 or higher. For example, if you're a level 4 Wizard, you can recover up to two levels' worth of spell slots, regaining either one level 2 spell slot or two level 1 spell slots.\nOnce you use this feature, you can't do so again until you finish a Long Rest.
+wizard.hud_tooltip | generated | Arcane Recovery: ready - at the end of a Short Rest, regain spent spell slots up to {budget} levels in all (none of level 6 or higher), in the Prepare spells window. Back after a Long Rest.
+wizard.hud_tooltip_used | generated | Arcane Recovery: used - back after a Long Rest.
+wizard.recovery_tab_button | generated | Arcane Recovery
+wizard.recovery_tab | generated | Arcane Recovery - click spent slots to regain them
+wizard.recovery_row | generated | Level {level} spell slot
+wizard.recovery_mark | generated | regain
+wizard.recovery_counts | generated | Arcane Recovery {picked} of {budget} levels
+wizard.recovery_over_budget | generated | That slot is over Arcane Recovery's levels - drop one first.
+wizard.short_rest_recovery | generated | After your Short Rest: Arcane Recovery - pick spent slots on its tab and accept; close the window without a pick and its use is kept.
+wizard.short_rest_memorize | generated | Memorize Spell: you can replace one prepared spell with another from your spellbook, then accept.
+wizard.short_rest_window | generated | Arcane Recovery: the Prepare spells window is open.
+wizard.short_rest_window_memorize | generated | Memorize Spell: the Prepare spells window is open.
+wizard.short_rest_over | generated | nwn5e: you cast a spell - the Short Rest's window closed, nothing changed.
+wizard.recovered | generated | nwn5e: Arcane Recovery - spell slots regained (levels {slots}). It's back after a Long Rest.
+wizard.recovered_henchman | generated | Arcane Recovery: spell slots regained (levels {slots}).

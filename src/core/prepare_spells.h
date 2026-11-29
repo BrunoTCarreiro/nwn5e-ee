@@ -24,6 +24,9 @@ std::vector<std::string> PrepareSpellsReset(void* creature, const std::vector<st
 // had none - so after a profile that set the spells, that window is dropped. The Long Rest's change stays open (the
 // rebuild's rest is one): the radial's Prepare Spells still changes them.
 void PrepareSpellsKeepShut(void* creature);
+// #47 build 1a (Q2 A): a Wizard's Short Rest ended - the window opens for its class slot on the next update (an open
+// one replaced): Arcane Recovery's tab and Memorize Spell's one swap (rules_wizard.cpp).
+void PrepareSpellsOpenShortRest(void* creature, int class_slot);
 
 // Part 3b-2: the player character's Spellbook (single player: the one player character; its book's spell ids), for
 // the client's Spells page. Empty when there is none.

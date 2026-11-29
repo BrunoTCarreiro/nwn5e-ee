@@ -52,8 +52,13 @@
 #include "rules/spell_lists.h"
 #include "rules/spell_slots.h"
 #include "rules/test_profile.h"
+#include "rules/wizard.h"
 
 int ClericExtraCantrips(void* stats, int class_row);  // rules_cleric.cpp (#42: Divine Order's Thaumaturge)
+// rules_wizard.cpp (#47 build 1a): Arcane Recovery's spent slots (levels, highest first; empty when it's spent or
+// there's none) and the picked ones given back.
+std::vector<int> ArcaneRecoveryRowsOf(void* creature, int class_slot);
+bool ApplyArcaneRecovery(void* creature, int class_slot, const std::vector<int>& levels);
 
 namespace {
 
@@ -68,6 +73,7 @@ constexpr const char* kBaseVar = "nwn5e_prepare_base";          // + slot: "c1,2
 constexpr int kTabCantrips = 0;
 constexpr int kTabPrepared = 1;
 constexpr int kTabBook = 2;
+constexpr int kTabRecovery = 3;  // #47: Arcane Recovery, at a Wizard's Short Rest's end
 constexpr int kNwnClassWizard = 10;
 
 using AddKnownFn = void (*)(void* class_info, uint8_t level, uint32_t spell);
@@ -313,6 +319,12 @@ struct Session {
   std::vector<int> shown;                              // the tab's spells, in the list's order
   bool resting = false;                                // opened as a rest began: Accept waits for its end
   bool rest_done = false;
+  // #47 build 1a (Q2 A): opened at a Short Rest's end - Memorize Spell's swap (a Wizard 5+) and Arcane Recovery's
+  // spent slots (their levels, highest first) with the rows picked (indices into them).
+  bool short_rest = false;
+  bool short_rest_over = false;                        // a spell was cast since: the window closes, nothing changed
+  std::vector<int> recovery_rows;
+  std::vector<int> recovery_picked;
   int selected = -1;
   std::string note;                                    // the last click's word
   int token = 0;                                       // its window (a replaced window's events aren't its)
@@ -323,6 +335,7 @@ std::map<uint32_t, Session> g_sessions;
 struct PendingOpen {
   int slot = -1;
   bool resting = false;
+  bool short_rest = false;  // #47: a Wizard's Short Rest's end
 };
 std::map<uint32_t, PendingOpen> g_open_pending;
 constexpr const char* kSeenVar = "nwn5e_prepare_seen";  // on a creature: its lists looked at (saved with it)
@@ -338,8 +351,18 @@ int BookLimit(const Session& s) {
 }
 
 rules::ListChange PreparedChange(void* creature, const Session& s) {
-  return ChangeOpen(creature) || s.resting ? rules::LongRestChange(s.caster.row)
-                                                                : rules::ListChange::kNone;
+  if (ChangeOpen(creature) || s.resting) return rules::LongRestChange(s.caster.row);
+  // #47: Memorize Spell - a Wizard 5+'s one swap at a Short Rest's end.
+  return s.short_rest ? rules::ShortRestChange(s.caster.row, s.caster.level) : rules::ListChange::kNone;
+}
+
+// #47: Arcane Recovery's picked rows, as slot levels.
+std::vector<int> RecoveryLevels(const Session& s) {
+  std::vector<int> levels;
+  for (int index : s.recovery_picked) {
+    if (index >= 0 && index < static_cast<int>(s.recovery_rows.size())) levels.push_back(s.recovery_rows[index]);
+  }
+  return levels;
 }
 
 rules::ListChange CantripChange(void* creature, const Session& s) {
@@ -396,7 +419,7 @@ const char* ChangeWords(rules::ListChange change) {
   }
 }
 
-std::string Layout(bool wizard, bool several) {
+std::string Layout(bool wizard, bool several, bool recovery) {
   using namespace nui;
   const std::string icon =
       "{\"type\":\"button_image\",\"label\":{\"bind\":\"ic\"},\"value\":null,\"id\":\"pi\",\"width\":32.0,"
@@ -415,6 +438,7 @@ std::string Layout(bool wizard, bool several) {
   // be the first one.").
   std::string tabs = wizard ? Sized(Button("t2", Str("Spellbook")), 140.0f) + "," : std::string();
   tabs += Sized(Button("t0", Str("Cantrips")), 140.0f) + "," + Sized(Button("t1", Str("Prepared")), 140.0f);
+  if (recovery) tabs += "," + Sized(Button("t3", Str(PlayerText("wizard.recovery_tab_button"))), 160.0f);
   if (several) tabs += "," + Spacer() + "," + Sized(Button("cls", Str("Next class")), 140.0f);
   const std::string ok =
       "{\"type\":\"button\",\"label\":\"Accept\",\"value\":null,\"id\":\"ok\",\"width\":120.0,"
@@ -436,12 +460,8 @@ std::string JsonString(const std::string& text) {
   return out + "\"";
 }
 
-// The tab's spells and the window's texts.
-void Sync(uint32_t player) {
-  auto found = g_sessions.find(player);
-  void* creature = CreatureById(player);
-  if (found == g_sessions.end() || !creature) return;
-  Session& s = found->second;
+// A spell tab's rows (Cantrips, Prepared, Spellbook).
+void SyncSpellRows(uint32_t player, Session& s) {
   const int row = s.caster.row;
   const int top = TopLevel(row, s.caster.level);
   s.shown.clear();
@@ -493,6 +513,55 @@ void Sync(uint32_t player) {
                      "\"IconResRef\", JsonGetInt(JsonArrayGet(ids, i)))));\n"
                      "NuiSetBind(OBJECT_SELF, " + std::to_string(token) + ", \"ic\", icons);";
   RunScriptChunk(code.c_str(), player);
+}
+
+// #47 build 1a: Arcane Recovery's tab - a row per spent slot (levels 1-5 within the budget, highest first); a row
+// can be ticked while it fits the budget with the others.
+void SyncRecoveryRows(uint32_t player, Session& s) {
+  s.shown.clear();
+  const std::vector<int> picked_levels = RecoveryLevels(s);
+  std::string names = "[", levels = "[", marks = "[", enabled = "[", icons = "[";
+  for (size_t i = 0; i < s.recovery_rows.size(); ++i) {
+    s.shown.push_back(static_cast<int>(i));
+    const int level = s.recovery_rows[i];
+    const bool on = Contains(s.recovery_picked, static_cast<int>(i));
+    const char* sep = i ? "," : "";
+    enabled += std::string(sep) + (on || rules::ArcaneRecoveryFits(picked_levels, level, s.caster.level) ? "true"
+                                                                                                         : "false");
+    names += sep + JsonString(PlayerText("wizard.recovery_row", {{"level", std::to_string(level)}}));
+    levels += sep + JsonString("Level " + std::to_string(level));
+    marks += sep + JsonString(on ? PlayerText("wizard.recovery_mark") : std::string());
+  }
+  names += "]";
+  levels += "]";
+  marks += "]";
+  enabled += "]";
+  NuiSetJson(player, kWindow, "en", enabled);
+  NuiSetJson(player, kWindow, "nm", names);
+  NuiSetJson(player, kWindow, "lv", levels);
+  NuiSetJson(player, kWindow, "mk", marks);
+  NuiSetJson(player, kWindow, "n", std::to_string(s.shown.size()));
+  // Each row's icon: the Wizard's own (classes.2da's Icon), read by the script.
+  const std::string code = "json icons = JsonArray(); string r = Get2DAString(\"classes\", \"Icon\", " +
+                           std::to_string(kNwnClassWizard) + "); int i;\nfor (i = 0; i < " +
+                           std::to_string(s.shown.size()) +
+                           "; i++) icons = JsonArrayInsert(icons, JsonString(r));\nNuiSetBind(OBJECT_SELF, " +
+                           std::to_string(NuiToken(player, kWindow)) + ", \"ic\", icons);";
+  RunScriptChunk(code.c_str(), player);
+}
+
+// The tab's rows and the window's texts.
+void Sync(uint32_t player) {
+  auto found = g_sessions.find(player);
+  void* creature = CreatureById(player);
+  if (found == g_sessions.end() || !creature) return;
+  Session& s = found->second;
+  const int row = s.caster.row;
+  if (s.tab == kTabRecovery) {
+    SyncRecoveryRows(player, s);
+  } else {
+    SyncSpellRows(player, s);
+  }
   // Two lines (0.75.6: one was cut off past "spellbook 10 of"): the class, then the counts. The tab's hint is a
   // one-line label (kept short); the status wraps in its text box.
   const std::string head = std::string(ClassName(row)) + " " + std::to_string(s.caster.level);
@@ -502,10 +571,16 @@ void Sync(uint32_t player) {
   if (row == kNwnClassWizard) {  // 0.83.2 (owner: the labels "don't follow the button order"): the tabs' order
     counts = "Spellbook " + std::to_string(s.book.size()) + " of " + std::to_string(BookLimit(s)) + "    " + counts;
   }
-  const char* tab = s.tab == kTabCantrips ? "Cantrips you know - click one to pick or drop it"
-                    : s.tab == kTabBook   ? "Spellbook - click a spell to add it (it stays in the book)"
-                    : rules::PreparesFromSpellbook(row) ? "Prepared spells - from your spellbook"
-                                                        : "Prepared spells - from your class's list";
+  if (!s.recovery_rows.empty()) {  // #47: Arcane Recovery's slot levels picked of its budget
+    counts += "    " + PlayerText("wizard.recovery_counts",
+                              {{"picked", std::to_string(rules::SlotLevelsPicked(RecoveryLevels(s)))},
+                               {"budget", std::to_string(rules::ArcaneRecoveryBudget(s.caster.level))}});
+  }
+  const std::string tab = s.tab == kTabRecovery ? PlayerText("wizard.recovery_tab")
+                          : s.tab == kTabCantrips ? "Cantrips you know - click one to pick or drop it"
+                          : s.tab == kTabBook     ? "Spellbook - click a spell to add it (it stays in the book)"
+                          : rules::PreparesFromSpellbook(row) ? "Prepared spells - from your spellbook"
+                                                              : "Prepared spells - from your class's list";
   std::string status;
   if (Waiting(s)) {
     status = "Resting. You can change your spells now; Accept is ready once the rest is complete.";
@@ -515,6 +590,11 @@ void Sync(uint32_t player) {
              (rules::LongRestCantripChange(row) != rules::ListChange::kNone ? "; and one cantrip" : "") +
              " - in this window; once you accept, cancel or close it, the change is over until your next Long "
              "Rest.";
+  } else if (s.short_rest) {  // #47: Memorize Spell (a Wizard 5+), Arcane Recovery
+    const bool memorize = rules::ShortRestChange(row, s.caster.level) != rules::ListChange::kNone;
+    if (!s.recovery_rows.empty()) status = PlayerText("wizard.short_rest_recovery");
+    if (memorize) status += (status.empty() ? "" : " ") + PlayerText("wizard.short_rest_memorize");
+    if (status.empty()) status = "Fill empty places now; prepared spells change after a Long Rest.";
   } else {
     status = "Fill empty places now; prepared spells change after a Long Rest.";
   }
@@ -539,7 +619,7 @@ void ShowDescription(uint32_t player, int spell) {
   RunScriptChunk(code.c_str(), player);
 }
 
-void Open(uint32_t player, int slot, bool resting) {
+void Open(uint32_t player, int slot, bool resting, bool short_rest = false) {
   void* creature = CreatureById(player);
   void* stats = StatsOf(creature);
   if (!stats) return;
@@ -556,6 +636,8 @@ void Open(uint32_t player, int slot, bool resting) {
   s.caster = *caster;
   s.extra_cantrips = ClericExtraCantrips(stats, s.caster.row);
   s.resting = resting;
+  s.short_rest = short_rest;
+  if (short_rest && s.caster.row == kNwnClassWizard) s.recovery_rows = ArcaneRecoveryRowsOf(creature, s.caster.slot);
   s.cantrips = Known(stats, s.caster.slot, 0);
   s.prepared = KnownFrom(stats, s.caster.slot, 1, 9);
   if (s.caster.row == kNwnClassWizard) s.book = s.start_book = Book(creature);
@@ -570,8 +652,10 @@ void Open(uint32_t player, int slot, bool resting) {
   if (s.prepared.empty() && !s.cantrips.empty() && CantripLimit(s) > 0) s.tab = kTabPrepared;
   if (s.cantrips.empty() && CantripLimit(s) > 0) s.tab = kTabCantrips;
   if (s.caster.row == kNwnClassWizard && static_cast<int>(s.book.size()) < BookLimit(s)) s.tab = kTabBook;
+  if (!s.recovery_rows.empty()) s.tab = kTabRecovery;  // #47: a Short Rest's Arcane Recovery first
   g_sessions[player] = s;
-  const int token = NuiOpen(player, kWindow, Layout(s.caster.row == kNwnClassWizard, casters.size() > 1));
+  const int token = NuiOpen(player, kWindow, Layout(s.caster.row == kNwnClassWizard, casters.size() > 1,
+                                                    !s.recovery_rows.empty()));
   if (!token) {
     g_sessions.erase(player);
     return;
@@ -579,9 +663,15 @@ void Open(uint32_t player, int slot, bool resting) {
   g_sessions[player].token = token;
   Sync(player);
   if (LogLine()) {
-    Log("prepare: 0x%08X window opened - %s %d%s, cantrips %zu, prepared %zu%s", player, ClassName(s.caster.row),
-        s.caster.level, resting ? " (a rest began)" : "", s.cantrips.size(), s.prepared.size(),
-        ChangeOpen(creature) ? ", a Long Rest's change open" : "");
+    Log("prepare: 0x%08X window opened - %s %d%s%s, cantrips %zu, prepared %zu%s", player, ClassName(s.caster.row),
+        s.caster.level, resting ? " (a rest began)" : "", short_rest ? " (a Short Rest ended)" : "",
+        s.cantrips.size(), s.prepared.size(), ChangeOpen(creature) ? ", a Long Rest's change open" : "");
+    if (!s.recovery_rows.empty()) {
+      std::string rows;
+      for (int level : s.recovery_rows) rows += (rows.empty() ? "" : ",") + std::to_string(level);
+      Log("prepare: 0x%08X Arcane Recovery offered - spent slots %s, budget %d", player, rows.c_str(),
+          rules::ArcaneRecoveryBudget(s.caster.level));
+    }
   }
 }
 
@@ -611,6 +701,13 @@ void Commit(uint32_t player) {
     if (e && !Contains(prepared, id)) g_add_known(info, static_cast<uint8_t>(e->level), static_cast<uint32_t>(id)), ++added;
   }
   if (s.caster.row == kNwnClassWizard && s.book != s.start_book) WriteBook(creature, s.book);
+  // #47: Arcane Recovery's picked slots back (the use spent only when one is picked).
+  const std::vector<int> recovered = RecoveryLevels(s);
+  if (!recovered.empty() && ApplyArcaneRecovery(creature, s.caster.slot, recovered)) {
+    std::string slots;
+    for (int level : recovered) slots += (slots.empty() ? "" : ", ") + std::to_string(level);
+    TellPlayer(player, PlayerText("wizard.recovered", {{"slots", slots}}));
+  }
   if (LogLine()) {
     Log("prepare: 0x%08X accepted - %s: cantrips %zu, prepared %zu (+%d -%d)%s", player, ClassName(s.caster.row),
         s.cantrips.size(), s.prepared.size(), added, removed,
@@ -627,6 +724,19 @@ void Toggle(uint32_t player, int index) {
   const int id = s.shown[index];
   s.selected = id;
   s.note.clear();
+  if (s.tab == kTabRecovery) {  // #47: a spent slot ticked or unticked, within the budget
+    auto at = std::find(s.recovery_picked.begin(), s.recovery_picked.end(), index);
+    if (at != s.recovery_picked.end()) {
+      s.recovery_picked.erase(at);
+    } else if (rules::ArcaneRecoveryFits(RecoveryLevels(s), s.recovery_rows[index], s.caster.level)) {
+      s.recovery_picked.push_back(index);
+    } else {
+      s.note = PlayerText("wizard.recovery_over_budget");
+    }
+    Sync(player);
+    NuiSetTexts(player, kWindow, {{"desc", PlayerText("wizard.arcane_recovery_srd")}});
+    return;
+  }
   std::vector<int>* list = s.tab == kTabCantrips ? &s.cantrips : s.tab == kTabBook ? &s.book : &s.prepared;
   const int limit = s.tab == kTabCantrips ? CantripLimit(s) : s.tab == kTabBook ? BookLimit(s) : PreparedLimit(s);
   auto at = std::find(list->begin(), list->end(), id);
@@ -677,7 +787,7 @@ void OnEvent(const NuiEvent& event) {
     for (size_t i = 0; i < casters.size(); ++i) {
       if (casters[i].slot == s.caster.slot && i + 1 < casters.size()) next = casters[i + 1].slot;
     }
-    g_open_pending[event.player] = {next, Waiting(s)};  // NuiOpen replaces the window on the next update
+    g_open_pending[event.player] = {next, Waiting(s), s.short_rest};  // NuiOpen replaces it on the next update
     g_sessions.erase(event.player);
   } else if (event.element == "ok") {
     void* creature = CreatureById(event.player);
@@ -886,10 +996,17 @@ void Update(void* creature) {
     const PendingOpen open = pending->second;
     g_open_pending.erase(pending);
     const bool resting = (Field<uint32_t>(creature, ee::kCreatureActivities) & ee::kActivityResting) != 0;
-    if (!open.resting || resting) Open(id, open.slot, open.resting);
+    if (!open.resting || resting) Open(id, open.slot, open.resting, open.short_rest);
     return;
   }
   auto found = g_sessions.find(id);
+  if (found != g_sessions.end() && found->second.short_rest_over) {  // #47: a spell cast since the Short Rest
+    g_sessions.erase(found);
+    NuiClose(id, kWindow);
+    TellPlayer(id, PlayerText("wizard.short_rest_over"));
+    if (LogLine()) Log("prepare: 0x%08X cast a spell - the Short Rest's window closed, nothing changed", id);
+    return;
+  }
   if (found != g_sessions.end() && Waiting(found->second) &&
       !(Field<uint32_t>(creature, ee::kCreatureActivities) & ee::kActivityResting)) {
     g_sessions.erase(found);
@@ -1055,7 +1172,10 @@ std::vector<int> PrepareSpellsPlayerBook() {
 }
 
 void PrepareSpellsNoteCast(void* creature) {
-  if (!IsPlayer(creature) || !ChangeOpen(creature)) return;
+  if (!IsPlayer(creature)) return;
+  auto found = g_sessions.find(IdOf(creature));
+  if (found != g_sessions.end() && found->second.short_rest) found->second.short_rest_over = true;  // #47
+  if (!ChangeOpen(creature)) return;
   SetChangeOpen(creature, false);
   if (LogLine()) Log("prepare: 0x%08X cast a spell - the Long Rest's change is closed", IdOf(creature));
 }
@@ -1095,6 +1215,15 @@ std::vector<std::string> PrepareSpellsReset(void* creature, const std::vector<st
   if (LogLine()) Log("prepare: 0x%08X !test - lists emptied (%d spells), the window opens", id, removed);
   return {"  spells: cantrips and prepared spells empty" + std::string(wizard ? ", an empty Spellbook" : "") +
           " - the Prepare spells window opens"};
+}
+
+// #47 build 1a: a Wizard's Short Rest ended (rules_wizard.cpp) - its window opens on the next update, an open one
+// replaced (a Long Rest's change still open stays open in it).
+void PrepareSpellsOpenShortRest(void* creature, int class_slot) {
+  if (g_config.spellcasting != rules::RuleVariant::kFaithful || !IsPlayer(creature)) return;
+  const uint32_t id = IdOf(creature);
+  g_sessions.erase(id);
+  g_open_pending[id] = {class_slot, false, true};
 }
 
 void PrepareSpellsKeepShut(void* creature) {

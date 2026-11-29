@@ -1,0 +1,70 @@
+#include "check.h"
+#include "rules/spell_slots.h"
+#include "rules/wizard.h"
+
+#include <vector>
+
+using namespace rules;
+
+namespace {
+SlotUses Uses(std::vector<int> per_level) {
+  SlotUses uses{};
+  for (size_t i = 0; i < per_level.size() && i < uses.size(); ++i) uses[i] = per_level[i];
+  return uses;
+}
+}  // namespace
+
+// #47 (owner, 2026-11-29: "Wizard first, A on all"): Arcane Recovery, SRD 5.2.1 p. 78.
+TEST(WizardArcaneRecoveryBudget) {
+  CHECK_EQ(ArcaneRecoveryBudget(0), 0);
+  CHECK_EQ(ArcaneRecoveryBudget(1), 1);
+  CHECK_EQ(ArcaneRecoveryBudget(2), 1);
+  CHECK_EQ(ArcaneRecoveryBudget(3), 2);
+  CHECK_EQ(ArcaneRecoveryBudget(4), 2);  // the SRD's example: a level 4 Wizard, two levels' worth
+  CHECK_EQ(ArcaneRecoveryBudget(5), 3);
+  CHECK_EQ(ArcaneRecoveryBudget(20), 10);
+  CHECK_EQ(kArcaneRecoveryTopLevel, 5);
+}
+
+TEST(WizardArcaneRecoveryRows) {
+  // A level 4 Wizard (4 / 3 slots), one level 1 and two level 2 spent: highest first.
+  const SlotUses total = Uses({0, 4, 3});
+  CHECK_EQ(ArcaneRecoveryRows(total, Uses({0, 3, 1}), 4) == std::vector<int>({2, 2, 1}), true);
+  // Nothing spent: nothing to recover.
+  CHECK_EQ(ArcaneRecoveryRows(total, total, 4).empty(), true);
+  // Above the budget never shows: a level 3 Wizard can't take a level 3 slot (budget 2).
+  CHECK_EQ(ArcaneRecoveryRows(Uses({0, 4, 3, 2}), Uses({0, 4, 3, 0}), 3).empty(), true);
+  // Level 6+ never, even with the budget for it (level 20: 10).
+  const SlotUses high = Uses({0, 4, 3, 3, 3, 3, 2, 2, 1, 1});
+  CHECK_EQ(ArcaneRecoveryRows(high, Uses({0, 4, 3, 3, 3, 2, 0, 0, 0, 0}), 20) == std::vector<int>({5}), true);
+  CHECK_EQ(ArcaneRecoveryRows(high, Uses({0, 4, 3, 3, 3, 3, 2, 2, 1, 1}), 20).empty(), true);
+}
+
+TEST(WizardArcaneRecoveryPicks) {
+  // Level 4 (budget 2): one level 2 slot, or two level 1 slots.
+  CHECK_EQ(ArcaneRecoveryFits({}, 2, 4), true);
+  CHECK_EQ(!ArcaneRecoveryFits({2}, 1, 4), true);
+  CHECK_EQ(ArcaneRecoveryFits({1}, 1, 4), true);
+  CHECK_EQ(!ArcaneRecoveryFits({1, 1}, 1, 4), true);
+  CHECK_EQ(!ArcaneRecoveryFits({}, 3, 4), true);
+  CHECK_EQ(!ArcaneRecoveryFits({}, 6, 20), true);
+  CHECK_EQ(!ArcaneRecoveryFits({}, 0, 20), true);
+  CHECK_EQ(ArcaneRecoveryFits({5, 4}, 1, 20), true);
+  CHECK_EQ(!ArcaneRecoveryFits({5, 4, 1}, 1, 20), true);
+  CHECK_EQ(SlotLevelsPicked({2, 1, 1}), 4);
+  // A henchman's: the highest that fit, in turn.
+  CHECK_EQ(ArcaneRecoveryAuto({2, 2, 1}, 4) == std::vector<int>({2}), true);
+  CHECK_EQ(ArcaneRecoveryAuto({1, 2, 1}, 5) == std::vector<int>({2, 1}), true);
+  CHECK_EQ(ArcaneRecoveryAuto({1, 1, 1, 1}, 5) == std::vector<int>({1, 1, 1}), true);
+  CHECK_EQ(ArcaneRecoveryAuto({}, 5).empty(), true);
+}
+
+// Memorize Spell, SRD 5.2.1 p. 79: a Wizard 5+ swaps one prepared spell at a Short Rest's end.
+TEST(WizardMemorizeSpell) {
+  CHECK_EQ(ShortRestChange(10, 4) == ListChange::kNone, true);
+  CHECK_EQ(ShortRestChange(10, 5) == ListChange::kOne, true);
+  CHECK_EQ(ShortRestChange(10, 20) == ListChange::kOne, true);
+  CHECK_EQ(ShortRestChange(2, 5) == ListChange::kNone, true);  // a Cleric: no
+  CHECK_EQ(ShortRestChange(9, 20) == ListChange::kNone, true);  // a Sorcerer: no
+  CHECK_EQ(kMemorizeSpellLevel, 5);
+}

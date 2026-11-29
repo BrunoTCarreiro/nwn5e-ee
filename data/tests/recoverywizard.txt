@@ -1,0 +1,18 @@
+# A !test profile ([debug] test_commands=1): type "!test recoverywizard" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #47 build 1a: a Wizard 4 - Arcane Recovery's budget 2 (one level 2 slot or two level 1 slots), no Memorize Spell
+# (Wizard 5). Slots 4 / 3; Mage Armor (level 1, on yourself) and Shatter (level 2, at the ground) spend them.
+name = Arcane Recovery (issue 47): human Wizard 4, Intelligence 16 - budget 2, no Memorize Spell
+species = human
+swap_class = wizard
+class = wizard
+level = 4
+abilities = 8 14 14 16 12 10
+items = nw_wdbqs001 equip, nw_cloth001 equip
+spells = Fire Bolt, Light, Mage Hand, Ray of Frost
+spells = Mage Armor, Magic Missile, Burning Hands, Shield, Shatter, Acid Arrow, Scorching Ray
+spellbook = Grease, Sleep, Detect Magic, Color Spray, Mind Spike
+note = Spend slots: Your radial - Spells - Wizard - Level 1 - Mage Armor on yourself; Level 2 - Shatter at the ground
+note = Short Rest: the Short Rest button next to Rest; the Prepare spells window opens on its Arcane Recovery tab

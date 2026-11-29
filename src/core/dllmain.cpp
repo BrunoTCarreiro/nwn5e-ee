@@ -61,6 +61,7 @@ void InstallFighterRules();
 void InstallBarbarianRules();
 void InstallMonkRules();
 void InstallClericRules();  // rules_cleric.cpp (#42)
+void InstallWizardRules();  // rules_wizard.cpp (#47)
 void InstallBonusActions();  // Phase 6 (#52)
 void InstallActionOrders();  // Phase 6 (#120)
 void InstallDefaultAttack();  // Phase 6 (#120)
@@ -178,6 +179,7 @@ void Start(HMODULE self) {
   InstallBarbarianStrikes();
   InstallMonkRules();
   InstallClericRules();
+  InstallWizardRules();   // #47: before the panel's install (Arcane Recovery's pool)
   InstallBonusActions();   // Phase 6 (#52): after the class rules
   InstallActionOrders();   // Phase 6 (#120): an order mid-round keeps the attack
   InstallDefaultAttack();  // Phase 6 (#120): a queue run dry in a fight attacks again

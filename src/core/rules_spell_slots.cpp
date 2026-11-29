@@ -984,6 +984,40 @@ bool SpendOrderSlot(void* creature, uint32_t spell, int class_slot, int domain_l
                  static_cast<uint8_t>(metamagic)) != 0;
 }
 
+// #47 build 1a (rules_wizard.cpp, Arcane Recovery): a caster class slot's slots per spell level (its table, or the
+// shared multiclass pool's) and its uses left. False for a slot that isn't a 2024 caster class.
+bool CasterSlotUses(void* stats, int class_slot, rules::SlotUses* total, rules::SlotUses* left) {
+  int row = 0, level = 0;
+  if (!stats || class_slot < 0 || class_slot >= ee::kMaxClassSlots ||
+      !CasterSlot(stats, static_cast<uint8_t>(class_slot), &row, &level)) {
+    return false;
+  }
+  const std::vector<rules::ClassLevel> classes = ClassLevelsOf(stats);
+  *left = SlotUsesOf(stats, static_cast<uint8_t>(class_slot));
+  for (int spell_level = 0; spell_level <= 9; ++spell_level) {
+    (*total)[spell_level] = spell_level ? rules::SlotsForClassSlot2024(classes, class_slot, spell_level) : 0;
+  }
+  return true;
+}
+
+// A spent slot of `spell_level` given back to a caster class slot - and, sharing the pool (4A), to every class in it,
+// as MirrorSpend spends it in all; never above a class's slots. False when that class had none spent.
+bool RestoreSpellSlot(void* stats, int class_slot, int spell_level) {
+  if (!stats || spell_level < 1 || spell_level > 9) return false;
+  rules::SlotUses total{}, left{};
+  if (!CasterSlotUses(stats, class_slot, &total, &left) || left[spell_level] >= total[spell_level]) return false;
+  const std::vector<rules::ClassLevel> classes = ClassLevelsOf(stats);
+  const bool pooled = rules::SharesSlotPool(classes, class_slot);
+  for (size_t slot = 0; slot < classes.size(); ++slot) {
+    const int s = static_cast<int>(slot);
+    if (s != class_slot && !(pooled && rules::SharesSlotPool(classes, s))) continue;
+    uint8_t* uses = UsesLeft(stats, static_cast<uint8_t>(slot), spell_level);
+    const int cap = rules::SlotsForClassSlot2024(classes, s, spell_level);
+    if (*uses < cap) ++*uses;
+  }
+  return true;
+}
+
 void InstallSpellSlots() {
   if (g_config.spellcasting != rules::RuleVariant::kFaithful) {
     Log("spells: NWN's slots and memorising (key spellcasting)");

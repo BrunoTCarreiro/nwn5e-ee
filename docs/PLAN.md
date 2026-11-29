@@ -2693,6 +2693,36 @@ monster AC by CR.
     NPC's AI keeps NWN's). The domains' extra spell slots wait for the spells (build 2).
   - BS-4 passed; SP-1 dropped (owner, 2026-11-21: "I think we can drop SP-1") and DM-1 dropped (no Cleric saved
     before 0.98.5). *Accepted (owner, 2026-11-21: "For the quick answers clean everything up").*
+- **The 2024 Wizard (#47) (owner, 2026-11-29: "Wizard first", the caster classes' first).** SRD 5.2.1 pp. 77-79,
+  the Evoker (p. 82) its one subclass. Built before: Spellcasting (#36: the Spellbook item, six level 1 spells and two
+  a level, the Prepare spells window, cantrips 3 / 4 / 5 and one swapped per Long Rest), Scholar (SK2), the ASIs,
+  rituals of prepared spells (#38), Find Familiar (#39 4c), the Evoker named at 3 (CM10), no School step (faithful).
+  New: Ritual Adept (1: a book Ritual cast as a Ritual unprepared), Arcane Recovery (1: at a Short Rest's end, spent
+  slots up to half the Wizard level rounded up, none 6+, once per Long Rest), Memorize Spell (5: a Short Rest's
+  prepared swap), Spell Mastery (18), Signature Spells (20); the Evoker's Evocation Savant and Potent Cantrip (3),
+  Sculpt Spells (6), Empowered Evocation (10), Overchannel (14); copying a found spell 2 hours and 50 GP a level.
+  NWN-only: Scribe Scroll (SRD 5.2.1's Scribing Spell Scrolls, p. 103, is crafting for any caster), Summon Familiar
+  (kept until this brief, 2026-11-16), the specialist schools.
+  - *Brief (2026-11-29, on #47):* Q1 parts - A Part 1 levels 1-6 (1a Arcane Recovery and Memorize Spell, 1b Ritual
+    Adept and the copying cost, 1c NWN's features out and the `!features` rows, 1d Evocation Savant, Potent Cantrip,
+    Sculpt Spells), Part 2 levels 10-20; B one part. Q2 the Short Rest features - A the Prepare spells window at a
+    Wizard's Short Rest's end (an Arcane Recovery tab: spent slots ticked up to the budget, closing unpicked keeps the
+    use; Memorize Spell's one swap from 5), the use on the resource panel; B Arcane Recovery automatic. Q3 Ritual
+    Adept - A the book's unprepared Rituals among the Wizard's spells out of combat, cast only as a Ritual; B a Cast
+    button in the window's Spellbook tab (the fallback). Q4 NWN's features in faithful - A Scribe Scroll NWN-only
+    (scribing later as SRD crafting), Summon Familiar out for Wizard levels (Find Familiar), a specialist a generalist
+    (no opposition ban); NWN mode keeps them; B Summon Familiar a house rule; C all kept. Q5 copying from a scroll -
+    A 50 GP a spell level and 2 hours, out of combat, refused without the gold; B free. Q6 the Evoker - Evocation
+    Savant A extra Evocation-only picks on the level-up Spells page (two of level 2 or lower at 3, one at 5, 7, ...,
+    17), B fixed spells; Sculpt Spells A automatic (the party and friendly creatures seen in the area, 1 + the
+    spell's level, nearest first), B a picker. Q7 Part 2 - A Spell Mastery and Signature Spells marks in the
+    window's Spellbook tab, cast without a slot (uses on the resource panel), Overchannel a radial button arming the
+    next damaging spell; B served feats. Recommended A on all.
+  - *Decided (owner, 2026-11-29: "Wizard first, A on all"):* Q1 A - Part 1 the features of levels 1-6 in builds 1a
+    to 1d, Part 2 levels 10-20; Q2 A - Arcane Recovery and Memorize Spell in the Prepare spells window at a Short
+    Rest's end; Q3 A - the book's Rituals among the Wizard's spells out of combat; Q4 A - Scribe Scroll, Summon
+    Familiar and the schools out in faithful; Q5 A - copying costs 50 GP and 2 hours a level; Q6 A - Evocation Savant
+    picks on the level-up page, Sculpt Spells automatic; Q7 A - window marks and an Overchannel button.
 - **Visual effects that follow a body part (#144).** *Decided (owner, 2026-11-08: "I'd go for engine work as it
   allows for more flexibility with effects later by allowing nodes to follow body parts"),* over a held item (it
   takes the hand's slot) or an offset from the chest (it drifts as the character moves); asked for Produce Flame's
