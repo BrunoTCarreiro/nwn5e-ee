@@ -6,7 +6,7 @@
 //   type and alignment (Celestial, Fey or Fiend), hit points (CNWSCreature::GetMaxHitPoints answered for it) and AC
 //   (rules_attack.cpp asks FamiliarArmorClass); its combat scripts cleared and its blows skipped - it can't attack.
 // - One familiar: a cast with one out (or away) gives it the new form; NWN's own familiar (the Summon Familiar feat,
-//   kept - Q3 A) goes.
+//   kept - Q3 A - until #47 1c took it off faithful Wizards, a Sorcerer keeping it) goes.
 // - Seeing through its eyes is its master's Bonus Action: CNWSCreature::PossessFamiliar, the Bonus Action spent first.
 // - Touch spells: one cast at a creature out of its master's reach and in the familiar's (within 100 feet of the
 //   master), its Reaction ready - the order goes ahead with the familiar's reach (rules_cantrips.cpp's
@@ -52,6 +52,7 @@
 #include "script_hooks.h"
 #include "spell_cast_listeners.h"
 #include "spell_impact.h"
+#include "rules/class_features.h"
 #include "rules/combat.h"
 #include "rules/find_familiar.h"
 #include "rules/spells2024.h"
@@ -191,7 +192,11 @@ uint32_t Summon(uint32_t master, void* caster) {
   if (!stats) return 0;
   const int32_t own = Field<int32_t>(stats, kStatsFamiliarType);
   SetField<int32_t>(stats, kStatsFamiliarType, kBatFamiliarType);
+  // #47 1c: a faithful Wizard no longer has NWN's Summon Familiar (303) - lent for the call, should the engine ask.
+  const bool lent = !engine::HasFeat(stats, rules::kFeatSummonFamiliar) &&
+                    engine::AddFeat(stats, rules::kFeatSummonFamiliar);
   Run("SummonFamiliar(OBJECT_SELF);", master, "the familiar's summoning");
+  if (lent) engine::RemoveFeat(stats, rules::kFeatSummonFamiliar);
   SetField<int32_t>(stats, kStatsFamiliarType, own);
   return AssociateFamiliar(master, caster);
 }

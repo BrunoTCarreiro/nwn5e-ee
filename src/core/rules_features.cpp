@@ -211,8 +211,8 @@ void FeaturesCreatureUpdate(void* creature) {
 
 }  // namespace
 
-// !test's `school` (#47 1c): the Wizard slot made a specialist, as a character saved before nwn5e; the record cleared,
-// so the next sync keeps this school for NWN mode.
+// !test's rebuild (#47 1c): the Wizard slot's school set - the profile's `school`, a specialist as a character saved
+// before nwn5e, or 0 - and the record cleared, so the next sync keeps a specialist's school for NWN mode.
 std::string SetWizardSchoolForTest(void* creature, void* stats, int school) {
   if (!g_set_school) return "  school: skipped - no SetSchool export";
   const std::vector<rules::NwnClassSlot> slots = ReadClassSlots(stats);
@@ -220,7 +220,7 @@ std::string SetWizardSchoolForTest(void* creature, void* stats, int school) {
     if (slots[slot].nwn_class_id != kNwnClassWizard) continue;
     g_set_school(stats, static_cast<uint8_t>(slot), static_cast<uint8_t>(school));
     SetRecord(creature, kVarSchool, 0);
-    Log("features: !test - the Wizard a specialist (%s)", SchoolName(school));
+    if (school > 0) Log("features: !test - the Wizard a specialist (%s)", SchoolName(school));
     return std::string("  school: ") + SchoolName(school) + " (a specialist, as saved before nwn5e)";
   }
   return "  school: skipped - no Wizard levels";

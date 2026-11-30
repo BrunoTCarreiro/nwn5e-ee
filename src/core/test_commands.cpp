@@ -1211,8 +1211,12 @@ std::vector<std::string> TestCommand(void* creature, const std::string& args) {
     RaiseXp(stats, static_cast<uint32_t>(profile.xp));
     lines.push_back("  xp: " + std::to_string(profile.xp) + " (level up on the level-up screen)");
   }
-  // 2b'. #47 1c: a specialist Wizard (the feature sync makes it a generalist in faithful).
-  if (profile.school > 0) lines.push_back(SetWizardSchoolForTest(creature, stats, profile.school));
+  // 2b'. #47 1c: a built character's Wizard a generalist with no school kept - or the profile's specialist (the
+  // feature sync makes it a generalist in faithful).
+  if (rules::TestProfileBuildsCharacter(profile)) {
+    const std::string school = SetWizardSchoolForTest(creature, stats, profile.school > 0 ? profile.school : 0);
+    if (profile.school > 0) lines.push_back(school);
+  }
   // 2c. A Fighting Style without a class that has the feature (one left from a swapped Fighter) goes.
   const std::string styles = DropFightingStyles(stats);
   if (!styles.empty()) lines.push_back(styles);
