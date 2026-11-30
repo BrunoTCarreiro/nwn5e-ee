@@ -18,6 +18,7 @@ spells = Magic Missile, Shield, Burning Hands, Thunderwave, Mage Armor, Invisibi
 spells = Sacred Flame, Guidance, Spare the Dying
 spells = Bless, Cure Wounds, Guiding Bolt, Healing Word, Shield of Faith
 spellbook = Sleep, Detect Magic, Feather Fall, Grease
+spellbook = Chromatic Orb, Shatter
 note = rest once - the pool fills at a rest
 note = a 1st-level spell of either class reads 9 (4 + 3 + 2), a 2nd-level Wizard spell 5; no 3rd-level spells to prepare
 note = cast a Cleric 1st-level spell: the Wizard's 1st-level spells read one fewer too (the same slots)

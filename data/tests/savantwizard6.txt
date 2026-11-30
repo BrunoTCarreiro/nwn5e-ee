@@ -1,0 +1,20 @@
+# A !test profile ([debug] test_commands=1): type "!test savantwizard6" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #47 build 1d: Evocation Savant owed - a Wizard 6 built past 3 with none of its picks taken (as a character that
+# levelled before the build). Its book is full (16, no Evocation spell); the 3 Savant picks are owed: the Prepare
+# spells window's Spellbook tab reads 16 of 19, Evocation spells only - the first two of level 1 or 2, then one of
+# level 1 to 3 (Fireball, Lightning Bolt).
+name = Evocation Savant owed (issue 47): Wizard 6, no Savant picks taken - three free Evocation picks in Prepare spells
+species = human
+swap_class = wizard
+class = wizard
+level = 6
+abilities = 8 14 14 16 12 10
+items = nw_wdbqs001 equip, nw_cloth001 equip
+spells = Fire Bolt, Light, Mage Hand, Ray of Frost
+spells = Mage Armor, Shield, Sleep, Grease, Detect Magic, Mind Spike, Invisibility, Counterspell, Feather Fall, Charm Person
+spellbook = Fog Cloud, Expeditious Retreat, Disguise Self, Silent Image, Color Spray, Ice Knife
+savant = 0
+note = Open Prepare Spells (your radial): the Spellbook tab reads 16 of 19 - only Evocation spells can be added, Fireball and Lightning Bolt once two of level 1 or 2 are in

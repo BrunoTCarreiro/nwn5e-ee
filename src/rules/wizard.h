@@ -87,6 +87,56 @@ CopyCheck CopyFromScroll(int spell_level, int highest_slot_level, int gold, bool
 // The highest spell level a Wizard of `wizard_level` has slots for (its own table; 0 below level 1).
 int WizardHighestSlotLevel(int wizard_level);
 
+// --- Evocation Savant (the Evoker, Wizard 3; #47 build 1d) ----------------------------------------------------------
+// "Choose two Wizard spells from the Evocation school, each of which must be no higher than level 2, and add them to
+// your spellbook for free. In addition, whenever you gain access to a new level of spell slots in this class, you can
+// add one Wizard spell from the Evocation school to your spellbook for free. The chosen spell must be of a level for
+// which you have spell slots." Q6 A (owner, 2026-11-29): extra picks, Evocation only (spells.2da School "V"), on the
+// level-up Spells page - and in the Prepare spells window's Spellbook tab for picks still owed. Faithful only. A
+// record counts the picks taken (core/prepare_spells.cpp); the book's size doesn't (copied scrolls grow it too).
+constexpr int kEvocationSavantLevel = 3;
+constexpr int kEvocationSavantFirstPicks = 2;    // the two at level 3
+constexpr int kEvocationSavantFirstTopLevel = 2;  // "no higher than level 2"
+constexpr int kSchoolEvocation = 5;               // spellschools.2da row (CNWSpell's school)
+
+// The free spells a Wizard of `wizard_level` has had: 0 below 3, two at 3, then one at each new slot level (5, 7, 9,
+// ... 17) - its highest slot level: 9 at 17+.
+int EvocationSavantPicks(int wizard_level);
+// The picks still owed: those minus the `taken` ones, never below 0.
+int EvocationSavantOwed(int wizard_level, int taken);
+// The highest spell level Savant pick number `index` (0 the first ever) may be: the first two level 2 or lower, then
+// a level the Wizard has slots for.
+int EvocationSavantTopLevel(int index, int wizard_level);
+
+// A spell new to the book (a pick of the level-up page or the window): its row, Wizard level and school.
+struct NewBookSpell {
+  int row = 0;
+  int level = 0;
+  bool evocation = false;
+};
+
+// Whether `spells` can all be Savant picks after `taken` ones: Evocation, level 1+, no more than the picks owed, each
+// under its pick's top level (the lowest-level spells take the first picks).
+bool EvocationSavantFits(const std::vector<NewBookSpell>& spells, int taken, int wizard_level);
+
+// A Wizard's regular places in its book left (its 2024 count, SpellbookSpells2024, plus the Savant picks taken - they
+// are in the book too - minus the book's size); never below 0. Copied scrolls fill them, as before.
+int RegularBookRoom(int wizard_level, int taken, int book_size);
+
+// New book spells (in pick order) split: as many Evocation ones as fit as Savant picks (the lowest levels), the rest
+// regular, in pick order; `over` the regular ones past `regular_room` (a pick that fits no place).
+struct SavantSplit {
+  std::vector<int> regular;
+  std::vector<int> savant;
+  int over = 0;
+};
+SavantSplit SplitBookPicks(const std::vector<NewBookSpell>& picks, int regular_room, int taken, int wizard_level);
+
+// Whether `candidate` may join the new book spells `picks`: all of them still fit a place (a regular one, or a Savant
+// pick for an Evocation spell). Once the regular places are used, only Evocation spells that fit a Savant pick.
+bool BookPickFits(const std::vector<NewBookSpell>& picks, const NewBookSpell& candidate, int regular_room, int taken,
+                  int wizard_level);
+
 // --- NWN's specialist schools (#47 1c, Q4 A) ------------------------------------------------------------------------
 // In faithful a specialist Wizard (a character saved before nwn5e) is a generalist - school 0, no opposition school,
 // no extra slot - its school kept in a record (school + 1; 0 none) so NWN mode gives it back. `school` the class

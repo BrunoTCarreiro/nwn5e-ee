@@ -13,5 +13,6 @@ items = nw_wdbqs001 equip, nw_ashto001, nw_ashto001, nw_ashto001, nw_ashto001, n
 spells = Fire Bolt, Ray of Frost, Light, Mage Hand
 spells = Floating Disk, Mage Armor, Magic Missile, Shield, Burning Hands, Thunderwave, Sleep, Detect Magic, Feather Fall
 spellbook = Grease, Charm Person, Fog Cloud, Ice Knife, Expeditious Retreat
+spellbook = Chromatic Orb, Shatter, Fireball
 note = Floating Disk (out of a fight, a Ritual: 10 minutes): click the disk, or Inventory on your associate radial, to load it - up to 500 pounds (11 shields); a 12th ends the spell
 note = !spawn nw_orcb an enemy (it doesn't see the disk)

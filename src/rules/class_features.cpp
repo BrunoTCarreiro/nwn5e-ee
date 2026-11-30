@@ -245,7 +245,8 @@ const std::vector<ClassFeature>& Wizard() {
                                     "once per Long Rest"},
       {2, "Scholar", false, "built: Expertise in Arcana, History, Investigation, Medicine, Nature or Religion"},
       {3, "Evoker", false, "built: granted at 3"},
-      {3, "Evocation Savant", true, "not yet (#47 Part 1 build 1d)"},
+      {3, "Evocation Savant", true, "built: two free Evocation spells (level 1-2) at 3, one at each new slot level "
+                                     "- extra picks on the level-up Spells page (Evocation only)"},
       {3, "Potent Cantrip", true, "built: a missed or saved-against damage cantrip deals half its damage, no "
                                   "other effect"},
       {4, "Ability Score Improvement", false, "built (!asi)"},

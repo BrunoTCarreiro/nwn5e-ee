@@ -36,6 +36,11 @@
 //               illusion | necromancy | transmutation: the Wizard a specialist,
 //               as a character saved before nwn5e (#47 1c: faithful makes it a
 //               generalist at its next feature sync)
+//   savant    = 0..9: a built Wizard's Evocation Savant picks taken (#47
+//               1d); without it, all it has had - its `spellbook` lists them
+//               (2 at Wizard 3, one more at 5, 7 ... 17), the book's count
+//               that much bigger. Fewer: the rest owed, extra places in the
+//               Prepare spells window's Spellbook tab (Evocation only)
 // A profile that sets swap_class, class or levels builds a character: it
 // starts from level 1 (TestProfileBuildsCharacter; 0.57.6, owner: "go with
 // a"), so it gives the same character whatever the character was before.
@@ -82,6 +87,7 @@ struct TestProfile {
   std::vector<std::string> spells;     // #169: names, as written
   std::vector<std::string> spellbook;  // #169: a Wizard's Spellbook only
   int school = -1;  // #47 1c: spellschools.2da row 1-8 - a specialist Wizard, as one saved before nwn5e
+  int savant = -1;  // #47 1d: the Wizard's Evocation Savant picks taken (-1: all it has had)
   std::vector<std::string> errors;  // lines that didn't parse
 };
 

@@ -116,6 +116,70 @@ int WizardHighestSlotLevel(int wizard_level) {
   return highest;
 }
 
+int EvocationSavantPicks(int wizard_level) {
+  return wizard_level < kEvocationSavantLevel ? 0 : WizardHighestSlotLevel(wizard_level);
+}
+
+int EvocationSavantOwed(int wizard_level, int taken) {
+  return std::max(0, EvocationSavantPicks(wizard_level) - taken);
+}
+
+int EvocationSavantTopLevel(int index, int wizard_level) {
+  const int highest = WizardHighestSlotLevel(wizard_level);
+  return index < kEvocationSavantFirstPicks ? std::min(kEvocationSavantFirstTopLevel, highest) : highest;
+}
+
+bool EvocationSavantFits(const std::vector<NewBookSpell>& spells, int taken, int wizard_level) {
+  if (static_cast<int>(spells.size()) > EvocationSavantOwed(wizard_level, taken)) return false;
+  std::vector<int> levels;
+  for (const NewBookSpell& spell : spells) {
+    if (!spell.evocation || spell.level < 1) return false;
+    levels.push_back(spell.level);
+  }
+  std::sort(levels.begin(), levels.end());
+  for (size_t i = 0; i < levels.size(); ++i) {
+    if (levels[i] > EvocationSavantTopLevel(taken + static_cast<int>(i), wizard_level)) return false;
+  }
+  return true;
+}
+
+int RegularBookRoom(int wizard_level, int taken, int book_size) {
+  return std::max(0, SpellbookSpells2024(wizard_level) + taken - book_size);
+}
+
+SavantSplit SplitBookPicks(const std::vector<NewBookSpell>& picks, int regular_room, int taken, int wizard_level) {
+  // The Evocation ones, lowest level first: the longest run of them that fits is the Savant's.
+  std::vector<NewBookSpell> evocation;
+  for (const NewBookSpell& spell : picks) {
+    if (spell.evocation) evocation.push_back(spell);
+  }
+  std::stable_sort(evocation.begin(), evocation.end(),
+                   [](const NewBookSpell& a, const NewBookSpell& b) { return a.level < b.level; });
+  std::vector<NewBookSpell> savant;
+  for (const NewBookSpell& spell : evocation) {
+    savant.push_back(spell);
+    if (!EvocationSavantFits(savant, taken, wizard_level)) {
+      savant.pop_back();
+      break;
+    }
+  }
+  SavantSplit split;
+  for (const NewBookSpell& spell : picks) {
+    const bool is_savant = std::any_of(savant.begin(), savant.end(),
+                                       [&](const NewBookSpell& s) { return s.row == spell.row; });
+    (is_savant ? split.savant : split.regular).push_back(spell.row);
+  }
+  split.over = std::max(0, static_cast<int>(split.regular.size()) - regular_room);
+  return split;
+}
+
+bool BookPickFits(const std::vector<NewBookSpell>& picks, const NewBookSpell& candidate, int regular_room, int taken,
+                  int wizard_level) {
+  std::vector<NewBookSpell> all = picks;
+  all.push_back(candidate);
+  return SplitBookPicks(all, regular_room, taken, wizard_level).over == 0;
+}
+
 SchoolSync WizardSchoolSync(bool faithful, int school, int record) {
   if (faithful) return school != 0 ? SchoolSync{0, school + 1} : SchoolSync{0, record};
   if (record > 0 && school == 0) return {record - 1, 0};  // NWN mode: the school back
