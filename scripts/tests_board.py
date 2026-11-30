@@ -255,6 +255,18 @@ def record_result(pid, fields, item, status, note=None):
     set_fields(pid, fields, item, values)
 
 
+def item_note(item):
+    """One item's Note as it is on the board now (the whole text, from the description when the column was cut)."""
+    data = gh("""query($id: ID!) { node(id: $id) { ... on ProjectV2Item {
+                   fieldValueByName(name: "Note") { ... on ProjectV2ItemFieldTextValue { text } }
+                   content { ... on DraftIssue { body } } } } }""", {"id": item})
+    node = data["node"] or {}
+    text = ((node.get("fieldValueByName") or {}).get("text")) or ""
+    if text.endswith(CUT):
+        text = section((node.get("content") or {}).get("body", ""), "Note") or text
+    return text
+
+
 def open_tests():
     """(project id, fields, rows): the board's Open tests as rows in FIELDS' keys plus "item" (the board item's id,
     which record_result takes). For the test runner (#192); gh errors stop with SystemExit, as everywhere here."""
