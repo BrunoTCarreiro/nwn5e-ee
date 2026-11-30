@@ -4654,6 +4654,22 @@ fine").
     the record ("; at 0x7FFFFFFF (its combat round's target)"). A clock ask is logged once a caster, as "<repeat>
     asked by the clock - no round end counted for it in 7 s of game time" (it is tried, so not "not tried").
   - Test NpcRepeatFoeFound; 9 of 9 mutations caught. Retest DT-6d.
+- *DT-6d (owner, 0.99.161: "I think enemies might be trying to do vampiric touch again at a distance"):* the log had
+  the repeat asked every round (DT-6c's fix holds), but its 5-foot check ran only as it was decided; NWN then cast it
+  1-5 s later at its own Touch range (spells.2da "T", longer than 5 feet) - once, at 18:03:40, with the player behind
+  Total Cover (a placeable), the spell attack taking +5 AC (#201). *Decided (owner, 2026-11-30: "go with your
+  recommendations"):* the NPC walks to within 5 feet first; as the touch goes off, reach and Total Cover are checked
+  again - out of reach or covered, no touch, the action spent; NWN's Touch range unchanged. *Built 0.99.162:*
+  rules::VampiricTouchAgainReaches (edge distance > 5 feet + slack: out of reach; then Total Cover); the repeat's cast
+  script runs ActionMoveToObject(foe, 1 m) before ActionCastSpellAtObject; VampiricTouchAgain refuses at the impact
+  (PCs too: "nwn5e: Vampiric Touch: Again - <name> is beyond your reach ..." / "... has Total Cover from you ...",
+  generated); DrainUpdate's pre-check takes the real cover too ("not tried this round - the creature it attacks has
+  Total Cover (<by>)"). Logged "Vampiric Touch: Again - walks to 0x... first (N m away), then touches it" and "...
+  doesn't reach 0x... - N m away | Total Cover (<by>): no touch, its action spent". The spells' startup line names a
+  missing hook group ("hooks missing: <group> (<first failed>)"): today's was scripts - Counterspell (row 1280,
+  n5_s_counter) had no HandlerOf case since level 3 build 1b; added (a cast reaching its impact is told it's a
+  Reaction; the Reaction path unchanged). Test VampiricTouchAgainReachesAsItGoesOff; 7 of 7 mutations caught.
+  Retest DT-6e; CS-14.
 
 ## Open decisions (owner)
 
@@ -8421,6 +8437,20 @@ collide only with the ground plane. Sliced looks, sub-cones with pre-built reach
 do, wait for the look pass on the cone and line spells: #184.
 *Decided (owner, 2026-11-24: "Go with your picks", on five recommendations):* the sliced looks are dropped - the particle mask below cuts the
 pictures at obstacles instead; #184 stays open for the rest of the look pass only.
+
+**#201, a spell attack against Total Cover** (found in #39's DT-6d; owner, 2026-11-30: "go with your
+recommendations"): refused as a melee attack is (#166: "Total Cover no direct attack or spell"), every spell attack.
+*Built 0.99.162:* rules::CoverOnSpellAttack (refused / +2 / +5 / none), SpellAttackFromCaster (Spiritual Weapon's
+strikes from where it is: not refused), IsSpellAttackOrder. At the roll: the ExecuteCommandDoTouchAttack hook peeks
+the target and, with Total Cover from the caster's eyes, takes both arguments and returns a miss - no d20, no effect
+(nwn5e's own spells skip a miss's extras: Acid Arrow's splash, Ice Knife's burst; Scorching Ray ray by ray; Chromatic
+Orb's leap measured from the creature it leaps from); an NPC so refused repositions (as a refused weapon attack).
+At a player's order (the spell-order guard): a spell attack at a creature behind Total Cover is refused before the
+cast - no slot spent (a touch spell only within 3 m; Scorching Ray left to the roll). "nwn5e: <target> has Total
+Cover (<by>) - your spell attack can't reach it from here." / "... the spell attack can't reach you." (generated).
+Logged "cover: 0x...'s <ranged|melee> spell attack on 0x... refused - Total Cover (<by>), N m: no roll, no effect
+(spell N)" and "...'s order to cast spell N ... refused - ... no slot spent". Faithful, with cover_objects. Tests
+CoverSpellAttack, CoverSpellAttackOrder; 11 of 11 mutations caught. Tests TC-1 to TC-3.
 
 **#184, the particle mask.** The research spike (owner, 2026-11-23: "is there a way to make a "mask" effect? an effect
 that makes particles from other effects disappear", then "run the research spike now") found a mask in place of the
