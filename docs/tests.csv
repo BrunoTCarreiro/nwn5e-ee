@@ -1547,8 +1547,8 @@ HS-8,Open,#195,"Hide (2024): in combat, the Hide is your action - once a round, 
 SC-1,Passed,#197,"Seen clearly: open sun, in its cone, no cover - found whatever your Stealth",0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go field (in daytime); !test sneakthief (a Rogue 9, high Stealth).","Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) with no enemy around (hidden: 'rolled until 15 or more with no enemy nearby'). Then, still hidden, !spawn nw_orcb (5 m ahead, facing you). Stand still in the open.","Within about 1 s its cone turns red and you're found, however high your total: chat 'nwn5e: Orc sees you clearly (bright light, in its view, no Three-Quarters Cover) - whatever your Stealth: you are found - you are no longer hidden'. Log 'stealth: 0x... sees 0x7FFFFFFF clearly (bright light, in its cone, no Three-Quarters Cover, not obscured) - found whatever its Stealth total, N m away'. (If the game is at night the field reads dim and it stays a contest - say so.)",,2026-11-30,2026-11-30,game,#197
 SC-2,Passed,#197,Seen clearly: a low crate is only half cover - found,0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go cover_crate (lit by a brazier about 4 m away); !test sneakthief (a Rogue 9, high Stealth).","Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) with no enemy around (hidden: 'rolled until 15 or more with no enemy nearby'). Then, still hidden, !spawn nw_orcb (5 m ahead, beyond the crate, facing you). Stand still at the mark.","Found within about 1 s, as SC-1: chat 'nwn5e: Orc sees you clearly ... you are found'; its cone red; log 'sees 0x7FFFFFFF clearly (bright light, in its cone, no Three-Quarters Cover, not obscured)'.",,2026-11-30,2026-11-30,game,#197
 SC-3,Passed,#197,Not seen clearly: behind Three-Quarters Cover - still a contest,0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go cover_brokenpillar; !test sneakthief (a Rogue 9, high Stealth).","Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) with no enemy around (hidden: 'rolled until 15 or more with no enemy nearby'). Then, still hidden, !spawn nw_orcb (5 m ahead, beyond the broken pillar, facing you). Stand still behind the pillar 20 s.","No 'sees you clearly' line in chat or log. Its cone colour goes by Perception against your total (with this Rogue's total, likely green or yellow), and you stay hidden.",,2026-11-30,2026-11-30,game,#197
-SC-4,Open,#197,Not seen clearly: dim light - still a contest,0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go cover_table_dim (the Hall, the nearest brazier about 8 m away: dim); !test sneakthief (a Rogue 9, high Stealth).","Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) with no enemy around (hidden: 'rolled until 15 or more with no enemy nearby'). Then, still hidden, step a couple of metres away from the table into the open, then !spawn nw_orcb (5 m ahead, facing you). Stand still 20 s.","No 'sees you clearly' line in chat or log; the cone colour goes by Perception against your total, and with this Rogue's total you stay hidden.",,2026-11-30,,game,#197
-SC-5,Open,#197,"Not seen clearly: the dark - still a contest, even with darkvision",0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go dark (the Dark Wing, no light); !test sneakthief (a Rogue 9, high Stealth).","Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) with no enemy around (hidden: 'rolled until 15 or more with no enemy nearby'). Then, still hidden, !spawn nw_orcb (5 m ahead, facing you). Stand still 20 s.",No 'sees you clearly' line in chat or log; the cone colour goes by Perception against your total.,,2026-11-30,,game,#197
+SC-4,Passed,#197,Not seen clearly: dim light - still a contest,0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go cover_table_dim (the Hall, the nearest brazier about 8 m away: dim); !test sneakthief (a Rogue 9, high Stealth).","Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) with no enemy around (hidden: 'rolled until 15 or more with no enemy nearby'). Then, still hidden, step a couple of metres away from the table into the open, then !spawn nw_orcb (5 m ahead, facing you). Stand still 20 s.","No 'sees you clearly' line in chat or log; the cone colour goes by Perception against your total, and with this Rogue's total you stay hidden.",,2026-11-30,2026-11-30,game,#197
+SC-5,Passed,#197,"Not seen clearly: the dark - still a contest, even with darkvision",0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go dark (the Dark Wing, no light); !test sneakthief (a Rogue 9, high Stealth).","Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) with no enemy around (hidden: 'rolled until 15 or more with no enemy nearby'). Then, still hidden, !spawn nw_orcb (5 m ahead, facing you). Stand still 20 s.",No 'sees you clearly' line in chat or log; the cone colour goes by Perception against your total.,,2026-11-30,2026-11-30,game,#197
 HC-1,Open,#196,"Hide in combat after casting a spell with your action - refused, next round allowed",0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go field; !test cantripcleric (a Cleric 5: Cure Wounds, Healing Word). Then !spawn nw_orcb (5 m ahead).","Let it come and attack you (combat). Cast Cure Wounds on yourself (the spell, from your spellbook or quickbar), and as soon as it goes off, same round: Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6). Then wait 6 s and Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) again.","The first Hide: no Stealth roll - chat 'nwn5e: you can't hide - you cast a spell this round, so your action is used. Hide in your next round (or with Cunning Action, a Bonus Action).' Log 'round casts: 0x7FFFFFFF ... goes off - its action this round (the Magic action): ...' and 'hide: 0x7FFFFFFF refused - in combat: it cast a spell this round (its action went on the Magic action)'. After 6 s the Hide isn't refused for the spell (with the orc looking at you it says 'Orc can see you' instead - that's fine).",,2026-11-30,,game,#196
 HC-2,Open,#196,Hide in combat after a Bonus Action spell (Healing Word) - the spell doesn't block it,0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go field; !test cantripcleric (a Cleric 5: Cure Wounds, Healing Word). Then !spawn nw_orcb (5 m ahead).","Let it come and attack you (combat). Cast Healing Word on yourself (from your spellbook or quickbar), and as soon as it goes off, same round: Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6).","Not the 'you cast a spell this round' line. With the orc looking at you: 'nwn5e: you can't hide - Orc can see you. ...' (the sight check, which comes after the action checks). Log 'round casts: 0x7FFFFFFF ... goes off - through a Bonus Action's feat, not its action'.",,2026-11-30,,game,#196
 VXT-1,Open,#199,"VFX tracker: open it, the five lists",nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
@@ -1578,32 +1578,32 @@ Wait a few seconds after it opens.
 Look through Spells and Features for a 'shipped' badge.","Some rows show a 'shipped' badge: an effect the VFX Bench has shipped under a matching name.
 The badge doesn't change the row's status.
 Tell me which rows have it and whether they look right.",,2026-11-30,,animation,#199
-RUN-2,Open,#198,Test runner: Setup / Do / Expect as numbered steps,nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+RUN-2,Passed,#198,Test runner: Setup / Do / Expect as numbered steps,nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
 Start nwn5e_bench.bat (nwn5e-tools at eb63e74).","Click Tests (Check, in the rail).
 Search 'HS-2' and open it.
 Then search 'RUN-1' and open it.","HS-2 (written as prose): Setup, Do and Expect show as numbered steps, split at its sentences.
 No command or quoted chat line is cut in two.
 RUN-1 (written one step per line): its steps as written.
-The command bar still lists HS-2's commands (!go field, !test cantripwizard, !spawn nw_orcb).",,2026-11-30,,animation,#198
-RUN-1,Open,#192,"Test runner: the open tests from the board, numbered, no Excel",nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+The command bar still lists HS-2's commands (!go field, !test cantripwizard, !spawn nw_orcb).",,2026-11-30,2026-11-30,animation,#198
+RUN-1,Passed,#192,"Test runner: the open tests from the board, numbered, no Excel",nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
 Start nwn5e_bench.bat (nwn5e-tools at eb63e74).","Click Tests (Check, in the rail).
 Wait for 'Reading the board' to end (up to 30 s).","The list shows the open tests, numbered 1, 2, 3 ...
 Its top says 'N tests listed'.
 Type 'HC' in the search: 'N of M tests listed', numbered from 1 again.
-No Excel file is opened or made.",,2026-11-30,,animation,#192
-RUN-3,Open,#192,Test runner: a result goes to the board,nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+No Excel file is opened or made.",,2026-11-30,2026-11-30,animation,#192
+RUN-3,Passed,#192,Test runner: a result goes to the board,nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
 Start nwn5e_bench.bat (nwn5e-tools at eb63e74).","Click Tests (Check, in the rail).
 Open RUN-1, pick Pass, type a note.
 Click Record & next.
 Click Re-read the board.","The buttons read Record and Record & next.
 A line says it's recorded and going to the board.
 After the re-read, RUN-1 is gone from the list (Passed).
-Nothing says 'not on the board yet' or 'stuck'.",,2026-11-30,,animation,#192
-HUB-1,Open,#200,nwn5e Bench: the Check links open,nwn5e-tools eb63e74,"Close any open nwn5e Bench console.
+Nothing says 'not on the board yet' or 'stuck'.",,2026-11-30,2026-11-30,animation,#192
+HUB-1,Passed,#200,nwn5e Bench: the Check links open,nwn5e-tools eb63e74,"Close any open nwn5e Bench console.
 Start nwn5e_bench.bat (nwn5e-tools at eb63e74).","Click Tests (Check, in the rail).
 Back on the Bench, click Text review.
 Back on the Bench, click VFX tracker.","Each opens in its own tab within a few seconds (Tests then shows 'Reading the board').
-None says it stopped or was slow to start.",,2026-11-30,,animation,#200
+None says it stopped or was slow to start.",,2026-11-30,2026-11-30,animation,#200
 TC-1,Passed,#201,"Total Cover: a spell attack order is refused, the slot kept",0.99.162,"Install 0.99.162.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go cover_statue
@@ -1614,7 +1614,7 @@ Then cast Fire Bolt at it (quickbar).","Neither spell is cast.
 Chat: 'nwn5e: <orc> has Total Cover (<the statue>) - your spell attack can't reach it from here.'
 Your level 2 slots are unchanged.
 Log: 'cover: 0x7FFFFFFF's order to cast spell 115 (a ranged spell attack) at 0x... refused - Total Cover (...), N m: no slot spent'.",,2026-11-30,2026-11-30,game,#201
-TC-2,Failed,#201,Total Cover: Scorching Ray refused ray by ray,0.99.162,"Install 0.99.162.
+TC-2,Superseded,#201,Total Cover: Scorching Ray refused ray by ray,0.99.162,"Install 0.99.162.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go cover_statue
 !test level2wizard
@@ -1622,7 +1622,7 @@ New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 Cast Scorching Ray and send every ray at the orc.","If the cast goes through: each ray at the covered orc plays a miss and does no damage.
 Chat once: '... your spell attack can't reach it from here.'
 Log: one 'cover: 0x7FFFFFFF's ranged spell attack on 0x... refused - Total Cover (...) ... no roll, no effect (spell 1255)' per ray, and no 'spell attack roll:' line for those rays.
-(If it's refused before casting instead, note that - also fine.)","owner: Can cast without LoS, the spells cast and all miss, but the vfx shows all beams making contact with the target (no impact vfx though)",2026-11-30,2026-11-30,game,#201
+(If it's refused before casting instead, note that - also fine.)","owner: ""Can cast without LoS, the spells cast and all miss, but the vfx shows all beams making contact with the target (no impact vfx though)"" - the refusal works; NWN's fire beam had no miss flag; fixed in 0.99.164, retest TC-2b",2026-11-30,2026-11-30,game,#201
 TC-3,Passed,#201,Lesser cover: a spell attack is still rolled,0.99.162,"Install 0.99.162.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go cover_brokenpillar
@@ -1653,7 +1653,7 @@ Then 'check the logs'.","As CS-13: 'nwn5e: Counterspell - <you> interrupts <orc>
 One level 3 slot of yours spent, not two.
 No Counterspell line twice for one cast.
 Log: 'counterspell: ... Call Lightning (level 3; ...) - a Constitution save, DC 14'.",,2026-11-30,2026-11-30,game,#39
-SRW-1,Open,#202,Short Rest window: a Wizard 4 sees only Arcane Recovery,0.99.163,"Install 0.99.163.
+SRW-1,Passed,#202,Short Rest window: a Wizard 4 sees only Arcane Recovery,0.99.163,"Install 0.99.163.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test recoverywizard (a Wizard 4: slots 4 / 3)","Cast Mage Armor on yourself (radial - Spells - Wizard - Level 1).
@@ -1664,8 +1664,8 @@ Click 'Level 2 spell slot'.
 Accept.","The window has one tab: Arcane Recovery (no Spellbook, Cantrips or Prepared tab).
 The counts line reads only 'Arcane Recovery 0 of 2 levels' - nothing cut off.
 After the click it reads 'Arcane Recovery 2 of 2 levels'.
-After Accept: chat 'nwn5e: Arcane Recovery - spell slots regained (level 2) ...'.",,2026-11-30,,game,#202
-SRW-2,Open,#202,Short Rest window: a Wizard 5 sees Arcane Recovery and Prepared,0.99.163,"Install 0.99.163.
+After Accept: chat 'nwn5e: Arcane Recovery - spell slots regained (level 2) ...'.",,2026-11-30,2026-11-30,game,#202
+SRW-2,Passed,#202,Short Rest window: a Wizard 5 sees Arcane Recovery and Prepared,0.99.163,"Install 0.99.163.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test memorizewizard (a Wizard 5: Fireball and Lightning Bolt prepared, Counterspell in the book only)","Cast Magic Missile at the ground (radial - Spells - Wizard - Level 1).
@@ -1677,15 +1677,29 @@ Click Fireball (drop), then Counterspell (pick).
 Accept.","Two tabs: Prepared and Arcane Recovery; it opens on Arcane Recovery.
 The counts line shows only 'Arcane Recovery 0 of 3 levels'.
 On the Prepared tab it shows only 'Prepared N of N'.
-The swap works as before: after Accept, Counterspell is in radial - Spells - Wizard - Level 3, Fireball isn't.",,2026-11-30,,game,#202
-SRW-3,Open,#202,Short Rest window: Arcane Recovery used - only Prepared (Wizard 5),0.99.163,"Install 0.99.163.
+The swap works as before: after Accept, Counterspell is in radial - Spells - Wizard - Level 3, Fireball isn't.",,2026-11-30,2026-11-30,game,#202
+SRW-3,Superseded,#202,Short Rest window: Arcane Recovery used - only Prepared (Wizard 5),0.99.163,"Install 0.99.163.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test memorizewizard (a Wizard 5)",Click the Short Rest button without casting anything.,"Arcane Recovery has nothing to regain, so the window has one tab: Prepared.
 The counts line shows only 'Prepared N of N'.
-Status: 'Memorize Spell: you can replace one prepared spell with another from your spellbook, then accept.'",,2026-11-30,,game,#202
-SRW-4,Open,#202,A Long Rest still shows the whole window,0.99.163,"Install 0.99.163.
+Status: 'Memorize Spell: you can replace one prepared spell with another from your spellbook, then accept.'","owner: ""this test only passes after a second short rest. on the first one spellbook, cantrips and prepares sections show up"" - !test's rebuild rest left a Long Rest's change open (log: ', a Long Rest's change open'); fixed in 0.99.164, retest SRW-3b",2026-11-30,2026-11-30,game,#202
+SRW-4,Passed,#202,A Long Rest still shows the whole window,0.99.163,"Install 0.99.163.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test recoverywizard (a Wizard 4)",Click the Rest button and rest until it is complete.,"The Prepare spells window opens with all its tabs: Spellbook, Cantrips, Prepared (no Arcane Recovery).
-The counts line shows 'Spellbook N of N    Cantrips N of N    Prepared N of N'.",,2026-11-30,,game,#202
+The counts line shows 'Spellbook N of N    Cantrips N of N    Prepared N of N'.",,2026-11-30,2026-11-30,game,#202
+SRW-3b,Open,#202,Short Rest window right after !test: only Prepared (Wizard 5),0.99.164,"Install 0.99.164.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go field
+!test memorizewizard (a Wizard 5)","Right after !test, click the Short Rest button without casting anything.","The first Short Rest's window has one tab: Prepared (no Spellbook or Cantrips tab).
+The counts line shows only 'Prepared 9 of 9'.
+Log: 'prepare: 0x7FFFFFFF window opened - Wizard 5 (a Short Rest ended), cantrips 4, prepared 9' - with no ', a Long Rest's change open' at its end.",,2026-11-30,,game,#202
+TC-2b,Open,#201,Total Cover: Scorching Ray's missed rays' beams go past the orc,0.99.164,"Install 0.99.164.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go cover_statue
+!test level2wizard
+!spawn nw_orcb neutral (5 m ahead, behind the statue)","Cast Scorching Ray at the orc behind the statue and send every ray at it.
+Then step aside until the orc is in plain view, and cast Scorching Ray at it again.","Behind the statue: the cast goes through; each fire beam flies past the orc, not into it; no damage.
+Log: one 'cover: ... refused - Total Cover (...)' line per ray.
+In plain view: hits strike the orc with a fire burst; any rolled miss's beam goes past it.",,2026-11-30,,game,#201
