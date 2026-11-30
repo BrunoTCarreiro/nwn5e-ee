@@ -216,3 +216,123 @@ TEST(WizardSchoolSync) {
   CHECK_EQ(s.school, 3);
   CHECK_EQ(s.record, 0);
 }
+
+// #47 build 1d (Q6 A): Evocation Savant, SRD 5.2.1 p. 82 - two free Evocation spells at Wizard 3 (level 2 or lower),
+// then one at each new slot level.
+TEST(WizardEvocationSavantPicks) {
+  CHECK_EQ(EvocationSavantPicks(0), 0);
+  CHECK_EQ(EvocationSavantPicks(1), 0);
+  CHECK_EQ(EvocationSavantPicks(2), 0);
+  CHECK_EQ(EvocationSavantPicks(3), 2);
+  CHECK_EQ(EvocationSavantPicks(4), 2);
+  CHECK_EQ(EvocationSavantPicks(5), 3);
+  CHECK_EQ(EvocationSavantPicks(6), 3);
+  CHECK_EQ(EvocationSavantPicks(7), 4);
+  CHECK_EQ(EvocationSavantPicks(9), 5);
+  CHECK_EQ(EvocationSavantPicks(16), 8);
+  CHECK_EQ(EvocationSavantPicks(17), 9);
+  CHECK_EQ(EvocationSavantPicks(20), 9);
+  CHECK_EQ(EvocationSavantOwed(3, 0), 2);
+  CHECK_EQ(EvocationSavantOwed(3, 1), 1);
+  CHECK_EQ(EvocationSavantOwed(5, 2), 1);
+  CHECK_EQ(EvocationSavantOwed(6, 0), 3);  // levelled past 3 before the build: all owed
+  CHECK_EQ(EvocationSavantOwed(3, 5), 0);  // never below 0
+  CHECK_EQ(EvocationSavantOwed(2, 0), 0);
+  CHECK_EQ(kSchoolEvocation, 5);  // spellschools.2da: 0 General, 1 Abjuration ... 5 Evocation (spells.2da "V")
+}
+
+TEST(WizardEvocationSavantTopLevel) {
+  CHECK_EQ(EvocationSavantTopLevel(0, 3), 2);
+  CHECK_EQ(EvocationSavantTopLevel(1, 3), 2);
+  CHECK_EQ(EvocationSavantTopLevel(0, 9), 2);  // the first two: level 2 or lower, whatever the Wizard's level
+  CHECK_EQ(EvocationSavantTopLevel(1, 9), 2);
+  CHECK_EQ(EvocationSavantTopLevel(2, 5), 3);  // then a level with slots
+  CHECK_EQ(EvocationSavantTopLevel(2, 9), 5);
+  CHECK_EQ(EvocationSavantTopLevel(8, 17), 9);
+  CHECK_EQ(EvocationSavantTopLevel(0, 1), 1);  // never above the Wizard's slots
+}
+
+TEST(WizardEvocationSavantFits) {
+  const NewBookSpell missile{107, 1, true}, shatter{115, 2, true}, fireball{58, 3, true}, shield{1, 1, false};
+  CHECK_EQ(EvocationSavantFits({}, 0, 3), true);
+  CHECK_EQ(EvocationSavantFits({missile, shatter}, 0, 3), true);
+  CHECK_EQ(EvocationSavantFits({missile, shatter, missile}, 0, 3), false);  // more than owed
+  CHECK_EQ(EvocationSavantFits({shield}, 0, 3), false);                     // not Evocation
+  CHECK_EQ(EvocationSavantFits({NewBookSpell{9, 0, true}}, 0, 3), false);  // a cantrip
+  CHECK_EQ(EvocationSavantFits({fireball}, 0, 5), false);                   // the first pick: level 2 or lower
+  CHECK_EQ(EvocationSavantFits({fireball}, 2, 5), true);                    // the third: a level with slots
+  CHECK_EQ(EvocationSavantFits({fireball}, 2, 4), false);                   // none owed at Wizard 4
+  // A Wizard 5 owed all three: the lowest two take the first picks, whatever the order.
+  CHECK_EQ(EvocationSavantFits({fireball, missile, shatter}, 0, 5), true);
+  CHECK_EQ(EvocationSavantFits({fireball, fireball, missile}, 0, 5), false);
+  CHECK_EQ(EvocationSavantFits({shatter, shatter}, 1, 5), true);  // picks 2 and 3: level 2, then up to 3
+}
+
+TEST(WizardRegularBookRoom) {
+  CHECK_EQ(RegularBookRoom(3, 0, 8), 2);   // Wizard 2 -> 3: two regular picks
+  CHECK_EQ(RegularBookRoom(3, 2, 12), 0);  // 10 regular and the two Savant picks
+  CHECK_EQ(RegularBookRoom(3, 2, 11), 1);
+  CHECK_EQ(RegularBookRoom(5, 0, 16), 0);  // copied scrolls past the count: none, never below 0
+  CHECK_EQ(RegularBookRoom(1, 0, 0), 6);
+}
+
+TEST(WizardSplitBookPicks) {
+  const NewBookSpell missile{107, 1, true}, shatter{115, 2, true}, fireball{58, 3, true}, burning{10, 1, true};
+  const NewBookSpell shield{1, 1, false}, armor{2, 1, false}, web{3, 2, false};
+  // Wizard 2 -> 3: two regular picks, two Evocation ones for the Savant.
+  SavantSplit s = SplitBookPicks({shield, missile, armor, shatter}, 2, 0, 3);
+  CHECK_EQ(s.regular == std::vector<int>({1, 2}), true);
+  CHECK_EQ(s.savant == std::vector<int>({107, 115}), true);
+  CHECK_EQ(s.over, 0);
+  // Evocation picks go to the Savant first (the regular places take anything).
+  s = SplitBookPicks({missile, shatter}, 2, 0, 3);
+  CHECK_EQ(s.savant.size(), 2u);
+  CHECK_EQ(s.regular.empty(), true);
+  // Three Evocation, one regular: the lowest two the Savant's, the third regular.
+  s = SplitBookPicks({shatter, burning, missile, shield}, 2, 0, 3);
+  CHECK_EQ(s.savant == std::vector<int>({10, 107}), true);
+  CHECK_EQ(s.regular == std::vector<int>({115, 1}), true);
+  CHECK_EQ(s.over, 0);
+  // Too many that aren't Evocation: one past the regular places.
+  s = SplitBookPicks({shield, armor, web, missile}, 2, 0, 3);
+  CHECK_EQ(s.regular.size(), 3u);
+  CHECK_EQ(s.savant.size(), 1u);
+  CHECK_EQ(s.over, 1);
+  // Nothing owed: all regular.
+  s = SplitBookPicks({missile, shatter}, 2, 2, 4);
+  CHECK_EQ(s.savant.empty(), true);
+  CHECK_EQ(s.regular.size(), 2u);
+  CHECK_EQ(s.over, 0);
+  // A Wizard 5 owed all three, Fireball first: it takes the third pick.
+  s = SplitBookPicks({fireball, missile, shatter}, 0, 0, 5);
+  CHECK_EQ(s.savant == std::vector<int>({58, 107, 115}), true);
+  CHECK_EQ(s.over, 0);
+  // One taken: the second pick is still level 2 or lower - two level 3 ones fit no Savant pick.
+  s = SplitBookPicks({fireball, NewBookSpell{20, 3, true}}, 0, 1, 5);
+  CHECK_EQ(s.savant.empty(), true);
+  CHECK_EQ(s.over, 2);
+  s = SplitBookPicks({fireball, NewBookSpell{20, 3, true}, missile}, 1, 1, 5);
+  CHECK_EQ(s.savant == std::vector<int>({58, 107}), true);  // Magic Missile pick 2, Fireball pick 3
+  CHECK_EQ(s.regular == std::vector<int>({20}), true);
+  CHECK_EQ(s.over, 0);
+}
+
+TEST(WizardBookPickFits) {
+  const NewBookSpell missile{107, 1, true}, shatter{115, 2, true}, fireball{58, 3, true}, burning{10, 1, true};
+  const NewBookSpell shield{1, 1, false}, armor{2, 1, false}, web{3, 2, false};
+  // Wizard 3: two regular places and two Savant picks.
+  CHECK_EQ(BookPickFits({}, shield, 2, 0, 3), true);
+  CHECK_EQ(BookPickFits({shield}, armor, 2, 0, 3), true);
+  CHECK_EQ(BookPickFits({shield, armor}, web, 2, 0, 3), false);  // the regular places used: Evocation only
+  CHECK_EQ(BookPickFits({shield, armor}, missile, 2, 0, 3), true);
+  CHECK_EQ(BookPickFits({shield, armor, missile}, shatter, 2, 0, 3), true);
+  CHECK_EQ(BookPickFits({shield, armor, missile, shatter}, burning, 2, 0, 3), false);  // full
+  // Evocation picks first leave the regular places for anything.
+  CHECK_EQ(BookPickFits({missile, shatter}, web, 2, 0, 3), true);
+  // A Wizard 5 owed all three, no regular place: the two of level 2 or lower first, then Fireball.
+  CHECK_EQ(BookPickFits({}, fireball, 0, 0, 5), false);
+  CHECK_EQ(BookPickFits({missile}, fireball, 0, 0, 5), false);
+  CHECK_EQ(BookPickFits({missile, shatter}, fireball, 0, 0, 5), true);
+  CHECK_EQ(BookPickFits({}, shield, 0, 0, 5), false);
+  CHECK_EQ(BookPickFits({}, missile, 0, 0, 5), true);
+}

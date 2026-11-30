@@ -66,6 +66,12 @@
 //   class with LearnScroll at level 1 every cantrip (its known list's level 0 empty: all of them, the client's
 //   AddKnownSpell in a loop) - 7 against 2024's 3, and the Prepare window opened to trim them. At that call the add is
 //   skipped for a 2024 caster: the cantrips tab picks its 3.
+// - #47 build 1d (Q6 A, owner, 2026-11-29: "Wizard first, A on all"), Evocation Savant: a Wizard 3+'s page has its
+//   Savant picks owed as extra places (prepare_spells.cpp's record: PrepareSpellsPlayerSavant) - the title's "of M"
+//   and the spells left count them. Once the page's picks fill the book's regular places, the Available pass hides
+//   (0xFF) every spell no place left fits: Evocation (CNWSpell's school 5) only, the first two of level 2 or lower
+//   (rules::BookPickFits); a pick rebuilds the tab so the list follows. The quick level-up and Recommended fill the
+//   regular places only; the Prepare spells window offers what's left.
 
 #include "spells_page.h"
 
@@ -87,6 +93,7 @@
 #include "rules/spells2024.h"
 #include "rules/spell_lists.h"
 #include "rules/spell_slots.h"
+#include "rules/wizard.h"
 
 namespace {
 
@@ -189,6 +196,19 @@ int KnownPrepared(void* client_stats, const Levelled& c) {
 // none yet) and how many spells its book and the page's picks hold together.
 std::vector<int> PageBook(const Levelled& c) { return c.level <= 1 ? std::vector<int>() : PrepareSpellsPlayerBook(); }
 
+// #47 build 1d (Q6 A): Evocation Savant's picks (the player's record; none at level 1). The regular book count - the
+// Savant picks taken are in the book too - and the whole: the picks owed are extra places on the page.
+PrepareSpellsSavant PageSavant(const Levelled& c) {
+  return c.row == kNwnClassWizard && c.level > 1 ? PrepareSpellsPlayerSavant(c.level) : PrepareSpellsSavant();
+}
+int RegularBookTotal(const Levelled& c, const PrepareSpellsSavant& savant) {
+  return rules::SpellbookSpells2024(c.level) + savant.taken;
+}
+int BookTotal(const Levelled& c) {
+  const PrepareSpellsSavant savant = PageSavant(c);
+  return RegularBookTotal(c, savant) + savant.owed;
+}
+
 int BookWithPicks(void* client_stats, const Levelled& c) {
   std::vector<int> all = PageBook(c);
   for (int spell_level = 1; spell_level <= 9; ++spell_level) {
@@ -232,7 +252,42 @@ bool IsWizardOnly(const void* spell) {
   return false;
 }
 
-// 3b-2: a spell already in the levelled Wizard's book isn't offered on the page's Available list again.
+// #47 build 1d: the Available pass's Evocation Savant filter - the page's new picks (known, not in the book), the
+// book's regular places left, the picks taken; off with none owed or the page full.
+struct SavantPass {
+  bool on = false;
+  int taken = 0;
+  int room = 0;
+  int wizard_level = 0;
+  std::vector<rules::NewBookSpell> picks;
+};
+thread_local SavantPass t_savant;
+
+bool IsEvocation(const void* spell) { return Field<uint8_t>(spell, ee::kSpellSchool) == rules::kSchoolEvocation; }
+
+void LoadSavantPass(void* client_stats, const Levelled& c, const void* spells) {
+  t_savant = SavantPass();
+  const PrepareSpellsSavant savant = PageSavant(c);
+  if (savant.owed <= 0 || BookWithPicks(client_stats, c) >= RegularBookTotal(c, savant) + savant.owed) return;
+  const std::vector<int> book = PageBook(c);
+  t_savant.on = true;
+  t_savant.taken = savant.taken;
+  t_savant.room = rules::RegularBookRoom(c.level, savant.taken, static_cast<int>(book.size()));
+  t_savant.wizard_level = c.level;
+  for (int spell_level = 1; spell_level <= 9; ++spell_level) {
+    const int count = g_known_count(client_stats, static_cast<uint8_t>(c.slot), static_cast<uint8_t>(spell_level));
+    for (int i = 0; i < count && i < 255; ++i) {
+      const int id = static_cast<int>(g_get_known(client_stats, static_cast<uint8_t>(c.slot),
+                                                  static_cast<uint8_t>(spell_level), static_cast<uint8_t>(i)));
+      void* entry = spells && g_get_spell ? g_get_spell(spells, id) : nullptr;
+      if (!entry || std::find(book.begin(), book.end(), id) != book.end()) continue;
+      t_savant.picks.push_back({id, g_spell_level(entry, kNwnClassWizard), IsEvocation(entry)});
+    }
+  }
+}
+
+// 3b-2: a spell already in the levelled Wizard's book isn't offered on the page's Available list again. #47 build 1d:
+// nor one no place left fits - Evocation only once the regular places are used (rules::BookPickFits).
 uint8_t SpellLevel(void* spell, uint8_t nwn_class) {
   const uint8_t level = g_spell_level(spell, nwn_class);
   if (nwn_class == kNwnClassWizard && level != 0xFF && IsSorcererOnly(spell)) return 0xFF;  // #39 build 2
@@ -252,9 +307,14 @@ uint8_t SpellLevel(void* spell, uint8_t nwn_class) {
       void* entry = spells && g_get_spell ? g_get_spell(spells, id) : nullptr;
       if (entry) t_book_spells.push_back(entry);
     }
+    LoadSavantPass(t_page_stats, c, spells);  // #47 build 1d
   }
   for (void* entry : t_book_spells) {
     if (entry == spell) return 0xFF;  // in the book already
+  }
+  if (t_savant.on && !rules::BookPickFits(t_savant.picks, {-1, level, IsEvocation(spell)}, t_savant.room,
+                                          t_savant.taken, t_savant.wizard_level)) {
+    return 0xFF;  // #47 build 1d: no place left for it
   }
   return level;
 }
@@ -370,8 +430,7 @@ uint8_t LeftOnPage(void* client_stats, uint8_t spell_level) {
   Levelled c;
   if (spell_level == 0 || spell_level > 9 || !LevelledClass(client_stats, &c)) return left;
   if (c.row == kNwnClassWizard) {  // 3b-2: its spellbook
-    return static_cast<uint8_t>(
-        rules::SpellsLeftOnPage(left, rules::SpellbookSpells2024(c.level), BookWithPicks(client_stats, c)));
+    return static_cast<uint8_t>(rules::SpellsLeftOnPage(left, BookTotal(c), BookWithPicks(client_stats, c)));
   }
   return static_cast<uint8_t>(
       rules::SpellsLeftOnPage(left, rules::PreparedSpells2024(c.row, c.level), KnownPrepared(client_stats, c)));
@@ -419,7 +478,7 @@ void SetTitle(void* page, void* client_stats, int spell_level, const char* note)
     sprintf_s(text, "Cantrips %d of %d", g_known_count(client_stats, static_cast<uint8_t>(c.slot), 0),
               rules::CantripsKnown2024(c.row, c.level));
   } else if (c.row == kNwnClassWizard) {
-    sprintf_s(text, "Spellbook %d of %d", BookWithPicks(client_stats, c), rules::SpellbookSpells2024(c.level));
+    sprintf_s(text, "Spellbook %d of %d", BookWithPicks(client_stats, c), BookTotal(c));
   } else {
     sprintf_s(text, "Prepared %d of %d", KnownPrepared(client_stats, c), rules::PreparedSpells2024(c.row, c.level));
   }
@@ -567,6 +626,7 @@ void RefreshLevelsDone(void* page) {
 
 // 0.78.4: a click on an available row (Add rebuilds nothing) - then the levels' done marks and the title. 0.83.0: a
 // pick that undoes a swap (a dropped spell picked back) rebuilds the tab, the remove buttons the swap took back.
+// #47 build 1d: a Wizard's pick with Evocation Savant picks owed rebuilds it too - the spells no place left fits go.
 void Add(void* page) {
   void* const client_stats = page ? PageStats(page) : nullptr;
   Levelled c;
@@ -574,12 +634,13 @@ void Add(void* page) {
   const int spell_level = page ? Field<uint8_t>(page, ee::kSpellsPageLevel) : 0;
   const bool cantrip = spell_level == 0;
   const int swaps_before = levelled ? SwapsDone(page, client_stats, c, cantrip) : 0;
+  const bool savant = levelled && !cantrip && PageSavant(c).owed > 0;
   g_add(page);
   if (!page) return;
   RefreshLevelsDone(page);
   SetTitle(page, PageStats(page), Field<uint8_t>(page, ee::kSpellsPageLevel), nullptr);
   if (levelled && Field<uint8_t>(page, ee::kSpellsPageLevel) == spell_level &&
-      SwapsDone(page, client_stats, c, cantrip) < swaps_before) {
+      (savant || SwapsDone(page, client_stats, c, cantrip) < swaps_before)) {
     ShowLevel(page, spell_level);
     RefreshLevelsDone(page);
   } else if (levelled && Field<uint8_t>(page, ee::kSpellsPageLevel) == spell_level) {
@@ -634,7 +695,7 @@ int SpellsPageCap(uintptr_t caller, int spell_level, int cap) {
   if (!LevelledClass(t_quick_stats, &c)) return cap;
   const int here = g_known_count(t_quick_stats, static_cast<uint8_t>(c.slot), static_cast<uint8_t>(spell_level));
   if (c.row == kNwnClassWizard) {
-    return rules::BoundedKnownCap(cap, here, rules::SpellbookSpells2024(c.level), BookWithPicks(t_quick_stats, c));
+    return rules::BoundedKnownCap(cap, here, RegularBookTotal(c, PageSavant(c)), BookWithPicks(t_quick_stats, c));
   }
   return rules::BoundedKnownCap(cap, here, rules::PreparedSpells2024(c.row, c.level), KnownPrepared(t_quick_stats, c));
 }

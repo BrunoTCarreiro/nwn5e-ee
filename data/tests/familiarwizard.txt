@@ -14,5 +14,6 @@ items = nw_wdbqs001 equip
 spells = Shocking Grasp, Fire Bolt, Ray of Frost, Light
 spells = Find Familiar, Mage Armor, Magic Missile, Shield, Burning Hands, Thunderwave, Sleep, Detect Magic, Feather Fall
 spellbook = Grease, Charm Person, Fog Cloud, Ice Knife, Expeditious Retreat
+spellbook = Chromatic Orb, Shatter, Fireball
 note = Find Familiar: its menu picks the form, then Celestial, Fey or Fiend, then the slot level (an hour - or 70 minutes as a Ritual); Dismiss and Recall are on its menu's second page and your quickbar
 note = !spawn nw_orcb an enemy; !spawn nw_orca ally a henchman for Mage Armor's touch

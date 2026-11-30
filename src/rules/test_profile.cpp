@@ -296,6 +296,9 @@ TestProfile ParseTestProfile(const std::string& text) {
         if (profile.abilities[i] < 3 || profile.abilities[i] > 30) profile.has_abilities = false;
       }
       if (!profile.has_abilities) profile.errors.push_back(where + "six scores 3..30, Str Dex Con Int Wis Cha");
+    } else if (key == "savant") {  // #47 1d
+      profile.savant = value.size() == 1 && value[0] >= '0' && value[0] <= '9' ? value[0] - '0' : -1;
+      if (profile.savant < 0) profile.errors.push_back(where + "savant is 0..9 (the Evocation Savant picks taken)");
     } else if (key == "school") {  // #47 1c
       static const char* const kSchools[] = {"abjuration", "conjuration", "divination", "enchantment",
                                              "evocation",  "illusion",    "necromancy", "transmutation"};

@@ -16,8 +16,10 @@ void PrepareSpellsNoteCast(void* creature);
 // opens. #169: with the profile's `spells` / `spellbook` names, the lists are set to them instead
 // (rules::PickProfileSpells) and the window stays shut. The lines for the player (none for a character with no
 // spellcasting class).
+// #47 build 1d: a Wizard's Evocation Savant picks taken (a record) - `savant` the profile's (-1: all it has had; the
+// profile's `spellbook` holds them, its book that much bigger); 0 when the window opens (a new character's).
 std::vector<std::string> PrepareSpellsReset(void* creature, const std::vector<std::string>& spells = {},
-                                            const std::vector<std::string>& spellbook = {});
+                                            const std::vector<std::string>& spellbook = {}, int savant = -1);
 
 // #169 (0.99.71; the owner's 0.99.70 log: "set by the profile", then "window opened ... a Long Rest's change open"
 // 0.1 s later): !test's rest after the rebuild (ForceRest) ends in RestDone, which opens the window for a rest that
@@ -32,6 +34,15 @@ bool PrepareSpellsOpenShortRest(void* creature, int class_slot);
 // Part 3b-2: the player character's Spellbook (single player: the one player character; its book's spell ids), for
 // the client's Spells page. Empty when there is none.
 std::vector<int> PrepareSpellsPlayerBook();
+
+// #47 build 1d (Q6 A): the player character's Evocation Savant picks, for the level-up Spells page - `taken` (the
+// record, in its book already) and `owed` at `wizard_level` (0 unless the Wizard's features are faithful; no more
+// than its list has Evocation spells for outside the book).
+struct PrepareSpellsSavant {
+  int taken = 0;
+  int owed = 0;
+};
+PrepareSpellsSavant PrepareSpellsPlayerSavant(int wizard_level);
 
 // #47 build 1b (Q3 A): whether `spell` (a cast's row: Alarm's kinds, Find Familiar's forms count as theirs) is one of
 // Ritual Adept's in `creature`'s known list for that class slot - a Wizard's unprepared book Ritual, there out of

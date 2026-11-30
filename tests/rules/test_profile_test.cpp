@@ -417,6 +417,13 @@ TEST(ProfileSchool) {
   CHECK_EQ(ParseTestProfile("class = wizard\nschool = abjuration\n").school, 1);
   CHECK_EQ(ParseTestProfile("class = wizard\nschool = transmutation\n").school, 8);
   CHECK_EQ(ParseTestProfile("class = wizard\n").school, -1);
+  // #47 1d: the Evocation Savant picks taken (-1: all of them).
+  CHECK_EQ(ParseTestProfile("class = wizard\n").savant, -1);
+  CHECK_EQ(ParseTestProfile("class = wizard\nsavant = 0\n").savant, 0);
+  CHECK_EQ(ParseTestProfile("class = wizard\nsavant = 2\n").savant, 2);
+  CHECK_EQ(ParseTestProfile("class = wizard\nsavant = 2\n").errors.empty(), true);
+  CHECK_EQ(ParseTestProfile("class = wizard\nsavant = 12\n").errors.size(), 1u);
+  CHECK_EQ(ParseTestProfile("class = wizard\nsavant = all\n").savant, -1);
   const TestProfile bad = ParseTestProfile("class = wizard\nschool = general\n");
   CHECK_EQ(bad.school, -1);
   CHECK_EQ(bad.errors.size(), 1u);

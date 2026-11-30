@@ -14,5 +14,6 @@ items = nw_wdbqs001 equip, nw_cloth001 equip
 spells = Fire Bolt, Light, Mage Hand, Ray of Frost
 spells = Mage Armor, Magic Missile, Burning Hands, Shield, Shatter, Acid Arrow, Scorching Ray
 spellbook = Grease, Sleep, Detect Magic, Color Spray, Mind Spike
+spellbook = Thunderwave, Chromatic Orb
 note = Spend slots: Your radial - Spells - Wizard - Level 1 - Mage Armor on yourself; Level 2 - Shatter at the ground
 note = Short Rest: wait 10 seconds after a cast, then the Short Rest button next to Rest; the Prepare spells window opens on its Arcane Recovery tab

@@ -1289,7 +1289,7 @@ std::vector<std::string> TestCommand(void* creature, const std::string& args) {
   // 6a. A built 2024 caster's lists start empty, the Prepare spells window opening (#36; 0.75.1) - or set to the
   // profile's spells, the window shut (#169).
   if (rules::TestProfileBuildsCharacter(profile)) {
-    for (const std::string& line : PrepareSpellsReset(creature, profile.spells, profile.spellbook)) {
+    for (const std::string& line : PrepareSpellsReset(creature, profile.spells, profile.spellbook, profile.savant)) {
       lines.push_back(line);
     }
   }

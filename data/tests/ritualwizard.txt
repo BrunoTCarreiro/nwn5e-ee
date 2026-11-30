@@ -4,7 +4,7 @@
 #
 # #47 build 1b: a Wizard 3 - Ritual Adept (Detect Magic, Alarm and Comprehend Languages in the book, not prepared:
 # in the radial with the number R out of combat, cast only as a Ritual) and copying scrolls (Web level 2, Identify
-# level 1 Ritual, Dispel Magic level 3 - too high -, Ray of Frost a cantrip). Slots 4 / 2; prepared 6, the book 10.
+# level 1 Ritual, Dispel Magic level 3 - too high -, Ray of Frost a cantrip). Slots 4 / 2; prepared 6, the book 12 (Evocation Savant's 2).
 name = Ritual Adept and copying (issue 47): human Wizard 3, Intelligence 16 - book Rituals, four scrolls
 species = human
 swap_class = wizard
@@ -16,6 +16,7 @@ items = nw_wdbqs001 equip, nw_cloth001 equip, nw_it_sparscr204, nw_it_sparscr106
 spells = Fire Bolt, Light, Mage Hand
 spells = Mage Armor, Magic Missile, Shield, Burning Hands, Shatter, Scorching Ray
 spellbook = Detect Magic, Alarm, Comprehend Languages, Grease
+spellbook = Thunderwave, Chromatic Orb
 note = Ritual Adept: your radial - Spells - Wizard - Level 1 shows Detect Magic, Alarm and Comprehend Languages with R (out of combat only)
 note = A level-up to Wizard 4 is waiting (the level-up button) - for the level-up test only
 note = Scrolls in your inventory: Web, Identify, Dispel Magic, Ray of Frost - use one to copy it (!gold 1000 first for the gold)
