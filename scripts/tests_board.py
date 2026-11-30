@@ -246,6 +246,28 @@ def row_of_item(it, archive_row):
     return row
 
 
+def record_result(pid, fields, item, status, note=None):
+    """A result on one item (what `set` does): its Status, its Result date (today; cleared for "Open") and, if given,
+    its Note (the whole text: the caller keeps what the note held)."""
+    values = {"Status": status, "Result date": "" if status == "Open" else datetime.date.today().isoformat()}
+    if note is not None:
+        values["Note"] = note
+    set_fields(pid, fields, item, values)
+
+
+def open_tests():
+    """(project id, fields, rows): the board's Open tests as rows in FIELDS' keys plus "item" (the board item's id,
+    which record_result takes). For the test runner (#192); gh errors stop with SystemExit, as everywhere here."""
+    pid, fields = project()
+    rows = []
+    for it in items(pid):
+        if it.get("Status") == "Open":
+            row = row_of_item(it, None)
+            row["item"] = it["item"]
+            rows.append(row)
+    return pid, fields, rows
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     args = sys.argv[1:]
@@ -282,10 +304,7 @@ def main():
         assert status in STATUSES, f"status {status!r}: one of {STATUSES}"
         hits = [it for it in items(pid) if key_of_item(it) == (issue, rid)]
         assert len(hits) == 1, f"{issue} {rid}: {len(hits)} items on the board"
-        values = {"Status": status, "Result date": "" if status == "Open" else datetime.date.today().isoformat()}
-        if len(args) == 5:
-            values["Note"] = args[4]
-        set_fields(pid, fields, hits[0]["item"], values)
+        record_result(pid, fields, hits[0]["item"], status, args[4] if len(args) == 5 else None)
         print(f"{issue} {rid}: {status}")
     elif args[0] == "edit":
         assert len(args) == 5, __doc__
