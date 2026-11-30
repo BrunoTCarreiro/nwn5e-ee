@@ -2755,6 +2755,16 @@ monster AC by CR.
     gold taken and the clock moved once it's in the book); else refused, the scroll kept. Text: wizard.ritual_*,
     wizard.copy* (generated, docs/TEXT-REVIEW.md). !test ritualwizard (Wizard 3, a level-up waiting). Matrix RA-1 to
     RA-7, CP-1 to CP-5.
+  - *#202, the window after a Short Rest (AR-1, owner, 2026-11-30: "The label on the Arcane Recovery button is cut
+    off, saying "Arcane Recovery 0/1/2 of" it's missing the last digit. Since this isn't a long rest is it possible to
+    change the window so it only shows the arcane recovery section?").* The counts line is one label; a Wizard's four
+    counts were too long for it. Options: A only what a Short Rest can change (Arcane Recovery, the Prepared tab for
+    Memorize Spell), the counts line the open tab's; B Arcane Recovery alone; C every tab, a shorter line. *Decided
+    (owner, 2026-11-30: "A for #202").* *Built 0.99.163:* rules::ShortRestTabsShown (Arcane Recovery's tab with spent
+    slots, Prepared for Memorize Spell, a list with empty places - fillable at any opening -, else Prepared);
+    prepare_spells.cpp's Short Rest view (no Long Rest's change open, no rest begun) lays out only those tabs, opens
+    on Arcane Recovery, takes clicks only on them and shows only the open tab's count; a rest begun with it open
+    reopens the window whole. Test WizardShortRestTabs; 6 of 6 mutations caught. Matrix SRW-1 to SRW-4.
 - **Visual effects that follow a body part (#144).** *Decided (owner, 2026-11-08: "I'd go for engine work as it
   allows for more flexibility with effects later by allowing nodes to follow body parts"),* over a held item (it
   takes the hand's slot) or an offset from the chest (it drifts as the character moves); asked for Produce Flame's
