@@ -34,6 +34,10 @@ D&D 2024 (SRD 5.2) for Neverwinter Nights: Enhanced Edition, as an x64 DLL
 4. **Building:** commits name the issue (`feat: 0.58.0 - Monk part 4 (#29)`);
    the version (`kVersion`, src/core/dllmain.cpp) is bumped by the game
    session on `main`, once per install ("Two sessions, two working copies").
+   **Which number** (owner, 2026-11-30: "go with your pick", after 0.99.0 to
+   0.99.164 bumped only the patch): an install carrying a new feature or
+   build bumps the minor (0.99.x → 0.100.0, then 0.101.0 ...); one with only
+   fixes bumps the patch. 1.0 is the owner's call.
 5. **Built:** comment on the issue with the version it ships in, what changed, the files,
    the test matrix and caveats; add `needs-test`; board → Needs test. Print
    the test matrix in chat too, and add its rows to the test board (below).
