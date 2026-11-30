@@ -118,6 +118,7 @@
 #include <cmath>
 #include <iterator>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -179,6 +180,7 @@
 #include "rules/spell_slots.h"
 #include "rules/spell_time.h"
 #include "rules/spells2024.h"
+#include "rules/evoker.h"
 #include "rules/target_rows.h"
 #include "rules/weapons.h"
 
@@ -191,6 +193,7 @@ bool HoldsShieldOf(void* creature);
 int UnarmoredDefenseBonus(void* stats);
 // Below (build 2a): Hunter's Mark on a spell attack's hit.
 void HuntersMarkSpellHit(uint32_t caster, uint32_t target, bool critical);
+int WizardLevelOf(void* creature);  // rules_wizard.cpp (#47 1d: Sculpt Spells)
 void HuntersMarkHit(uint32_t caster, uint32_t target, bool critical, float delay);  // #155: its damage delayed
 // #9 (owner's HE-1, 2026-11-23; rules_perception.cpp): a cast nwn5e carries out itself ends the 2024 Hide as any Verbal
 // cast - through a feat's use (after its impact), or with no impact script (at once); cancelled when not used.
@@ -653,6 +656,65 @@ std::vector<Entry> OneTarget(uint32_t self, const rules::Spell2024& spell, const
 
 std::string SaveWord(int save) { return save == 0 ? "failed" : save == 1 ? "succeeded" : "immune"; }
 
+// #47 1d: Sculpt Spells (the Evoker, Wizard 6; Q6 A) - of the creatures an Evocation spell affects, 1 + the slot's
+// level are chosen (rules::SculptedCreatures: the caster's party, then friendly ones, that it sees, nearest first);
+// they succeed on their saves without rolling and take no damage. The area spells with saves: Burning Hands and
+// Thunderwave (FromCaster), Shatter, Fireball, Lightning Bolt.
+const char* const kSculptSchool = R"nss(
+SetLocalInt(OBJECT_SELF, "n5s_evo", Get2DAString("spells", "School", $ROW) == "V");
+)nss";
+
+const char* const kSculptLook = R"nss(
+object t = StringToObject("$TARGET"); int r = 0;
+if (GetIsObjectValid(t) && t != OBJECT_SELF) {
+  if (GetObjectSeen(t, OBJECT_SELF)) r = 1;
+  if (GetFactionEqual(t, OBJECT_SELF) || GetMaster(t) == OBJECT_SELF) r += 2;
+  else if (GetIsFriend(t, OBJECT_SELF)) r += 4;
+}
+SetLocalInt(OBJECT_SELF, "n5s_sculpt", r);
+)nss";
+
+// The targets (as Entry::target) Sculpt Spells keeps out of the spell, among `affected` - those it reaches.
+std::set<std::string> SculptedTargets(uint32_t self, void* caster, const rules::Spell2024& spell, int slot,
+                                      const std::vector<Entry>& affected) {
+  std::set<std::string> sculpted;
+  const int wizard = WizardLevelOf(caster);
+  if (!caster || !rules::HasSculptSpells(wizard) || affected.empty()) return sculpted;
+  std::string school = kSculptSchool;
+  Replace(&school, "$ROW", std::to_string(spell.row));
+  Run(school, self, spell.script);
+  if (engine::GetLocalInt(caster, "n5s_evo") != 1) return sculpted;
+  std::vector<rules::SculptCandidate> candidates;
+  const float cx = Field<float>(caster, ee::kObjectPositionX), cy = Field<float>(caster, ee::kObjectPositionY),
+              cz = Field<float>(caster, ee::kObjectPositionZ);
+  for (const Entry& one : affected) {
+    void* target = CreatureById(ParseId(one.target));
+    if (!target) continue;
+    std::string look = kSculptLook;
+    Replace(&look, "$TARGET", one.target);
+    Run(look, self, spell.script);
+    const int r = engine::GetLocalInt(caster, "n5s_sculpt");
+    rules::SculptCandidate c;
+    c.id = ParseId(one.target);
+    c.caster = target == caster;
+    c.seen = (r & 1) != 0;
+    c.party = (r & 2) != 0;
+    c.friendly = (r & 4) != 0;
+    const float dx = Field<float>(target, ee::kObjectPositionX) - cx, dy = Field<float>(target, ee::kObjectPositionY) - cy,
+                dz = Field<float>(target, ee::kObjectPositionZ) - cz;
+    c.distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    candidates.push_back(c);
+  }
+  for (uint32_t id : rules::SculptedCreatures(candidates, slot, wizard, true)) {
+    for (const Entry& one : affected) {
+      if (ParseId(one.target) == id) sculpted.insert(one.target);
+    }
+  }
+  return sculpted;
+}
+
+std::string SculptedWord(const std::string& target) { return "; 0x" + target + " sculpted - no save, no damage"; }
+
 // --- The spells ----------------------------------------------------------------------------------------------------
 
 // Burning Hands, Thunderwave: every creature in the area from the caster; one damage roll.
@@ -673,6 +735,7 @@ void FromCaster(uint32_t self, void* caster, const rules::Spell2024& spell, int 
   const int full = RollEngineDice(dice, spell.die);
   std::string log;
   int inside = 0;
+  std::vector<Entry> affected;
   for (const Entry& entry : Entries(caster)) {
     const bool in = spell.shape == rules::SpellShape2024::kCone
                         ? rules::InCone(entry.along, entry.side, edge, kSlack)
@@ -682,7 +745,15 @@ void FromCaster(uint32_t self, void* caster, const rules::Spell2024& spell, int 
       log += "; 0x" + entry.target + " behind Total Cover - left out";
       continue;
     }
+    affected.push_back(entry);
+  }
+  const std::set<std::string> sculpted = SculptedTargets(self, caster, spell, slot, affected);  // #47 1d
+  for (const Entry& entry : affected) {
     ++inside;
+    if (sculpted.count(entry.target)) {
+      log += SculptedWord(entry.target);
+      continue;
+    }
     int dealt = 0;
     int save = 0;
     if (spell.save == rules::Ability::kDexterity && spell.half_on_save) {
@@ -5087,9 +5158,19 @@ void Fireball(uint32_t self, void* caster, const rules::Spell2024& spell, int sl
   const int full = RollEngineDice(dice, spell.die);
   std::string log;
   int inside = 0;
+  std::vector<Entry> affected;
   for (const Entry& one : creatures) {
     if (LeftOutOfArea(caster, spell.row, ParseId(one.target))) {  // #166: Total Cover from the Sphere's centre
       log += "; 0x" + one.target + " behind Total Cover - left out";
+      continue;
+    }
+    affected.push_back(one);
+  }
+  const std::set<std::string> sculpted = SculptedTargets(self, caster, spell, slot, affected);  // #47 1d
+  for (const Entry& one : affected) {
+    if (sculpted.count(one.target)) {
+      ++inside;
+      log += SculptedWord(one.target);
       continue;
     }
     const int dealt = ReflexHalf(self, spell, one.target, full);
@@ -5208,10 +5289,20 @@ void LightningBolt(uint32_t self, void* caster, const rules::Spell2024& spell, i
   const int damage = RollEngineDice(dice, spell.die);
   std::string log;
   int inside = 0;
+  std::vector<Entry> affected;
   for (const Entry& one : reached) {
     if (!rules::InLine(one.along, one.side, length, width, kSlack)) continue;
     if (LeftOutOfArea(caster, spell.row, ParseId(one.target))) {  // #166: Total Cover from the caster
       log += "; 0x" + one.target + " behind Total Cover - left out";
+      continue;
+    }
+    affected.push_back(one);
+  }
+  const std::set<std::string> sculpted = SculptedTargets(self, caster, spell, slot, affected);  // #47 1d
+  for (const Entry& one : affected) {
+    if (sculpted.count(one.target)) {
+      ++inside;
+      log += SculptedWord(one.target);
       continue;
     }
     const int dealt = ReflexHalf(self, spell, one.target, damage);
@@ -5300,8 +5391,23 @@ void Shatter(uint32_t self, void* caster, const rules::Spell2024& spell, int slo
   std::string log;
   int creatures = 0;
   int objects = 0;
+  std::vector<Entry> affected;
   for (const Entry& one : Entries(caster)) {
     if (one.value >= 0 && LeftOutOfArea(caster, spell.row, ParseId(one.target))) {  // #166: from the sphere's centre
+      continue;
+    }
+    affected.push_back(one);
+  }
+  std::vector<Entry> affected_creatures;
+  for (const Entry& one : affected) {
+    if (one.value >= 0) affected_creatures.push_back(one);
+  }
+  const std::set<std::string> sculpted =
+      SculptedTargets(self, caster, spell, slot, affected_creatures);  // #47 1d
+  for (const Entry& one : affected) {
+    if (one.value >= 0 && sculpted.count(one.target)) {
+      ++creatures;
+      log += SculptedWord(one.target);
       continue;
     }
     if (one.value < 0) {  // a door or a placeable: the damage, no save

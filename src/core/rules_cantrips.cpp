@@ -75,6 +75,8 @@
 #include "rules/cantrips.h"
 #include "rules/skills.h"
 #include "burning_objects.h"
+#include "object_cover.h"
+#include "rules/evoker.h"
 
 int StabilizeDownPlayer(uint32_t id);        // rules_dying.cpp: 1 made Stable, 2 already, 0 not a down player
 bool IsDownHenchmanUnderRules(uint32_t id);  // rules_dying.cpp
@@ -84,6 +86,7 @@ void ClericOnHeal(void* object, void* effect);
 int PotentSpellcastingBonus(void* caster, int spell);
 void PotentSpellcastingVitality(void* caster, int spell);
 void HuntersMarkSpellHit(uint32_t caster, uint32_t target, bool critical);  // rules_spells2024.cpp (#39 2a)
+int WizardLevelOf(void* creature);  // rules_wizard.cpp (#47 1d: Potent Cantrip)
 float FamiliarTouchRangeMetres(void* creature, uint32_t spell);  // rules_familiar.cpp (#39 build 4c)
 // rules_perception.cpp (#9, HE-1): its cast from hiding ends the hide after its impact - kept when the use waits for
 // the next round's Bonus Action (its impact comes then).
@@ -141,6 +144,7 @@ constexpr uint64_t kUntilYourNextTurnMs = kRoundMs;           // "until the star
 constexpr uint64_t kUntilEndOfNextTurnMs = 2 * kRoundMs;      // "until the end of your next turn"
 constexpr const char* kVarLevel = "n5c_level";
 constexpr const char* kVarHits = "n5c_hits";
+constexpr const char* kVarMissed = "n5c_missed";  // #47 1d: who avoided it ("id;")
 
 using OnApplyHealFn = int (*)(void* handler, void* object, void* effect, int load);
 OnApplyHealFn g_on_apply_heal = nullptr;
@@ -167,38 +171,48 @@ bool Live(std::unordered_map<uint32_t, uint64_t>* marks, uint32_t id) {
   return false;
 }
 
-// The roll - an attack's or each target's save - and who it hits ("id:2;" for a Critical Hit).
+// The roll - an attack's or each target's save - and who it hits ("id:2;" for a Critical Hit). #47 1d: the creatures
+// that avoided it - a missed attack roll, a successful save (not an immunity's 2) - in n5c_missed ("id;"), for
+// Potent Cantrip (Cast only; Sorcerous Burst and Hurl Flame read the hits alone).
 const char* const kAttack = R"nss(
-object t = GetSpellTargetObject(); string r = "";
+object t = GetSpellTargetObject(); string r = ""; string m = "";
 if (GetIsObjectValid(t)) {
   SignalEvent(t, EventSpellCastAt(OBJECT_SELF, GetSpellId()));
   $BEAM
   int hit = $TOUCH(t);
   if (hit > 0) r = ObjectToString(t) + ":" + IntToString(hit) + ";";
+  else if (GetObjectType(t) == OBJECT_TYPE_CREATURE) m = ObjectToString(t) + ";";
 }
 SetLocalInt(OBJECT_SELF, "n5c_level", GetHitDice(OBJECT_SELF)); SetLocalString(OBJECT_SELF, "n5c_hits", r);
+SetLocalString(OBJECT_SELF, "n5c_missed", m);
 )nss";
 
 const char* const kSave = R"nss(
-object t = GetSpellTargetObject(); string r = "";
+object t = GetSpellTargetObject(); string r = ""; string m = "";
 if (GetIsObjectValid(t)) {
   SignalEvent(t, EventSpellCastAt(OBJECT_SELF, GetSpellId()));
-  if ($SAVE(t, GetSpellSaveDC(), SAVING_THROW_TYPE_NONE, OBJECT_SELF) == 0) r = ObjectToString(t) + ":1;";
+  int s = $SAVE(t, GetSpellSaveDC(), SAVING_THROW_TYPE_NONE, OBJECT_SELF);
+  if (s == 0) r = ObjectToString(t) + ":1;";
+  else if (s == 1 && GetObjectType(t) == OBJECT_TYPE_CREATURE) m = ObjectToString(t) + ";";
 }
 SetLocalInt(OBJECT_SELF, "n5c_level", GetHitDice(OBJECT_SELF)); SetLocalString(OBJECT_SELF, "n5c_hits", r);
+SetLocalString(OBJECT_SELF, "n5c_missed", m);
 )nss";
 
 // Acid Splash: every creature in a 5-foot sphere at the point.
 const char* const kSplash = R"nss(
-location l = GetSpellTargetLocation(); string r = "";
+location l = GetSpellTargetLocation(); string r = ""; string m = "";
 ApplyEffectAtLocation(DURATION_TYPE_INSTANT, EffectVisualEffect(VFX_IMP_ACID_L), l);
 object t = GetFirstObjectInShape(SHAPE_SPHERE, 1.52, l, TRUE, OBJECT_TYPE_CREATURE);
 while (GetIsObjectValid(t)) {
   SignalEvent(t, EventSpellCastAt(OBJECT_SELF, GetSpellId()));
-  if (ReflexSave(t, GetSpellSaveDC(), SAVING_THROW_TYPE_NONE, OBJECT_SELF) == 0) r += ObjectToString(t) + ":1;";
+  int s = ReflexSave(t, GetSpellSaveDC(), SAVING_THROW_TYPE_NONE, OBJECT_SELF);
+  if (s == 0) r += ObjectToString(t) + ":1;";
+  else if (s == 1) m += ObjectToString(t) + ";";
   t = GetNextObjectInShape(SHAPE_SPHERE, 1.52, l, TRUE, OBJECT_TYPE_CREATURE);
 }
 SetLocalInt(OBJECT_SELF, "n5c_level", GetHitDice(OBJECT_SELF)); SetLocalString(OBJECT_SELF, "n5c_hits", r);
+SetLocalString(OBJECT_SELF, "n5c_missed", m);
 )nss";
 
 // The damage on one target, its visual and the cantrip's rider.
@@ -343,6 +357,46 @@ void Cast(uint32_t self, int spell) {
           amount, spell == 424 ? rules::CantripDice(level) : rules::CantripDiceRolled(level, critical), cantrip->die,
           level, critical ? ", a Critical Hit" : "",
           potent > 0 ? (", + " + std::to_string(potent) + " Potent Spellcasting").c_str() : "");
+    }
+  }
+  // #47 1d: Potent Cantrip (the Evoker, Wizard 3) - a creature that avoided it (a missed attack roll, a successful
+  // save) takes half the damage and none of the rider. An attack Total Cover refused (#201) was never rolled: nothing.
+  const int wizard = WizardLevelOf(object);
+  if (!object || !rules::HasPotentCantrip(wizard)) return;
+  const std::string missed = engine::GetLocalString(object, kVarMissed);
+  const bool attack = cantrip->roll == rules::CantripRoll::kRangedSpellAttack ||
+                      cantrip->roll == rules::CantripRoll::kMeleeSpellAttack;
+  at = 0;
+  while (at < missed.size()) {
+    const size_t end = missed.find(';', at);
+    if (end == std::string::npos) break;
+    const std::string target = missed.substr(at, end - at);
+    at = end + 1;
+    const uint32_t id = static_cast<uint32_t>(strtoul(target.c_str(), nullptr, 16));
+    if (attack && spell != 424 && SpellAttackRefusedByCover(self, id)) continue;
+    int rolled = 0;
+    if (spell == 424) {
+      if (splash < 0) splash = RollEngineDice(rules::CantripDiceRolled(level, false), cantrip->die);
+      rolled = splash;
+    } else {
+      rolled = RollEngineDice(rules::CantripDiceRolled(level, false), cantrip->die);
+    }
+    rolled += PotentSpellcastingBonus(object, spell);
+    const int amount = rules::PotentCantripDamage(rolled, wizard);
+    if (amount <= 0) continue;
+    std::string apply = kDamage;
+    Replace(&apply, "$TARGET", target);
+    Replace(&apply, "$AMOUNT", std::to_string(amount));
+    Replace(&apply, "$TYPE", std::to_string(cantrip->damage_type));
+    Replace(&apply, "$VIS", look.vis);
+    Replace(&apply, "$IMMUNE", look.immune);
+    Replace(&apply, "$RIDER", "");
+    Run(apply, self, cantrip->script);
+    PotentSpellcastingVitality(object, spell);
+    if (g_logged < 60) {
+      ++g_logged;
+      Log("cantrips: 0x%08X %s - 0x%08X %s it: Potent Cantrip, %d damage (half of %d), no rider (#47)", self,
+          cantrip->script, id, attack ? "the attack missed" : "saved against", amount, rolled);
     }
   }
 }

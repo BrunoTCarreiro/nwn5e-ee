@@ -246,10 +246,12 @@ const std::vector<ClassFeature>& Wizard() {
       {2, "Scholar", false, "built: Expertise in Arcana, History, Investigation, Medicine, Nature or Religion"},
       {3, "Evoker", false, "built: granted at 3"},
       {3, "Evocation Savant", true, "not yet (#47 Part 1 build 1d)"},
-      {3, "Potent Cantrip", true, "not yet (#47 Part 1 build 1d)"},
+      {3, "Potent Cantrip", true, "built: a missed or saved-against damage cantrip deals half its damage, no "
+                                  "other effect"},
       {4, "Ability Score Improvement", false, "built (!asi)"},
       {5, "Memorize Spell", false, "built: one prepared spell swapped at a Short Rest's end"},
-      {6, "Sculpt Spells", true, "not yet (#47 Part 1 build 1d)"},
+      {6, "Sculpt Spells", true, "built: automatic - in an Evocation spell's area, 1 + its level of your party "
+                                 "and friendly creatures you see (nearest first) succeed and take no damage"},
       {8, "Ability Score Improvement", false, "built (!asi)"},
       {10, "Empowered Evocation", true, "not yet (#47 Part 2)"},
       {12, "Ability Score Improvement", false, "built (!asi)"},

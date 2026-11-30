@@ -157,6 +157,10 @@ std::vector<int> ApplyArcaneRecovery(void* creature, int class_slot, const std::
   return taken;
 }
 
+// #47 1d: a creature's Wizard levels for the Evoker's features (rules_cantrips.cpp's Potent Cantrip,
+// rules_spells2024.cpp's Sculpt Spells) - a character's in faithful, else 0.
+int WizardLevelOf(void* creature) { return creature ? WizardLevel(StatsOf(creature)) : 0; }
+
 void InstallWizardRules() {
   if (!Faithful()) return;
   RegisterRecords({kVarRecoveryUsed});
