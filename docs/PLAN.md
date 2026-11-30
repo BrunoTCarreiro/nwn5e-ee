@@ -7425,7 +7425,29 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   than Three-Quarters Cover from it and not obscured to it, finds it whatever its Stealth total - its cone red, found
   at once (#193). The conditions to start hiding (#195) are the conditions to stay hidden. Still a contest of
   Perception against the total: dim light, half cover, out of its cone, a searching enemy's d20. The 2014
-  "distracted" exception not now. Not built yet (after the owner's #195 tests).
+  "distracted" exception not now. *Built 0.99.161 (owner: "yes, build 196 and 197 together"):* rules::SeenClearly
+  (#195's HiddenFromWatcher says seen, and the light is bright - 2 on the stealth watch's reading; dim counts as
+  seen for #195's start but not here). The per-enemy facts shared with #195's CheckHideStart (WatcherFacts,
+  HiderSpot); SeesHiderClearly at each creature's once-a-second weighing (stealth_watch.cpp WriteRanges): within its
+  sight, not blinded, the hider not Invisible to it, in its cone, the engine's line clear (EngineLineClear), then
+  the facts - its cone red whatever the margin, and FindInRedCone looks with `clearly` (the engine's look counts as
+  found once it scored the look: range and line), searching enemies included, without their d20. The hider's light
+  read once a weighing pass (again after a 1 m move): up to 1 s late. Off with the light rule off (stealth_light=0:
+  no bright to read - a contest), and with everything RedFindOn needs. Logged "stealth: ... sees ... clearly ..."
+  (100 finds, 40 misses); chat "nwn5e: <name> sees you clearly (bright light, in its view, no Three-Quarters Cover) -
+  whatever your Stealth: you are found ..." (generated: perception.sees_you_clearly). Test HideSeenClearly; 6 of 6
+  mutations caught.
+  *#196, a spell cast this round (owner, 2026-11-30: asked "should a spell cast this round also block a Hide in
+  combat, like a swing?" - "1. yes"; built 0.99.161):* in combat, a Hide after a spell went off with the creature's
+  action this round is refused ("nwn5e: you can't hide - you cast a spell this round, so your action is used ..."),
+  except Cunning Action's Hide. round_casts.cpp records each spell as it goes off (CNWSObject::SpellCastAndImpact,
+  shared with Counterspell's hook; a countered spell still spent the action): not a Bonus Action feat's row
+  (rules::TakesBonusAction's feats' SPELLID - Healing Word's way), not a potion (a Bonus Action; its base item noted
+  at the use, for a stack of one gone before the impact), not a grenade; scrolls and wands count (the Magic action);
+  spells.2da UserType 1 only. "This round" as the swing's (CastThisRound; cleared at a game start or load).
+  rules::HideRefusal::kCastSpell after kAttacked, before kActionUsed; rules::CastTakesAction. Tests
+  HideRefusedAfterASpellThisRound, ASpellGoingOffTakesTheAction; 8 of 8 mutations caught. Not changed: a spell cast
+  after a combat Hide in the same round isn't held (the Hide holds swings only).
 - **Light where you hide** (0.32.0; owner: "do the sensible distances, I'll add
   light queries down the line"). The !light readings (Training Halls, night,
   interior): moon ambient 58 (dim), braziers / torch brackets found lit by
