@@ -723,7 +723,11 @@ void Attack(uint32_t self, void* caster, const rules::Spell2024& spell, int slot
       OneTarget(self, spell, spell.melee ? "TouchAttackMelee(t)" : "TouchAttackRanged(t)", 1, look);
   for (const Entry& hit : hits) {
     const bool critical = hit.value == 2;
-    std::string log = hit.value > 0 ? (critical ? "a Critical Hit" : "a hit") : "a miss";
+    // #201: refused by Total Cover (no roll) - no effect at all: not Acid Arrow's splash, not Ice Knife's burst.
+    const bool refused = hit.value == 0 && SpellAttackRefusedByCover(self, ParseId(hit.target));
+    std::string log = hit.value > 0 ? (critical ? "a Critical Hit" : "a hit")
+                      : refused     ? "refused - Total Cover (no roll, no effect)"
+                                    : "a miss";
     if (hit.value > 0) {
       const int dice = rules::CriticalDice(rules::SpellDiceAt(spell, slot), critical);
       const int amount = RollEngineDice(dice, spell.die);
@@ -755,7 +759,7 @@ void Attack(uint32_t self, void* caster, const rules::Spell2024& spell, int slot
       }
       if (spell.row == rules::kRayOfSickness && landed) log += "; Poisoned until the end of your next turn";
     }
-    if (hit.value == 0 && spell.row == rules::kAcidArrow) {  // #39 level 2 build 1a: a miss splashes for half
+    if (hit.value == 0 && !refused && spell.row == rules::kAcidArrow) {  // #39 level 2 build 1a: a miss splashes for half
       const int dice = rules::SpellDiceAt(spell, slot);
       const int roll = RollEngineDice(dice, spell.die);
       const int dealt = rules::AcidArrowMissDamage(roll);
@@ -763,7 +767,7 @@ void Attack(uint32_t self, void* caster, const rules::Spell2024& spell, int slot
       log += ": the splash, half of " + Dice(dice, spell.die) + " = " + std::to_string(roll) + ": " +
              std::to_string(dealt) + " Acid";
     }
-    if (spell.row == rules::kIceKnife) {
+    if (spell.row == rules::kIceKnife && !refused) {
       // #166: the burst's point of origin is the creature it struck (a 5-foot sphere's centre).
       void* struck = CreatureById(ParseId(hit.target));
       const float burst[3] = {struck ? Field<float>(struck, ee::kObjectPositionX) : 0.0f,
@@ -1043,6 +1047,8 @@ void ScorchingRay(uint32_t self, void* caster, const rules::Spell2024& spell, in
       } else {
         ray.target = hit[0].target;
         ray.result = std::max(0, hit[0].value);
+        // #201: this ray refused by Total Cover (no roll) - "a miss" follows.
+        if (ray.result == 0 && SpellAttackRefusedByCover(self, id)) ray.note = "refused, Total Cover - ";
       }
     }
     rolled.push_back(ray);
@@ -1492,7 +1498,8 @@ void ChromaticOrb(uint32_t self, void* caster, const rules::Spell2024& spell, in
       if (!from.empty()) when = nwn_reaches;
     }
     if (hit.value <= 0) {
-      log += " 0x" + hit.target + " missed;";
+      log += " 0x" + hit.target +
+             (SpellAttackRefusedByCover(self, target_id) ? " refused - Total Cover (no roll);" : " missed;");  // #201
       break;
     }
     const bool critical = hit.value == 2;
@@ -1530,7 +1537,10 @@ void ChromaticOrb(uint32_t self, void* caster, const rules::Spell2024& spell, in
     --leaps;
     std::string attack = kLeapAttack;
     Replace(&attack, "$TARGET", next.front().target);
-    Run(attack, self, spell.script);
+    {
+      SpellAttackFromCreature from_hit(target_id);  // #201: the leap's cover from the creature it leaps from
+      Run(attack, self, spell.script);
+    }
     const std::vector<Entry> again = Entries(caster);
     if (again.empty()) break;
     log += " leaps ->";

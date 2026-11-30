@@ -2,6 +2,9 @@
 
 #include <cmath>
 
+#include "rules/cantrips.h"
+#include "rules/spells2024.h"
+
 namespace rules {
 
 int CoverArmorClassBonus(Cover cover) {
@@ -16,6 +19,40 @@ int CoverArmorClassBonus(Cover cover) {
 }
 
 Cover MoreCover(Cover a, Cover b) { return static_cast<int>(a) >= static_cast<int>(b) ? a : b; }
+
+SpellAttackCover CoverOnSpellAttack(Cover cover) {
+  SpellAttackCover result;
+  result.refused = cover == Cover::kTotal;
+  result.bonus = result.refused ? 0 : CoverArmorClassBonus(cover);
+  return result;
+}
+
+bool SpellAttackFromCaster(int spell) {
+  return spell != kSpiritualWeapon && spell != kSpiritualWeaponBonus && spell != kSpiritualWeaponStrike;
+}
+
+bool IsSpellAttackOrder(int spell, bool* melee) {
+  *melee = false;
+  if (spell == kProduceFlameHurl) return true;
+  if (spell == kVampiricTouchAgain) {
+    *melee = true;
+    return true;
+  }
+  int base = spell;
+  if (const ChoiceCantrip* menu = ChoiceCantripOf(spell)) {
+    if (menu->master == kSorcerousBurst) return true;
+    base = menu->master;
+  }
+  if (!SpellAttackFromCaster(base) || base == kFlameBlade || base == kScorchingRay) return false;
+  if (const Cantrip* cantrip = CantripOf(base)) {
+    *melee = cantrip->roll == CantripRoll::kMeleeSpellAttack;
+    return *melee || cantrip->roll == CantripRoll::kRangedSpellAttack;
+  }
+  const Spell2024* own = Spell2024Of(base);
+  if (!own || own->effect != SpellEffect2024::kSpellAttack) return false;
+  *melee = own->melee;
+  return true;
+}
 
 float CreatureBodyRadius(int nwn_size) {
   if (nwn_size <= 1) return 0.2f;

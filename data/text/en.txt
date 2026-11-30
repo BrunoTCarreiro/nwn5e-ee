@@ -156,6 +156,10 @@ cover.by_creature | generated | a creature
 cover.target_has_cover | generated | nwn5e: your target has {cover} (+{bonus} AC) - {by} is in the way.
 cover.you_have_cover | generated | nwn5e: {cover} (+{bonus} AC) - {by} is between you and the attack.
 cover.total_no_attack | generated | nwn5e: {target} has Total Cover ({by}) - you can't attack it from here.
+# #201 (owner, 2026-11-30: "go with your recommendations"): a spell attack at Total Cover is refused - the order, or
+# the attack as it's rolled (no roll, no effect).
+cover.total_no_spell_attack | generated | nwn5e: {target} has Total Cover ({by}) - your spell attack can't reach it from here.
+cover.total_spell_attack_you | generated | nwn5e: Total Cover ({by}) - the spell attack can't reach you.
 cover.save_you | generated | nwn5e: {cover} from the effect ({by}) - +{bonus} to your Dexterity save.
 cover.save_target | generated | nwn5e: {target} has {cover} from the effect ({by}) - +{bonus} to its Dexterity save.
 # #166 decision 2 (owner, 2026-11-23): Total Cover from an area's point of origin leaves a creature out of it.

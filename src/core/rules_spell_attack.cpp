@@ -22,6 +22,9 @@
 // EE: the script functions take a third argument, the attacker, so the
 // caster is read from the calls, not OBJECT_SELF. NWN mode: NWN's (with the
 // global attack conversion).
+// #201 (owner, 2026-11-30: "go with your recommendations"; docs/PLAN.md "Cover (#166)"): a spell attack at a creature
+// with Total Cover from its caster is refused, as a melee attack is - no roll, a miss given to the script, no effect on
+// that target (RefusedByCover). With the cover rules' switches (cover_objects, the faithful rules); NWN mode unchanged.
 
 #include <stdint.h>
 
@@ -36,6 +39,7 @@
 #include "hooks.h"
 #include "log.h"
 #include "log_once.h"
+#include "object_cover.h"
 #include "saves.h"
 #include "rules/spells2024.h"
 
@@ -73,11 +77,71 @@ struct Touch {
 Touch g_touch;
 LogOnce g_logged(300);
 int g_roll_lines = 0;
+bool g_rolls = false;  // the 2024 roll's hooks in place (spell_attacks faithful)
+
+// #201: Total Cover's refusal - the script stack's calls, and the last touch attack refused (caster, target).
+using PopIntFn = int (*)(void* vm, int* value);
+using PopObjectFn = int (*)(void* vm, uint32_t* value);
+using PushIntFn = int (*)(void* vm, int value);
+using PushObjectFn = int (*)(void* vm, uint32_t value);
+bool g_cover_refuses = false;
+void** g_vm = nullptr;
+PopIntFn g_pop_int = nullptr;
+PopObjectFn g_pop_object = nullptr;
+PushIntFn g_push_int = nullptr;
+PushObjectFn g_push_object = nullptr;
+struct Refusal {
+  uint32_t caster = 0;
+  uint32_t target = 0;
+};
+Refusal g_last_refusal;
 
 bool Faithful() { return g_config.spell_attacks == rules::RuleVariant::kFaithful; }
 uint32_t IdOf(const void* object) { return Field<uint32_t>(object, ee::kObjectId); }
 
+// #201: a spell attack at a creature with Total Cover from its caster (object_cover.cpp) is refused, as a melee attack
+// is: no roll, no effect - the call's arguments (the target, then bDisplayFeedback) taken off the script's stack and 0
+// (a miss) given back, so the spell's script deals nothing (no damage, no rider, no drain); nwn5e's own spells ask
+// SpellAttackRefusedByCover for what a miss would still do (Acid Arrow's splash, Ice Knife's burst). Peeked first:
+// with any other arguments, or a caster or target that isn't a creature, NWN's handler runs as before.
+bool RefusedByCover(void* commands, int command, int parameters) {
+  g_last_refusal = Refusal();
+  if (!g_cover_refuses || !commands || !g_vm || !*g_vm) return false;
+  if (parameters < 1 || parameters > 2) {
+    static bool told = false;
+    if (!told) {
+      told = true;
+      Log("spell attacks: a touch attack with %d arguments (expected the target and bDisplayFeedback) - Total Cover "
+          "isn't refused for it (#201): +5 AC, as before", parameters);
+    }
+    return false;
+  }
+  void* vm = *g_vm;
+  uint32_t target_id = ee::kObjectInvalid;
+  if (!g_pop_object(vm, &target_id)) return false;
+  g_push_object(vm, target_id);  // put back: only a look
+  void* caster = CreatureById(Field<uint32_t>(commands, ee::kVmCommandsObjectSelf));
+  void* target = CreatureById(target_id);
+  if (!caster || !target) return false;
+  const int spell = Field<int32_t>(caster, ee::kObjectLastSpellId);
+  if (!TotalCoverRefusesSpellAttack(caster, target, spell)) return false;
+  uint32_t popped = ee::kObjectInvalid;
+  int feedback = 1;
+  if (!g_pop_object(vm, &popped)) return false;
+  if (parameters == 2 && !g_pop_int(vm, &feedback)) {
+    g_push_object(vm, popped);  // not an int: NWN's handler takes it as it was
+    return false;
+  }
+  g_push_int(vm, 0);  // a miss: no roll made
+  const bool ranged = command == ee::kCommandTouchAttackRanged;
+  TellSpellAttackRefused(caster, target, spell, ranged);
+  g_last_refusal = Refusal{IdOf(caster), target_id};
+  return true;
+}
+
 int TouchCommand(void* commands, int command, int parameters) {
+  if (RefusedByCover(commands, command, parameters)) return 0;
+  if (!g_rolls) return g_touch_command(commands, command, parameters);
   const Touch outer = g_touch;
   g_touch = Touch();
   g_touch.active = true;
@@ -122,6 +186,10 @@ bool TouchDice(uintptr_t caller, int count, int sides, int* result) {
 }
 
 }  // namespace
+
+bool SpellAttackRefusedByCover(uint32_t caster, uint32_t target) {
+  return g_last_refusal.caster == caster && g_last_refusal.target == target && caster != 0;
+}
 
 // rules_sheet.cpp: the attack-bonus hooks with touch = 1 (only the touch handler asks so).
 int TouchAttackBonus(void* stats, int value, bool ranged) {
@@ -173,20 +241,42 @@ int16_t SpellAttackShieldAc(void* target_stats, void* attacker, int16_t armor_cl
 }
 
 void InstallSpellAttackRules() {
-  if (!Faithful()) return;
-  g_total_effect_bonus = reinterpret_cast<TotalEffectBonusFn>(EngineExport(ee::kGetTotalEffectBonus));
-  const std::vector<uintptr_t> dice =
-      FindCallsTo(FunctionAt(EngineExport(ee::kExecuteCommandDoTouchAttack)), EngineExport(ee::kRollDice));
-  if (dice.size() != 4) {
-    Log("SKIP spell attacks: %zu RollDice calls in the touch attack handler (expected 4)", dice.size());
-    return;
+  // #201: Total Cover refuses a spell attack - the cover rules' switches (cover_objects, the faithful rules), whatever
+  // spell_attacks says; the table's read is asked at each roll (CoverObjectsOn).
+  const bool cover = g_config.cover_objects && g_config.mode == rules::RuleVariant::kFaithful;
+  if (!Faithful() && !cover) return;
+  bool rolls = false;
+  if (Faithful()) {
+    g_total_effect_bonus = reinterpret_cast<TotalEffectBonusFn>(EngineExport(ee::kGetTotalEffectBonus));
+    const std::vector<uintptr_t> dice =
+        FindCallsTo(FunctionAt(EngineExport(ee::kExecuteCommandDoTouchAttack)), EngineExport(ee::kRollDice));
+    if (dice.size() != 4) {
+      Log("SKIP spell attacks: %zu RollDice calls in the touch attack handler (expected 4)", dice.size());
+    } else {
+      g_d20_caller = dice[0] + kCallLength;      // creature caster: the d20 (+0x199) ...
+      g_confirm_caller = dice[1] + kCallLength;  // ... and the confirmation (+0x23d)
+      rolls = true;
+    }
   }
-  g_d20_caller = dice[0] + kCallLength;      // creature caster: the d20 (+0x199) ...
-  g_confirm_caller = dice[1] + kCallLength;  // ... and the confirmation (+0x23d)
+  g_vm = reinterpret_cast<void**>(EngineExport(ee::kVirtualMachine));
+  g_pop_int = reinterpret_cast<PopIntFn>(EngineExport(ee::kStackPopInteger));
+  g_pop_object = reinterpret_cast<PopObjectFn>(EngineExport(ee::kStackPopObject));
+  g_push_int = reinterpret_cast<PushIntFn>(EngineExport(ee::kStackPushInteger));
+  g_push_object = reinterpret_cast<PushObjectFn>(EngineExport(ee::kStackPushObject));
+  const bool stack = g_vm && g_pop_int && g_pop_object && g_push_int && g_push_object;
+  if (cover && !stack) Log("SKIP spell attacks at Total Cover #201: the script stack's calls aren't found - +5 AC, as before");
+  if (!rolls && !(cover && stack)) return;
   if (!HookExport("script TouchAttackMelee / TouchAttackRanged (2024 spell attacks)", ee::kExecuteCommandDoTouchAttack,
                   reinterpret_cast<void*>(&TouchCommand), reinterpret_cast<void**>(&g_touch_command))) {
     return;
   }
-  AddDiceFilter(&TouchDice);
-  Log("spell attacks: PB + casting ability against full AC, the d20 with advantage / disadvantage (faithful)");
+  if (rolls) {
+    g_rolls = true;
+    AddDiceFilter(&TouchDice);
+    Log("spell attacks: PB + casting ability against full AC, the d20 with advantage / disadvantage (faithful)");
+  }
+  if (cover && stack) {
+    g_cover_refuses = true;
+    Log("spell attacks: Total Cover refuses one, as a melee attack - no roll, no effect on that target (#201)");
+  }
 }

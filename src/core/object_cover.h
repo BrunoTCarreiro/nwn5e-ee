@@ -80,6 +80,30 @@ void TellAttackCover(void* attacker, void* target, rules::Cover cover, int bonus
 // dropped before it's spent, the attacker told (action_order.cpp); an AI attacker then repositions (#166 decision 3:
 // sideways for a line, else closer; melee round the obstacle), queued once a round.
 bool TotalCoverHoldsAttack(void* creature, void* node);
+// #201 (owner, 2026-11-30: "go with your recommendations"): whether Total Cover refuses `caster`'s spell attack (row
+// `spell`, `ranged` or melee) on `target` as it's rolled - from the caster's eyes, or from SpellAttackFromCreature's
+// creature (a Chromatic Orb's leap); never Spiritual Weapon's (rules::SpellAttackFromCaster). Nothing told or logged:
+// TellSpellAttackRefused does, once the attack is refused.
+bool TotalCoverRefusesSpellAttack(void* caster, void* target, int spell);
+// #201: a spell attack refused - logged ("cover: 0x...'s ranged spell attack on 0x... refused - Total Cover (<by>) ...")
+// and the attacker and the target told, once a round.
+void TellSpellAttackRefused(void* caster, void* target, int spell, bool ranged);
+// #201 (rules_spell_attack.cpp, which refuses it): whether the last spell attack rolled - `caster`'s at `target`, its
+// 0 just read - was refused by Total Cover rather than missed: what a miss would still do (Acid Arrow's splash, Ice
+// Knife's burst) doesn't come either.
+bool SpellAttackRefusedByCover(uint32_t caster, uint32_t target);
+// #201: a spell attack whose line starts at another creature than its caster (a Chromatic Orb's leap starts at the
+// creature it leaps from) - set while its attack is rolled.
+class SpellAttackFromCreature {
+ public:
+  explicit SpellAttackFromCreature(uint32_t from);
+  ~SpellAttackFromCreature();
+  SpellAttackFromCreature(const SpellAttackFromCreature&) = delete;
+  SpellAttackFromCreature& operator=(const SpellAttackFromCreature&) = delete;
+
+ private:
+  uint32_t outer_;
+};
 // (c) Dexterity saves: the bonus `creature` has from cover from the effect's origin - `script_self` the running
 // script's object (the caster, or an area of effect) else `versus`; a creature's sphere spell (spells.2da
 // TargetShape) from its target point. Both told once a round.

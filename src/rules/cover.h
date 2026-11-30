@@ -14,6 +14,26 @@ int CoverArmorClassBonus(Cover cover);
 // The more protective of two degrees.
 Cover MoreCover(Cover a, Cover b);
 
+// #201 (owner, 2026-11-30: "go with your recommendations"): a spell attack - melee or ranged - against a target with
+// Total Cover is refused, as a melee attack is: no roll and no effect on that target (no damage, no rider, nothing
+// healed by a drain; a miss's splash or burst doesn't come either). Half and Three-Quarters Cover add +2 and +5 to its
+// AC, as for any attack. Faithful only.
+struct SpellAttackCover {
+  bool refused = false;
+  int bonus = 0;  // the target's AC bonus, when not refused
+};
+SpellAttackCover CoverOnSpellAttack(Cover cover);
+// Whether a spell attack's cover is measured from its caster's eyes: not Spiritual Weapon's (its rows - the cast, its
+// Bonus Action, its Strike - whose force strikes from where it is).
+bool SpellAttackFromCaster(int spell);
+// Whether casting a spells.2da row at a creature is one of nwn5e's spell attacks at it - the order refused early when
+// Total Cover already holds (#201): an attack cantrip, a spell whose effect is a spell attack, a choice's option of
+// either (Chromatic Orb's types, Sorcerous Burst's), Produce Flame's Hurl, Vampiric Touch's attack again. `melee`: a
+// touch's (refused only within reach, as a melee attack is). Not Spiritual Weapon's (its force strikes), Flame Blade's
+// (cast on yourself; the blade's attacks are weapon attacks) or Scorching Ray (its rays may go to several creatures:
+// each refused as it's rolled).
+bool IsSpellAttackOrder(int spell, bool* melee);
+
 // How far a creature's body reaches from its centre, in metres, by NWN size (1 Tiny .. 5 Huge): Tiny 0.2, Small
 // and Medium 0.4, Large 0.8, Huge 1.2 - nwn5e's estimate (NWN has no grid), to tune in play.
 float CreatureBodyRadius(int nwn_size);
