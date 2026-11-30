@@ -118,3 +118,34 @@ TEST(WizardCopyFromScroll) {
   CHECK_EQ(WizardHighestSlotLevel(5), 3);
   CHECK_EQ(WizardHighestSlotLevel(20), 9);
 }
+
+// #202 (owner, 2026-11-30: "A for #202"): after a Short Rest, only the tabs that can change.
+TEST(WizardShortRestTabs) {
+  // Wizard 4, Arcane Recovery unused, every list full: Arcane Recovery alone.
+  ShortRestTabs t = ShortRestTabsShown(true, false, false, false, false);
+  CHECK_EQ(t.recovery, true);
+  CHECK_EQ(t.prepared, false);
+  CHECK_EQ(t.cantrips, false);
+  CHECK_EQ(t.book, false);
+  // Wizard 5: Memorize Spell adds the Prepared tab.
+  t = ShortRestTabsShown(true, true, false, false, false);
+  CHECK_EQ(t.recovery, true);
+  CHECK_EQ(t.prepared, true);
+  CHECK_EQ(t.cantrips, false);
+  // Arcane Recovery used, Wizard 5: the Prepared tab alone.
+  t = ShortRestTabsShown(false, true, false, false, false);
+  CHECK_EQ(t.recovery, false);
+  CHECK_EQ(t.prepared, true);
+  // A list with empty places stays fillable.
+  t = ShortRestTabsShown(true, false, true, true, false);
+  CHECK_EQ(t.book, true);
+  CHECK_EQ(t.cantrips, true);
+  CHECK_EQ(t.prepared, false);
+  t = ShortRestTabsShown(true, false, false, false, true);
+  CHECK_EQ(t.prepared, true);
+  // Nothing at all: the Prepared tab, never an empty window.
+  t = ShortRestTabsShown(false, false, false, false, false);
+  CHECK_EQ(t.prepared, true);
+  CHECK_EQ(t.recovery, false);
+  CHECK_EQ(t.book, false);
+}

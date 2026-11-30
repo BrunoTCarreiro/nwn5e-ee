@@ -360,6 +360,10 @@ struct Session {
   bool short_rest_over = false;                        // a spell was cast since: the window closes, nothing changed
   std::vector<int> recovery_rows;
   std::vector<int> recovery_picked;
+  // #202 (owner, 2026-11-30: "A for #202"): a Short Rest's window (no Long Rest's change open, no rest begun) shows
+  // only the tabs that can change, and the counts line only the open tab's count.
+  bool short_view = false;
+  rules::ShortRestTabs short_tabs;
   int selected = -1;
   std::string note;                                    // the last click's word
   int token = 0;                                       // its window (a replaced window's events aren't its)
@@ -581,7 +585,7 @@ const char* ChangeWords(rules::ListChange change) {
   }
 }
 
-std::string Layout(bool wizard, bool several, bool recovery) {
+std::string Layout(bool wizard, bool several, const rules::ShortRestTabs& tabs_shown) {
   using namespace nui;
   const std::string icon =
       "{\"type\":\"button_image\",\"label\":{\"bind\":\"ic\"},\"value\":null,\"id\":\"pi\",\"width\":32.0,"
@@ -598,9 +602,15 @@ std::string Layout(bool wizard, bool several, bool recovery) {
                                     Bind("n"), 34.0f);
   // The Wizard's Spellbook first: the book is what it prepares from (owner, 2026-11-05: "PR6. spellbook tab should
   // be the first one.").
-  std::string tabs = wizard ? Sized(Button("t2", Str("Spellbook")), 140.0f) + "," : std::string();
-  tabs += Sized(Button("t0", Str("Cantrips")), 140.0f) + "," + Sized(Button("t1", Str("Prepared")), 140.0f);
-  if (recovery) tabs += "," + Sized(Button("t3", Str(PlayerText("wizard.recovery_tab_button"))), 160.0f);
+  std::vector<std::string> buttons;  // #202: a Short Rest's view has only some of them
+  if (wizard && tabs_shown.book) buttons.push_back(Sized(Button("t2", Str("Spellbook")), 140.0f));
+  if (tabs_shown.cantrips) buttons.push_back(Sized(Button("t0", Str("Cantrips")), 140.0f));
+  if (tabs_shown.prepared) buttons.push_back(Sized(Button("t1", Str("Prepared")), 140.0f));
+  if (tabs_shown.recovery) {
+    buttons.push_back(Sized(Button("t3", Str(PlayerText("wizard.recovery_tab_button"))), 160.0f));
+  }
+  std::string tabs;
+  for (const std::string& b : buttons) tabs += (tabs.empty() ? "" : ",") + b;
   if (several) tabs += "," + Spacer() + "," + Sized(Button("cls", Str("Next class")), 140.0f);
   const std::string ok =
       "{\"type\":\"button\",\"label\":\"Accept\",\"value\":null,\"id\":\"ok\",\"width\":120.0,"
@@ -733,10 +743,21 @@ void Sync(uint32_t player) {
   if (row == kNwnClassWizard) {  // 0.83.2 (owner: the labels "don't follow the button order"): the tabs' order
     counts = "Spellbook " + std::to_string(s.book.size()) + " of " + std::to_string(BookLimit(s)) + "    " + counts;
   }
-  if (!s.recovery_rows.empty()) {  // #47: Arcane Recovery's slot levels picked of its budget
-    counts += "    " + PlayerText("wizard.recovery_counts",
-                              {{"picked", std::to_string(rules::SlotLevelsPicked(RecoveryLevels(s)))},
-                               {"budget", std::to_string(rules::ArcaneRecoveryBudget(s.caster.level))}});
+  const std::string recovery_counts =  // #47: Arcane Recovery's slot levels picked of its budget
+      s.recovery_rows.empty()
+          ? std::string()
+          : PlayerText("wizard.recovery_counts",
+                       {{"picked", std::to_string(rules::SlotLevelsPicked(RecoveryLevels(s)))},
+                        {"budget", std::to_string(rules::ArcaneRecoveryBudget(s.caster.level))}});
+  if (s.short_view) {  // #202: the open tab's count alone (the whole line was cut off past "Arcane Recovery 0 of")
+    counts = s.tab == kTabRecovery ? recovery_counts
+             : s.tab == kTabCantrips
+                 ? "Cantrips " + std::to_string(s.cantrips.size()) + " of " + std::to_string(CantripLimit(s))
+             : s.tab == kTabBook
+                 ? "Spellbook " + std::to_string(s.book.size()) + " of " + std::to_string(BookLimit(s))
+                 : "Prepared " + std::to_string(s.prepared.size()) + " of " + std::to_string(PreparedLimit(s));
+  } else if (!recovery_counts.empty()) {
+    counts += "    " + recovery_counts;
   }
   const std::string tab = s.tab == kTabRecovery ? PlayerText("wizard.recovery_tab")
                           : s.tab == kTabCantrips ? "Cantrips you know - click one to pick or drop it"
@@ -781,6 +802,13 @@ void ShowDescription(uint32_t player, int spell) {
   RunScriptChunk(code.c_str(), player);
 }
 
+// #202: whether a tab is in the window (a Short Rest's view shows only the tabs that can change).
+bool TabShown(const Session& s, int tab) {
+  if (tab == kTabRecovery) return !s.recovery_rows.empty() && (!s.short_view || s.short_tabs.recovery);
+  if (!s.short_view) return tab != kTabBook || s.caster.row == kNwnClassWizard;
+  return tab == kTabBook ? s.short_tabs.book : tab == kTabCantrips ? s.short_tabs.cantrips : s.short_tabs.prepared;
+}
+
 void Open(uint32_t player, int slot, bool resting, bool short_rest = false) {
   void* creature = CreatureById(player);
   void* stats = StatsOf(creature);
@@ -816,9 +844,27 @@ void Open(uint32_t player, int slot, bool resting, bool short_rest = false) {
   if (s.cantrips.empty() && CantripLimit(s) > 0) s.tab = kTabCantrips;
   if (s.caster.row == kNwnClassWizard && static_cast<int>(s.book.size()) < BookLimit(s)) s.tab = kTabBook;
   if (!s.recovery_rows.empty()) s.tab = kTabRecovery;  // #47: a Short Rest's Arcane Recovery first
+  rules::ShortRestTabs tabs_shown;  // every tab (Arcane Recovery's only with its rows)
+  tabs_shown.book = tabs_shown.cantrips = tabs_shown.prepared = true;
+  tabs_shown.recovery = !s.recovery_rows.empty();
+  s.short_view = short_rest && !resting && !ChangeOpen(creature);
+  if (s.short_view) {  // #202
+    s.short_tabs = rules::ShortRestTabsShown(
+        !s.recovery_rows.empty(), rules::ShortRestChange(s.caster.row, s.caster.level) != rules::ListChange::kNone,
+        s.caster.row == kNwnClassWizard && static_cast<int>(s.book.size()) < BookLimit(s),
+        static_cast<int>(s.cantrips.size()) < CantripLimit(s),
+        static_cast<int>(s.prepared.size()) < PreparedLimit(s));
+    tabs_shown = s.short_tabs;
+    if (!TabShown(s, s.tab)) {
+      s.tab = tabs_shown.recovery ? kTabRecovery
+              : tabs_shown.prepared ? kTabPrepared
+              : tabs_shown.book     ? kTabBook
+                                    : kTabCantrips;
+    }
+  }
   g_sessions[player] = s;
-  const int token = NuiOpen(player, kWindow, Layout(s.caster.row == kNwnClassWizard, casters.size() > 1,
-                                                    !s.recovery_rows.empty()));
+  const int token =
+      NuiOpen(player, kWindow, Layout(s.caster.row == kNwnClassWizard, casters.size() > 1, tabs_shown));
   if (!token) {
     g_sessions.erase(player);
     return;
@@ -942,8 +988,8 @@ void OnEvent(const NuiEvent& event) {
   Session& s = found->second;
   if (event.element == "sp" || event.element == "pi") {
     Toggle(event.player, event.array_index);
-  } else if (event.element == "t0" || event.element == "t1" || event.element == "t2" ||
-             (event.element == "t3" && !s.recovery_rows.empty())) {
+  } else if ((event.element == "t0" || event.element == "t1" || event.element == "t2" || event.element == "t3") &&
+             TabShown(s, event.element[1] - '0')) {
     s.tab = event.element[1] - '0';
     s.note.clear();
     Sync(event.player);
@@ -995,6 +1041,12 @@ void RestBegun(void* creature) {
   SetChangeOpen(creature, false);  // 0.75.2: an earlier rest's change ends - only this rest's end opens one
   const uint32_t id = IdOf(creature);
   auto found = g_sessions.find(id);
+  if (found != g_sessions.end() && found->second.short_view) {  // #202: a Short Rest's view - reopened whole
+    const int slot = found->second.caster.slot;
+    g_sessions.erase(found);
+    g_open_pending[id] = {slot, true};
+    return;
+  }
   if (found != g_sessions.end()) {  // open already: it waits for the rest's end now
     found->second.resting = true;
     found->second.rest_done = false;

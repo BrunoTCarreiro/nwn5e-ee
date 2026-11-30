@@ -42,6 +42,18 @@ constexpr int kMemorizeSpellLevel = 5;
 // What a Short Rest lets a class change in its prepared list (1+): a Wizard 5+ one spell, else none. Cantrips never.
 ListChange ShortRestChange(int class_row, int class_level);
 
+// #202 (owner, 2026-11-30: "A for #202"): the Prepare spells window after a Short Rest shows only what can change -
+// Arcane Recovery's tab, the Prepared tab for Memorize Spell, and a list with empty places (filled at any opening).
+// With nothing else, the Prepared tab.
+struct ShortRestTabs {
+  bool book = false;
+  bool cantrips = false;
+  bool prepared = false;
+  bool recovery = false;
+};
+ShortRestTabs ShortRestTabsShown(bool recovery, bool memorize, bool book_room, bool cantrip_room,
+                                 bool prepared_room);
+
 // --- Ritual Adept (Wizard 1) ---------------------------------------------------------------------------------------
 // "You can cast any spell as a Ritual if that spell has the Ritual tag and the spell is in your spellbook. You needn't
 // have the spell prepared, but you must read from the book to cast a spell in this way." Q3 A: the book's unprepared

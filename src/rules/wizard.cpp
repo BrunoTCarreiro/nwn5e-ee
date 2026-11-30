@@ -68,6 +68,17 @@ ListChange ShortRestChange(int class_row, int class_level) {
   return class_row == kWizardRow && class_level >= kMemorizeSpellLevel ? ListChange::kOne : ListChange::kNone;
 }
 
+ShortRestTabs ShortRestTabsShown(bool recovery, bool memorize, bool book_room, bool cantrip_room,
+                                 bool prepared_room) {
+  ShortRestTabs tabs;
+  tabs.recovery = recovery;
+  tabs.prepared = memorize || prepared_room;
+  tabs.cantrips = cantrip_room;
+  tabs.book = book_room;
+  if (!tabs.recovery && !tabs.prepared && !tabs.cantrips && !tabs.book) tabs.prepared = true;
+  return tabs;
+}
+
 int RitualMasterRow(int row) {
   if (AlarmModeOf(row) != AlarmMode::kNone) return kAlarm;
   if (IsFamiliarCastRow(row)) return kFindFamiliar;
