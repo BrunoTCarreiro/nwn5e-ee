@@ -1604,7 +1604,7 @@ Start nwn5e_bench.bat (nwn5e-tools at eb63e74).","Click Tests (Check, in the rai
 Back on the Bench, click Text review.
 Back on the Bench, click VFX tracker.","Each opens in its own tab within a few seconds (Tests then shows 'Reading the board').
 None says it stopped or was slow to start.",,2026-11-30,,animation,#200
-TC-1,Open,#201,"Total Cover: a spell attack order is refused, the slot kept",0.99.162,"Install 0.99.162.
+TC-1,Passed,#201,"Total Cover: a spell attack order is refused, the slot kept",0.99.162,"Install 0.99.162.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go cover_statue
 !test level2wizard
@@ -1613,8 +1613,8 @@ Cast Acid Arrow at the orc (quickbar).
 Then cast Fire Bolt at it (quickbar).","Neither spell is cast.
 Chat: 'nwn5e: <orc> has Total Cover (<the statue>) - your spell attack can't reach it from here.'
 Your level 2 slots are unchanged.
-Log: 'cover: 0x7FFFFFFF's order to cast spell 115 (a ranged spell attack) at 0x... refused - Total Cover (...), N m: no slot spent'.",,2026-11-30,,game,#201
-TC-2,Open,#201,Total Cover: Scorching Ray refused ray by ray,0.99.162,"Install 0.99.162.
+Log: 'cover: 0x7FFFFFFF's order to cast spell 115 (a ranged spell attack) at 0x... refused - Total Cover (...), N m: no slot spent'.",,2026-11-30,2026-11-30,game,#201
+TC-2,Failed,#201,Total Cover: Scorching Ray refused ray by ray,0.99.162,"Install 0.99.162.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go cover_statue
 !test level2wizard
@@ -1622,14 +1622,14 @@ New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 Cast Scorching Ray and send every ray at the orc.","If the cast goes through: each ray at the covered orc plays a miss and does no damage.
 Chat once: '... your spell attack can't reach it from here.'
 Log: one 'cover: 0x7FFFFFFF's ranged spell attack on 0x... refused - Total Cover (...) ... no roll, no effect (spell 1255)' per ray, and no 'spell attack roll:' line for those rays.
-(If it's refused before casting instead, note that - also fine.)",,2026-11-30,,game,#201
-TC-3,Open,#201,Lesser cover: a spell attack is still rolled,0.99.162,"Install 0.99.162.
+(If it's refused before casting instead, note that - also fine.)","owner: Can cast without LoS, the spells cast and all miss, but the vfx shows all beams making contact with the target (no impact vfx though)",2026-11-30,2026-11-30,game,#201
+TC-3,Passed,#201,Lesser cover: a spell attack is still rolled,0.99.162,"Install 0.99.162.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go cover_brokenpillar
 !test level2wizard
 !spawn nw_orcb neutral (5 m ahead, beyond the broken pillar)",Cast Fire Bolt at the orc (quickbar).,"The attack is rolled: log 'spell attack roll: 0x7FFFFFFF vs 0x...'.
 Any cover shows in chat as Half or Three-Quarters (+2 / +5 AC).
-No 'refused' line.",,2026-11-30,,game,#201
+No 'refused' line.",,2026-11-30,2026-11-30,game,#201
 DT-6e,Passed,#39,"Vampiric Touch: Again - walks to 5 feet, then touches; never from farther",0.99.162,"Install 0.99.162.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
@@ -1653,3 +1653,39 @@ Then 'check the logs'.","As CS-13: 'nwn5e: Counterspell - <you> interrupts <orc>
 One level 3 slot of yours spent, not two.
 No Counterspell line twice for one cast.
 Log: 'counterspell: ... Call Lightning (level 3; ...) - a Constitution save, DC 14'.",,2026-11-30,2026-11-30,game,#39
+SRW-1,Open,#202,Short Rest window: a Wizard 4 sees only Arcane Recovery,0.99.163,"Install 0.99.163.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go field
+!test recoverywizard (a Wizard 4: slots 4 / 3)","Cast Mage Armor on yourself (radial - Spells - Wizard - Level 1).
+Cast Shatter at the ground a few metres away (radial - Spells - Wizard - Level 2).
+Wait 10 seconds.
+Click the Short Rest button (right of the Rest button).
+Click 'Level 2 spell slot'.
+Accept.","The window has one tab: Arcane Recovery (no Spellbook, Cantrips or Prepared tab).
+The counts line reads only 'Arcane Recovery 0 of 2 levels' - nothing cut off.
+After the click it reads 'Arcane Recovery 2 of 2 levels'.
+After Accept: chat 'nwn5e: Arcane Recovery - spell slots regained (level 2) ...'.",,2026-11-30,,game,#202
+SRW-2,Open,#202,Short Rest window: a Wizard 5 sees Arcane Recovery and Prepared,0.99.163,"Install 0.99.163.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go field
+!test memorizewizard (a Wizard 5: Fireball and Lightning Bolt prepared, Counterspell in the book only)","Cast Magic Missile at the ground (radial - Spells - Wizard - Level 1).
+Wait 10 seconds.
+Click the Short Rest button.
+Note the tabs and the counts line.
+Open the Prepared tab.
+Click Fireball (drop), then Counterspell (pick).
+Accept.","Two tabs: Prepared and Arcane Recovery; it opens on Arcane Recovery.
+The counts line shows only 'Arcane Recovery 0 of 3 levels'.
+On the Prepared tab it shows only 'Prepared N of N'.
+The swap works as before: after Accept, Counterspell is in radial - Spells - Wizard - Level 3, Fireball isn't.",,2026-11-30,,game,#202
+SRW-3,Open,#202,Short Rest window: Arcane Recovery used - only Prepared (Wizard 5),0.99.163,"Install 0.99.163.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go field
+!test memorizewizard (a Wizard 5)",Click the Short Rest button without casting anything.,"Arcane Recovery has nothing to regain, so the window has one tab: Prepared.
+The counts line shows only 'Prepared N of N'.
+Status: 'Memorize Spell: you can replace one prepared spell with another from your spellbook, then accept.'",,2026-11-30,,game,#202
+SRW-4,Open,#202,A Long Rest still shows the whole window,0.99.163,"Install 0.99.163.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go field
+!test recoverywizard (a Wizard 4)",Click the Rest button and rest until it is complete.,"The Prepare spells window opens with all its tabs: Spellbook, Cantrips, Prepared (no Arcane Recovery).
+The counts line shows 'Spellbook N of N    Cantrips N of N    Prepared N of N'.",,2026-11-30,,game,#202
