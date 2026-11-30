@@ -664,10 +664,22 @@ const char* const kSculptSchool = R"nss(
 SetLocalInt(OBJECT_SELF, "n5s_evo", Get2DAString("spells", "School", $ROW) == "V");
 )nss";
 
+// Seen: perceived, or in the caster's line of sight and not invisible (the engine's perception stops near 20 m,
+// short of Fireball's 150-foot range).
 const char* const kSculptLook = R"nss(
 object t = StringToObject("$TARGET"); int r = 0;
 if (GetIsObjectValid(t) && t != OBJECT_SELF) {
-  if (GetObjectSeen(t, OBJECT_SELF)) r = 1;
+  int seen = GetObjectSeen(t, OBJECT_SELF);
+  if (!seen && LineOfSightObject(OBJECT_SELF, t)) {
+    seen = TRUE;
+    effect e = GetFirstEffect(t);
+    while (GetIsEffectValid(e)) {
+      int k = GetEffectType(e);
+      if (k == EFFECT_TYPE_INVISIBILITY || k == EFFECT_TYPE_IMPROVEDINVISIBILITY) seen = FALSE;
+      e = GetNextEffect(t);
+    }
+  }
+  if (seen) r = 1;
   if (GetFactionEqual(t, OBJECT_SELF) || GetMaster(t) == OBJECT_SELF) r += 2;
   else if (GetIsFriend(t, OBJECT_SELF)) r += 4;
 }
@@ -682,6 +694,7 @@ std::set<std::string> SculptedTargets(uint32_t self, void* caster, const rules::
   if (!caster || !rules::HasSculptSpells(wizard) || affected.empty()) return sculpted;
   std::string school = kSculptSchool;
   Replace(&school, "$ROW", std::to_string(spell.row));
+  engine::SetLocalInt(caster, "n5s_evo", 0);  // a chunk that failed reads as no
   Run(school, self, spell.script);
   if (engine::GetLocalInt(caster, "n5s_evo") != 1) return sculpted;
   std::vector<rules::SculptCandidate> candidates;
@@ -692,6 +705,7 @@ std::set<std::string> SculptedTargets(uint32_t self, void* caster, const rules::
     if (!target) continue;
     std::string look = kSculptLook;
     Replace(&look, "$TARGET", one.target);
+    engine::SetLocalInt(caster, "n5s_sculpt", 0);
     Run(look, self, spell.script);
     const int r = engine::GetLocalInt(caster, "n5s_sculpt");
     rules::SculptCandidate c;

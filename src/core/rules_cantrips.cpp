@@ -181,7 +181,7 @@ if (GetIsObjectValid(t)) {
   $BEAM
   int hit = $TOUCH(t);
   if (hit > 0) r = ObjectToString(t) + ":" + IntToString(hit) + ";";
-  else if (GetObjectType(t) == OBJECT_TYPE_CREATURE) m = ObjectToString(t) + ";";
+  else if (GetObjectType(t) == OBJECT_TYPE_CREATURE && !GetIsDead(t)) m = ObjectToString(t) + ";";
 }
 SetLocalInt(OBJECT_SELF, "n5c_level", GetHitDice(OBJECT_SELF)); SetLocalString(OBJECT_SELF, "n5c_hits", r);
 SetLocalString(OBJECT_SELF, "n5c_missed", m);
