@@ -2767,6 +2767,34 @@ monster AC by CR.
     reopens the window whole. Test WizardShortRestTabs; 6 of 6 mutations caught. Matrix SRW-1 to SRW-4.
     *SRW-3 (owner, 0.99.163: "this test only passes after a second short rest")* - !test's rebuild rest left a Long
     Rest's change open; *0.99.164:* PrepareSpellsKeepShut ends it. *Accepted (owner, 2026-11-30: "accept them")*: SRW-1, SRW-2, SRW-3b, SRW-4 passed.
+  - *Built 0.100.0 (builds 1c and 1d; owner, 2026-11-30: "write a handoff here for a new session to start the wizard
+    build 1c and 1d", docs/HANDOFF-wizard-1c-1d.md):*
+    - *1c, NWN's features out (Q4 A):* rules::Wizard() - the `!features` rows, levels 1-20 (Part 2's "not yet").
+      cls_feat_wiz.if_classfeat2024.txt: Summon Familiar (303) and Scribe Scroll (945) no longer granted at Wizard 1;
+      rules::NwnOnlyWizardFeats - both taken off characters with Wizard levels by rules_features.cpp's sync (X1), Summon
+      Familiar kept with Sorcerer levels (NWN's Sorcerer, #46; the radial already hid it). Scribe Scroll is a general
+      NWN pick for the other casters, not offered in faithful, left on them. The specialist (recon 2026-11-30): the
+      class slot's school is CNWSCreatureStats::GetSchool / SetSchool (+0x17F); LearnScroll, CanUseItem (the opposition
+      school), GetSpellGainWithBonus (the extra slot), GetSpecialization and the save read it, the object update sends
+      it to the client, whose level-up clone (the Spells page's filter) copies it; LevelUp stores the client's.
+      rules::WizardSchoolSync: the sync sets a Wizard slot's school to 0 in faithful, the old one in nwn5e_wizard_school
+      (school + 1), NWN mode gives it back; every sync, as a level-up may store one again. Find Familiar lends feat 303
+      to the engine's SummonFamiliar call. !test's `school` key; a building profile resets the school. Tests
+      WizardFeatureList, WizardNwnOnlyFeats, WizardSchoolSync, ProfileSchool (11 of 11 mutations caught).
+    - *1d, the Evoker's 3 and 6 (Q6 A):* Evocation Savant - rules/wizard.* (EvocationSavantPicks: 2 at 3, one at each
+      new slot level; the first two level 2 or lower; SplitBookPicks, BookPickFits), record nwn5e_savant_taken; the
+      level-up Spells page's count and title include the picks owed and offer only Evocation spells once the regular
+      picks are used (spells_page.cpp); the Prepare spells window's Spellbook tab gives a character the picks it owes
+      (prepare_spells.cpp). Potent Cantrip - rules/evoker.* (half, rounded down); rules_cantrips.cpp's roll scripts
+      list who missed or saved (n5c_missed), Cast deals them half with no rider; an attack Total Cover refused (#201)
+      nothing. Sculpt Spells - rules::SculptedCreatures (1 + the slot level; the party, then friendly creatures, seen -
+      perceived, or in line of sight and not invisible - nearest first, never the caster); Burning Hands, Thunderwave,
+      Shatter, Fireball and Lightning Bolt (spells.2da School V) skip their saves and damage. Tests EvokerPotentCantrip,
+      EvokerSculptSpells and the Savant tests (11 + 23 mutations caught). !test evokerwizard, savantwizard,
+      savantwizard6, specialistwizard. Matrix WF-1 to WF-4, PC-1 to PC-3, SS-1 to SS-3, ES-1 to ES-3.
+    - *Left for later:* Acid Splash's served School is NWN's C (2024: Evocation), so it isn't sculpted; Potent Cantrip
+      runs in the damage cantrips' common path, not Sorcerous Burst, Produce Flame's Hurl or True Strike (a multiclass
+      Wizard's); Evasion doesn't turn Potent Cantrip's half into none.
 - **Visual effects that follow a body part (#144).** *Decided (owner, 2026-11-08: "I'd go for engine work as it
   allows for more flexibility with effects later by allowing nodes to follow body parts"),* over a held item (it
   takes the hand's slot) or an offset from the chest (it drifts as the character moves); asked for Produce Flame's
