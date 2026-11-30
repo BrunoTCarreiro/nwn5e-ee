@@ -745,6 +745,15 @@ perception.looks_its_way | generated | looks its way (Perception {perception} ag
 perception.stealth_hidden | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}) - hidden; that roll holds while you stay hidden
 perception.stealth_not_hidden | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}) - below 15, you are not hidden (stop and hide again to retry)
 perception.reliable_talent | generated | {line} - Reliable Talent: your d20 of {rolled} counts as 10
+# #195: the 2024 Hide's start conditions and its DC 15 (faithful perception)
+hide.refused_seen | generated | nwn5e: you can't hide - {name} can see you. Get out of every enemy's sight, into darkness or fog, or behind Three-Quarters Cover.
+hide.refused_action | generated | nwn5e: you can't hide - you already used your action this round on a Hide.
+hide.refused_cannot_reach | generated | nwn5e: you can't hide - your best Stealth total ({best}) is below 15.
+hide.below_15 | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}) - below 15, you aren't hidden. You can try again.
+hide.below_15_action | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}) - below 15, you aren't hidden. That was your action this round.
+hide.hidden_until_15 | generated | nwn5e: hidden - Stealth {total} (d20 {roll} {bonus}), rolled until 15 or more with no enemy nearby ({rolls} rolls); enemies that search roll Perception against it
+hide.hidden_action | generated | nwn5e: hidden - Stealth {total} (d20 {roll} {bonus}); that was your action this round: no attacks until your next round
+hide.action_stops_attacks | generated | Hide - your action this round: you stop attacking until your next round.
 
 # --- src/core/rules_rest.cpp (by hand) ------------------------------------------------------------------------
 rest.cant_down | generated | not while down

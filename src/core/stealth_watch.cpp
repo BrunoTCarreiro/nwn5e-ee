@@ -728,9 +728,8 @@ void UpdateCone(void* creature, uint32_t id, float sight, int colour, int cone_r
   }
 }
 
-// The light where the hider stands (G): 0 dark, 1 dim, 2 bright, stored + 1;
-// with `zones`, the light zones round the sources near it too (the player's).
-std::string LightPart(int carried, bool zones) {
+// The light where `pc` stands (G), into the script's `light`: 0 dark, 1 dim, 2 bright (`at` its location).
+std::string LightReading(int carried) {
   const auto lum = [](const char* v) {
     const std::string s(v);
     return "(((" + s + " >> 16) & 255) * 299 + ((" + s + " >> 8) & 255) * 587 + (" + s + " & 255) * 114) / 1000";
@@ -789,6 +788,13 @@ std::string LightPart(int carried, bool zones) {
          " }"
          " q = GetNextObjectInShape(SHAPE_SPHERE, 20.0, at, FALSE, OBJECT_TYPE_CREATURE | OBJECT_TYPE_PLACEABLE);"
          "}";
+  return code;
+}
+
+// The light where the hider stands (G): 0 dark, 1 dim, 2 bright, stored + 1;
+// with `zones`, the light zones round the sources near it too (the player's).
+std::string LightPart(int carried, bool zones) {
+  std::string code = LightReading(carried);
   // Light zones: rings round lit sources within 30 m (none in an area bright everywhere).
   if (zones) {
     code +=
@@ -1504,6 +1510,26 @@ int DrawnConeSees(void* observer, void* hider, float* metres, float* reach) {
     *reach = rules::kConeSliceLengths[length];
   }
   return rules::SeenInsideSlices(found->second.drawn, off, *metres) ? 1 : 0;
+}
+
+// #195 (rules_perception.cpp, as a hide starts): the light where `creature` stands now - 0 dark, 1 dim, 2 bright, the
+// stealth watch's own reading (G) - and whether a darkness effect is on it (a Fog Cloud's, NWN's Darkness). Read by a
+// script of its own: no message, no ghost look, nothing kept but two locals of its own.
+int HideSpotNow(void* creature, bool* darkness) {
+  *darkness = false;
+  if (!creature) return 2;
+  const uint32_t id = Field<uint32_t>(creature, ee::kObjectId);
+  engine::SetLocalInt(creature, "nwn5e_hide_light", 0);  // a failed script reads as unknown (bright)
+  engine::SetLocalInt(creature, "nwn5e_hide_dark", 0);
+  Run("object pc = OBJECT_SELF; location at = GetLocation(pc);" + LightReading(CarriedLightRadius(creature)) +
+          "SetLocalInt(pc, \"nwn5e_hide_light\", light + 1);"
+          "int dk = 0; effect dfx = GetFirstEffect(pc);"
+          "while (GetIsEffectValid(dfx)) { if (GetEffectType(dfx) == EFFECT_TYPE_DARKNESS) dk = 1; dfx = GetNextEffect(pc); }"
+          "SetLocalInt(pc, \"nwn5e_hide_dark\", dk);",
+      id, "hide light");
+  *darkness = engine::GetLocalInt(creature, "nwn5e_hide_dark") != 0;
+  const int light = engine::GetLocalInt(creature, "nwn5e_hide_light") - 1;
+  return light < 0 ? 2 : light;
 }
 
 // rules_perception.cpp: whether a searching creature keeps a cone (search_cone) rather than seeing all round.

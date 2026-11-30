@@ -68,6 +68,10 @@
 #include "rules/class_features.h"
 #include "rules/combat.h"
 
+void SetBonusActionHide(bool on);              // rules_perception.cpp (#195)
+bool HideRefusedNow(void* creature);           // rules_perception.cpp (#195)
+bool HideActionHoldsAttacks(void* creature);   // rules_perception.cpp (#195)
+
 namespace {
 
 constexpr const char* kVarSurgeSpent = "nwn5e_surge_spent";
@@ -206,7 +210,13 @@ void CunningHideScript(uint32_t self) {
   }
   // The engine's way in: the stealth activity bit, then SetStealthMode (rules_perception.cpp's hook: Stealth rolled
   // as hiding starts) - so the stealth button can take it out again.
+  SetBonusActionHide(true);  // #195: a Bonus Action's Hide, not the round's action
   set_activity(creature, kActivityStealth, 1);
+  SetBonusActionHide(false);
+  if (HideRefusedNow(creature)) {  // #195: refused or below 15 - told why there, out of stealth mode in a moment
+    if (LogSlot()) Log("actions: 0x%08X Cunning Action: Hide - not hidden (#195: the Hide's own line says why)", self);
+    return;
+  }
   if (Field<uint8_t>(creature, kCreatureStealthMode) != 1) {
     if (LogSlot()) Log("actions: 0x%08X Cunning Action: Hide - the engine kept it out of stealth mode (activities 0x%X)",
                        self, Field<uint32_t>(creature, kCreatureActivities));
@@ -395,6 +405,7 @@ bool SteadyAimReady(void* creature) {
 bool HideReady(void* creature) { return creature && Field<uint8_t>(creature, kCreatureStealthMode) != 1; }
 
 bool HideHoldsAttacks(void* creature) {
+  if (HideActionHoldsAttacks(creature)) return true;  // #195: the round's action went on a Hide
   if (g_hide_hold.empty() || !creature) return false;
   const auto held = g_hide_hold.find(IdOf(creature));
   if (held == g_hide_hold.end()) return false;

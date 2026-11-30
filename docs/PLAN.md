@@ -7373,6 +7373,37 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   or behind Three-Quarters or Total Cover, and out of every enemy's line of sight; NWN mode unchanged. Once hidden,
   as now. Not built yet; the build's open points (which enemies count, what is Heavily Obscured here, the DC 15,
   Naturally Stealthy and Hide in Plain Sight) are asked first (#195).
+  *Decided (owner, 2026-11-30, #195):* "1 and 2 go with your recommendations" and "If hide in plain sight is an nwn
+  only thing forget about it" - out of every enemy's vision cone as drawn; Heavily Obscured is a dark spot by the light
+  reading (not to darkvision) and the obscuring spell areas (Fog Cloud, Darkness); Naturally Stealthy in, Hide in
+  Plain Sight no exception. The DC 15: "No enemies nearby: the hide action automatically rolls as many times as
+  necessary to hit a 15 or higher without time penalties. Enemies nearby: one roll one attempt to hit 15 or higher. On
+  fail it can be retried with no penalties. The time that it takes to do the roll is enough. In combat: once per turn,
+  also costs an action"; then "1. Yes" (no enemy nearby: hide anywhere), "2. Use nwn's own check for nearby enemies
+  maybe?", "3. Yes" (the round's action: no attacks that round, the Bonus Action free, Cunning Action's Hide a second
+  try), "4. Yes" (all in #195); "build 195 with the 1,2 and 4 picks".
+  *Built 0.99.160 (#195; rules/hide_start.{h,cpp}, tested):* a player character's Hide (the stealth button, a script's
+  SetActionMode, Cunning Action: Hide), faithful perception only - decided in rules_perception.cpp's SetStealthMode
+  hook as stealth mode comes on (StartHide2024). Nearby: the engine's own rest check - CNWSCreature::Rest (0x39F360)
+  calls GetNearestEnemy (0x392220) at 0x39F480 with ruleset REST_ENEMY_CHECK_DISTANCE (30 m by default), seen or not
+  (the Rest button passes bEnemyLOS 0), no path check, and refuses with feedback 0xBA; called the same way
+  (rules::kHideNearbyMetres). In combat: the in-combat flag or an enemy the hider sees (GetNearestEnemy, must be
+  seen; Ritual Adept's test). With an enemy nearby, each living hostile in the area is weighed (rules::HideWatcher,
+  HiddenFromWatcher): out of its sight (the engine's sight list: range, walls) or its cone (the sight checks' own: the
+  drawn cone, else vision_cone / search_cone on its facing), Heavily Obscured (the stealth watch's light reading taken
+  now - HideSpotNow, stealth_watch.cpp's LightReading split out of LightPart - dark unless its darkvision reaches; a
+  Fog Cloud on either; a darkness effect on the hider, EFFECT_TYPE_DARKNESS), behind Three-Quarters or Total Cover
+  (#166's CoverBetween, crouched as in stealth mode), or Naturally Stealthy (a Halfling, species faithful: a creature
+  one size larger or more within 0.8 m of the line between them); one that sees refuses the Hide - no roll, out of
+  stealth mode at once (SetActionMode, as a find; seen by every check until then), "nwn5e: you can't hide - <name>
+  can see you ...". The DC 15: no enemy nearby - d20s until 15 or more (HideRollUntilDc; refused when 20 + the bonus
+  is under 15); nearby - one roll, below 15 out of stealth mode, try again; in combat - one roll, the round's action
+  (rules::HideCostsAction; free again as the Bonus Action is - a round of its own ended or 6 s): its attacks stopped
+  (StopOwnAttacks) and its swings held while it lasts (HideHoldsAttacks), a second Hide refused; Cunning Action's
+  Hide a Bonus Action, not held to it. Logged "hide: ..." (300 lines). Henchmen and NPCs hide as before (hiding_needs_15
+  still theirs); NWN mode unchanged; no new switch. Tests HideCaseFromNearbyAndCombat, HideStartPerWatcher, HideStartAllWatchers,
+  HideNaturallyStealthyCreature, HideRefusedBeforeTheRoll, HideRollsAndTheDc, HideTakesTheRoundsAction; 31 of 31
+  mutations caught (30 by a failing test, the roll count's break by a test run that never ends).
 - **Light where you hide** (0.32.0; owner: "do the sensible distances, I'll add
   light queries down the line"). The !light readings (Training Halls, night,
   interior): moon ambient 58 (dim), braziers / torch brackets found lit by

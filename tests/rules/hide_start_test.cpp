@@ -1,0 +1,134 @@
+#include <vector>
+
+#include "check.h"
+#include "rules/hide_start.h"
+
+using namespace rules;
+
+namespace {
+HideWatcher Seeing() {
+  HideWatcher w;  // in its sight and cone, lit, no cover, nothing between
+  return w;
+}
+// A d20 that gives the listed dice in turn (the last one again once they run out).
+struct Dice {
+  std::vector<int> dice;
+  size_t next = 0;
+  int operator()() { return dice[next < dice.size() ? next++ : dice.size() - 1]; }
+};
+}  // namespace
+
+// #195 (owner, 2026-11-30): the three cases. Breaks caught: combat not first, nearby ignored.
+TEST(HideCaseFromNearbyAndCombat) {
+  CHECK_EQ(HideCaseOf(false, false) == HideCase::kNoEnemyNearby, true);
+  CHECK_EQ(HideCaseOf(true, false) == HideCase::kEnemyNearby, true);
+  CHECK_EQ(HideCaseOf(true, true) == HideCase::kInCombat, true);
+  CHECK_EQ(HideCaseOf(false, true) == HideCase::kInCombat, true);  // a fight farther off than 30 m
+}
+
+// #195: one watcher - out of its sight or cone, Heavily Obscured (dark without darkvision, a fog), behind cover,
+// Naturally Stealthy's larger creature; else seen. Breaks caught: any reason dropped or taken for another, darkvision
+// not seeing the dark, darkvision seeing through a fog, the larger creature counted for anyone.
+TEST(HideStartPerWatcher) {
+  HideWatcher w = Seeing();
+  CHECK_EQ(HiddenFromWatcher(w, false) == HiddenFrom::kSeen, true);
+  w.sees = false;
+  CHECK_EQ(HiddenFromWatcher(w, false) == HiddenFrom::kOutOfSight, true);  // past its range, a wall
+  w = Seeing();
+  w.in_cone = false;
+  CHECK_EQ(HiddenFromWatcher(w, false) == HiddenFrom::kOutOfSight, true);  // behind it, outside its cone
+  w = Seeing();
+  w.dark_spot = true;
+  CHECK_EQ(HiddenFromWatcher(w, false) == HiddenFrom::kHeavilyObscured, true);
+  w.darkvision = true;
+  CHECK_EQ(HiddenFromWatcher(w, false) == HiddenFrom::kSeen, true);  // darkvision sees the dark
+  w.obscuring_area = true;
+  CHECK_EQ(HiddenFromWatcher(w, false) == HiddenFrom::kHeavilyObscured, true);  // not a fog
+  w = Seeing();
+  w.obscuring_area = true;
+  CHECK_EQ(HiddenFromWatcher(w, false) == HiddenFrom::kHeavilyObscured, true);
+  w = Seeing();
+  w.cover = true;
+  CHECK_EQ(HiddenFromWatcher(w, false) == HiddenFrom::kCover, true);
+  w = Seeing();
+  w.larger_between = true;
+  CHECK_EQ(HiddenFromWatcher(w, false) == HiddenFrom::kSeen, true);  // not Naturally Stealthy
+  CHECK_EQ(HiddenFromWatcher(w, true) == HiddenFrom::kNaturallyStealthy, true);
+  CHECK_EQ(HiddenFromWatcher(Seeing(), true) == HiddenFrom::kSeen, true);  // nothing between
+}
+
+// #195: every watcher counts; with no enemy nearby the conditions are met anywhere. Breaks caught: only the first
+// watcher checked, the last one skipped, nearby ignored, met with a watcher seeing.
+TEST(HideStartAllWatchers) {
+  HideWatcher hidden = Seeing();
+  hidden.in_cone = false;
+  const HideWatcher one[] = {hidden, hidden, Seeing()};
+  CHECK_EQ(FirstSeeingWatcher(one, 3, false), 2);
+  CHECK_EQ(FirstSeeingWatcher(one, 2, false), -1);
+  const HideWatcher two[] = {Seeing(), hidden};
+  CHECK_EQ(FirstSeeingWatcher(two, 2, false), 0);
+  CHECK_EQ(FirstSeeingWatcher(nullptr, 0, false), -1);
+  CHECK_EQ(HideStartMet(true, -1), true);
+  CHECK_EQ(HideStartMet(true, 0), false);
+  CHECK_EQ(HideStartMet(true, 2), false);
+  CHECK_EQ(HideStartMet(false, 0), true);  // no enemy nearby: hide anywhere
+}
+
+// #195, Naturally Stealthy: one size larger or more, standing between the two. Breaks caught: the same size counted,
+// two sizes not, a creature behind the hider or behind the enemy counted, one off the line counted.
+TEST(HideNaturallyStealthyCreature) {
+  CHECK_EQ(LargerForNaturallyStealthy(2, 3), true);  // Small hider, Medium creature
+  CHECK_EQ(LargerForNaturallyStealthy(2, 4), true);
+  CHECK_EQ(LargerForNaturallyStealthy(2, 2), false);
+  CHECK_EQ(LargerForNaturallyStealthy(3, 2), false);
+  CHECK_EQ(StandsBetween(0, 0, 10, 0, 5, 0.5f, 0.8f), true);
+  CHECK_EQ(StandsBetween(0, 0, 10, 0, 5, 0.9f, 0.8f), false);   // off the line
+  CHECK_EQ(StandsBetween(0, 0, 10, 0, -1, 0, 0.8f), false);     // behind the hider
+  CHECK_EQ(StandsBetween(0, 0, 10, 0, 11, 0, 0.8f), false);     // behind the enemy
+  CHECK_EQ(StandsBetween(0, 0, 0, 0, 0, 0, 0.8f), false);       // no line
+}
+
+// #195: refused before a roll. Breaks caught: the action check out of combat or for a Cunning Action, the start
+// conditions ignored, 20 + bonus 14 / 15 off by one, the best-total check with an enemy nearby.
+TEST(HideRefusedBeforeTheRoll) {
+  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kInCombat, true, 5, false, false) == HideRefusal::kActionUsed, true);
+  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kInCombat, true, 5, false, true) == HideRefusal::kNone, true);  // Cunning
+  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kInCombat, true, 5, true, false) == HideRefusal::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kEnemyNearby, true, 5, false, false) == HideRefusal::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kInCombat, false, 5, true, false) == HideRefusal::kSeen, true);
+  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kEnemyNearby, false, 5, true, false) == HideRefusal::kSeen, true);
+  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kNoEnemyNearby, true, -6, true, false) == HideRefusal::kCannotReach15, true);
+  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kNoEnemyNearby, true, -5, true, false) == HideRefusal::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kEnemyNearby, true, -6, true, false) == HideRefusal::kNone, true);
+}
+
+// #195: the rolls. No enemy nearby: until the total is 15 or more (the die kept, the count); one roll otherwise, 15
+// hides and 14 doesn't. Breaks caught: the first die kept, 14 taken as 15, the count off, the cap's die wrong.
+TEST(HideRollsAndTheDc) {
+  Dice dice{{3, 9, 10, 18}};
+  int rolls = 0;
+  CHECK_EQ(HideRollUntilDc(5, std::ref(dice), &rolls), 10);  // 3 + 5, 9 + 5 = 14 fall short; 10 + 5 = 15
+  CHECK_EQ(rolls, 3);
+  Dice first{{15}};
+  CHECK_EQ(HideRollUntilDc(0, std::ref(first), &rolls), 15);
+  CHECK_EQ(rolls, 1);
+  Dice never{{1}};
+  CHECK_EQ(HideRollUntilDc(2, std::ref(never), &rolls), 13);  // the cap: the lowest die reaching 15
+  CHECK_EQ(rolls, kHideRollCap);
+  CHECK_EQ(HideRollHides(15), true);
+  CHECK_EQ(HideRollHides(14), false);
+}
+
+// #195: in combat the Hide takes the round's action, free again after a round of its own ended or 6 s. Breaks
+// caught: the cost out of combat, for a Cunning Action, the action never freed or freed at once.
+TEST(HideTakesTheRoundsAction) {
+  CHECK_EQ(HideCostsAction(HideCase::kInCombat, false), true);
+  CHECK_EQ(HideCostsAction(HideCase::kInCombat, true), false);
+  CHECK_EQ(HideCostsAction(HideCase::kEnemyNearby, false), false);
+  CHECK_EQ(HideCostsAction(HideCase::kNoEnemyNearby, false), false);
+  CHECK_EQ(HideActionFree(false, false, 0), true);
+  CHECK_EQ(HideActionFree(true, false, 1000), false);  // the same round: a second Hide refused
+  CHECK_EQ(HideActionFree(true, true, 1000), true);
+  CHECK_EQ(HideActionFree(true, false, 6000), true);
+  CHECK_EQ(HideActionFree(true, false, 5999), false);
+}
