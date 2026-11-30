@@ -4341,6 +4341,7 @@ death from rules_dying.cpp's OnApplyDeath hook (the one hook on it: MinHook take
     its loot unreachable - as an EE Lootable body does. A container in the bag stays there when the body is let go only
     if CopyItem can't copy it (logged).
   - Test BodyKeepingTheBodyIsTheContainer; 3 of 3 mutations caught; test.bat 822 ok.
+  - *Accepted (owner, 2026-11-30: "yes, close 194"; KB-1c to KB-6c and KB-9c passed on 0.99.159).*
 
 *Built (level 3's build 1a):*
 - **Fireball** (row 58, NWN's rewritten: data/rows/spells.if_spells2024.l3b1a.txt; Sorcerer, Wizard; Long range).
