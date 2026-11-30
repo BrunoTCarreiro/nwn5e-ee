@@ -53,12 +53,13 @@ bool LargerForNaturallyStealthy(int hider_size, int other_size);
 // Whether (cx, cy) stands between a and b: within `radius` of the line a-b, its foot strictly between them.
 bool StandsBetween(float ax, float ay, float bx, float by, float cx, float cy, float radius);
 
-// Refused before any roll (no Stealth check): kActionUsed - in combat, the round's action already spent on a Hide (a
-// Bonus Action's Hide - Cunning Action - isn't held to it); kSeen - the start conditions not met; kCannotReach15 - no
-// enemy nearby and the best total (a 20 + the Stealth bonus) is under 15.
-enum class HideRefusal { kNone, kActionUsed, kSeen, kCannotReach15 };
+// Refused before any roll (no Stealth check): kAttacked - in combat, it attacked this round, so its action went on
+// the Attack (owner, 2026-11-30: "go with your recs on all, build it" - B); kActionUsed - in combat, the round's action
+// already spent on a Hide; (a Bonus Action's Hide - Cunning Action - is held to neither); kSeen - the start conditions
+// not met; kCannotReach15 - no enemy nearby and the best total (a 20 + the Stealth bonus) is under 15.
+enum class HideRefusal { kNone, kAttacked, kActionUsed, kSeen, kCannotReach15 };
 HideRefusal HideRefusedBeforeRoll(HideCase which, bool start_met, int stealth_bonus, bool action_free,
-                                  bool bonus_action);
+                                  bool bonus_action, bool attacked_this_round);
 
 // No enemy nearby: d20s rolled until the total (d20 + bonus) is 15 or more - the d20 kept; `rolls` how many it took.
 // Past kHideRollCap rolls, the lowest d20 that reaches 15. Only for a bonus whose best total reaches 15.

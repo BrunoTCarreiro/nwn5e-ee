@@ -24,3 +24,6 @@ bool AnswerRulesetFloat(const char* label, const char* why, RulesetFloatAnswer a
 // an answer — e.g. a Small creature's unarmed die answered with the Medium
 // one. `fallback` before the engine has asked anything.
 int RulesetIntValue(const char* label, int fallback);
+// The game's own float for `label` (the table's, through g_pRules - asked at any time); `fallback` when it can't be
+// read (the call site's default, as the engine passes one).
+float RulesetFloatValue(const char* label, float fallback);

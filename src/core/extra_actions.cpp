@@ -254,7 +254,7 @@ void HideStopScript(uint32_t self) {
     Log("actions: 0x%08X %s - its attack stopped (%d of %d attack order(s))%s", self, stop.name, stopped,
         static_cast<int>(groups.size()), stop.log_tail);
   }
-  if (stopped > 0) Tell(creature, stop.tell);
+  if (stopped > 0 && stop.tell && *stop.tell) Tell(creature, stop.tell);  // #195's Hide: none (its roll's line)
 }
 
 }  // namespace

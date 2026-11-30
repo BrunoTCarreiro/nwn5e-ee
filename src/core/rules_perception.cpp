@@ -123,7 +123,9 @@
 #include "object_cover.h"
 #include "spell_gather.h"
 #include "spell_mask.h"
+#include "round_swings.h"
 #include "rules_loaded.h"
+#include "ruleset.h"
 #include "skill_rank.h"
 #include "player_text.h"
 #include "script_hooks.h"
@@ -434,12 +436,14 @@ int PerceiveHiderNow(void* hider) {
 // species faithful): a creature at least one size larger between them too. NWN's Hide in Plain Sight: no exception
 // (feat 433 is only ForcedRecheck's trick above). Refused: no Stealth roll, out of stealth mode at once, told why.
 // The DC 15: no enemy nearby - rolled until 15 or more (refused when 20 + the bonus can't reach it); an enemy nearby,
-// not in combat - one roll, below 15 not hidden (out of stealth mode; try again, no cost); in combat (the in-combat
-// flag, or an enemy it sees - Ritual Adept's test) - one roll, and it takes the round's action: its attacks stop and
-// none this round (round_swings.cpp asks HideHoldsAttacks), a second Hide this round refused; Cunning Action's Hide is
-// a Bonus Action, not held to it. NWN mode (perception=nwn): unchanged, as NPCs and henchmen are.
+// not in combat - one roll, below 15 not hidden (out of stealth mode; try again, no cost); in combat (its in-combat
+// flag, or a hostile it sees within the nearby distance that is fighting - in combat or with an attack target) - one
+// roll, and it takes the round's action: its attacks stop and none this round (round_swings.cpp asks
+// HideHoldsAttacks), a second Hide this round refused, and (owner, 2026-11-30: "go with your recs on all, build it" -
+// B) refused after an attack swung this round (round_swings.cpp's SwungThisRound: the action went on the Attack);
+// Cunning Action's Hide is a Bonus Action, held to neither. The nearby distance is read from the ruleset (30 m if
+// not). NWN mode (perception=nwn): unchanged, as NPCs and henchmen are.
 using NearestEnemyFn = uint32_t (*)(void* creature, float range, uint32_t exclude, int must_be_seen, int check_path);
-constexpr float kSeenEnemyRange = 1000.0f;  // "an enemy it sees": anywhere in the area (GetNearestCreature's)
 constexpr float kBetweenMetres = 0.8f;      // Naturally Stealthy: a creature this close to the line between them
 thread_local bool t_bonus_hide = false;     // Cunning Action: Hide running (extra_actions.cpp)
 struct HideActionSpent {
@@ -535,13 +539,33 @@ const char* HiddenWords(rules::HiddenFrom why) {
   }
 }
 
+// "Nearby": the rest check's REST_ENEMY_CHECK_DISTANCE, read from the ruleset (30 m, the engine's default, if not).
+float NearbyMetres() { return RulesetFloatValue("REST_ENEMY_CHECK_DISTANCE", rules::kHideNearbyMetres); }
+
+// In combat besides its own flag: a hostile it sees within the nearby distance that is fighting itself (in combat,
+// or with an attack target) - an idle one farther off, or unseen, doesn't make it a fight.
+struct FightSearch {
+  void* hider;
+  float metres;
+  uint32_t found;
+};
+void LookForFight(void* context, uint32_t id, void* other) {
+  auto* s = static_cast<FightSearch*>(context);
+  if (s->found || !other || engine::IsDeadOrDying(other) || !engine::IsEnemy(s->hider, id)) return;
+  if (!InCombat(other) && Field<uint32_t>(other, ee::kCreatureAttackTarget) == ee::kObjectInvalid) return;
+  if (engine::EdgeDistance(s->hider, other) > s->metres || !engine::Sees(s->hider, id)) return;
+  s->found = id;
+}
+
 HideStart CheckHideStart(void* hider) {
   HideStart h;
   const uint32_t id = IdOf(hider);
   const NearestEnemyFn nearest = NearestEnemy();
-  h.nearby = nearest && nearest(hider, rules::kHideNearbyMetres, ee::kObjectInvalid, 0, 0) != ee::kObjectInvalid;
-  h.in_combat = InCombat(hider) ||
-                (nearest && nearest(hider, kSeenEnemyRange, ee::kObjectInvalid, 1, 0) != ee::kObjectInvalid);
+  const float metres = NearbyMetres();
+  h.nearby = nearest && nearest(hider, metres, ee::kObjectInvalid, 0, 0) != ee::kObjectInvalid;
+  FightSearch fight{hider, metres, 0};
+  if (!InCombat(hider)) engine::ForEachOtherCreatureInArea(hider, &LookForFight, &fight);
+  h.in_combat = InCombat(hider) || fight.found != 0;
   h.which = rules::HideCaseOf(h.nearby, h.in_combat);
   if (!h.nearby) return h;  // hide anywhere
   WatcherSearch search{hider, {}};
@@ -599,12 +623,20 @@ HideStart CheckHideStart(void* hider) {
   return h;
 }
 
-// The player told a line naming a creature (its name read by a script, into a local of the player's).
-void TellNaming(void* player, const char* key, uint32_t named) {
+// The refusal for being seen: the creature named only when the player sees it ("if you can see a creature, you can
+// discern whether it can see you"), else an enemy unnamed. The name is read by a script into a local of the player's,
+// deleted once read (not kept into a save).
+void TellSeenBy(void* player, uint32_t named) {
+  if (!engine::Sees(player, named)) {
+    TellPlayer(IdOf(player), PlayerText("hide.refused_seen_unseen"));
+    return;
+  }
   char code[160];
   sprintf_s(code, "SetLocalString(OBJECT_SELF, \"nwn5e_hide_seen_by\", GetName(StringToObject(\"%x\")));", named);
   RunScriptChunk(code, IdOf(player));
-  TellPlayer(IdOf(player), PlayerText(key, {{"name", engine::GetLocalString(player, "nwn5e_hide_seen_by")}}));
+  const std::string name = engine::GetLocalString(player, "nwn5e_hide_seen_by");
+  RunScriptChunk("DeleteLocalString(OBJECT_SELF, \"nwn5e_hide_seen_by\");", IdOf(player));
+  TellPlayer(IdOf(player), PlayerText("hide.refused_seen", {{"name", name}}));
 }
 
 // A Hide refused (or a roll below 15): not hidden - every check finds it (PerceptionSkill) until stealth mode is off,
@@ -617,10 +649,10 @@ void LeaveStealthMode(void* creature) {
   RunScriptChunk("DelayCommand(0.0, SetActionMode(OBJECT_SELF, ACTION_MODE_STEALTH, FALSE));", id);
 }
 
+// The Hide's attack stop: no line of its own (the roll's line already says "no attacks until your next round").
 const AttackStop& HideActionStop() {
-  static const std::string tell = PlayerText("hide.action_stops_attacks");
   static const AttackStop stop{"Hide (the round's action)", "the Hide took its action this round",
-                               " - the Hide took its action this round", tell.c_str()};
+                               " - the Hide took its action this round", ""};
   return stop;
 }
 
@@ -632,24 +664,36 @@ const char* CaseWords(rules::HideCase which) {
   }
 }
 
+// A game started or loaded: the round state goes with the last game (ids and the game clock start over).
+void HideGameStarted() {
+  g_hide_action.clear();
+  g_hide_refused.clear();
+  ForgetSwings();
+}
+
 // The 2024 Hide as it starts (stealth mode just on): refused, or its Stealth roll against 15.
 void StartHide2024(void* creature) {
   const uint32_t id = IdOf(creature);
+  g_hide_refused.erase(id);  // a new hide: nothing left from the last one
+  g_not_hidden.erase(id);
   const bool bonus = t_bonus_hide;
   const HideStart h = CheckHideStart(creature);
   const int skill = StealthBonus(creature);
   const rules::HideRefusal refusal =
-      rules::HideRefusedBeforeRoll(h.which, h.met, skill, HideActionFreeNow(id), bonus);
+      rules::HideRefusedBeforeRoll(h.which, h.met, skill, HideActionFreeNow(id), bonus, SwungThisRound(id));
   const std::string bonus_text = (skill >= 0 ? "+" : "") + std::to_string(skill);
   if (refusal != rules::HideRefusal::kNone) {
     LeaveStealthMode(creature);
     if (refusal == rules::HideRefusal::kSeen) {
-      TellNaming(creature, "hide.refused_seen", h.seen_by);
+      TellSeenBy(creature, h.seen_by);
       if (HideLogSlot()) {
         Log("hide: 0x%08X refused - seen by 0x%08X (%s); %s, %d enem%s checked%s%s - no Stealth roll", id, h.seen_by,
             h.seen_how.c_str(), CaseWords(h.which), h.watchers, h.watchers == 1 ? "y" : "ies",
             h.hidden.empty() ? "" : "; ", h.hidden.c_str());
       }
+    } else if (refusal == rules::HideRefusal::kAttacked) {
+      TellPlayer(id, PlayerText("hide.refused_attacked"));
+      if (HideLogSlot()) Log("hide: 0x%08X refused - in combat: it attacked this round (its action went on the Attack)", id);
     } else if (refusal == rules::HideRefusal::kActionUsed) {
       TellPlayer(id, PlayerText("hide.refused_action"));
       if (HideLogSlot()) Log("hide: 0x%08X refused - in combat: its action this round already went on a Hide", id);
@@ -678,8 +722,9 @@ void StartHide2024(void* creature) {
                     : h.which == rules::HideCase::kNoEnemyNearby ? "hide.hidden_until_15"
                     : action                                      ? "hide.hidden_action"
                                                                   : "perception.hidden_search";
+  const std::string rolls_text = std::to_string(rolls) + (rolls == 1 ? " roll" : " rolls");
   std::string line = PlayerText(key, {{"total", std::to_string(total)}, {"roll", std::to_string(roll)},
-                                      {"bonus", bonus_text}, {"rolls", std::to_string(rolls)}});
+                                      {"bonus", bonus_text}, {"rolls", rolls_text}});
   if (roll != rolled && rolls == 1) {
     line = PlayerText("perception.reliable_talent", {{"line", line}, {"rolled", std::to_string(rolled)}});
   }
@@ -702,7 +747,7 @@ void StartHide2024(void* creature) {
         bonus && h.which == rules::HideCase::kInCombat ? " - Cunning Action: a Bonus Action, not its action" : "",
         h.hidden.empty() ? "" : "; enemies: ", h.hidden.c_str());
   }
-  if (action) StopOwnAttacks(creature, HideActionStop());
+  if (action) StopOwnAttacks(creature, HideActionStop());  // its own line is silent: the roll's line says it
   if (hidden) {
     const int checked = PerceiveHiderNow(creature);
     if (LogSlot()) {
@@ -760,7 +805,8 @@ void SetStealthMode(void* creature, uint8_t mode) {
     // Stopped hiding, or being placed (a loaded game restores the mode before
     // the creature is in its area): the next 6 s update rolls if it hides.
     g_stealth_roll.erase(id);
-    if (mode != 1) g_not_hidden.erase(id);
+    g_not_hidden.erase(id);  // #195: placed or stopped - no refusal carried over
+    g_hide_refused.erase(id);
   }
   if (mode != 1) {
     for (auto it = g_told.begin(); it != g_told.end();) it = static_cast<uint32_t>(it->first) == id ? g_told.erase(it) : ++it;
@@ -1454,6 +1500,7 @@ void InstallPerceptionRules() {
   for (int i = 0; i < 5; ++i) g_stealth_dice[i] = dice[i];
   HookExport("CNWSCreature::SetStealthMode (Stealth rolled when hiding starts)", ee::kSetStealthMode,
              reinterpret_cast<void*>(&SetStealthMode), reinterpret_cast<void**>(&g_set_stealth_mode));
+  if (!AddGameStartListener(&HideGameStarted)) Log("hide: SKIP clearing the Hide's round state at a game start");
   HookExport("CNWSCreature::DoStealthDetection (6 s rolls: kept Stealth, passive Perception)", ee::kDoStealthDetection,
              reinterpret_cast<void*>(&StealthDetection), reinterpret_cast<void**>(&g_stealth_detection));
   HookExport("CNWSCreature::DoListenDetection (log)", ee::kDoListenDetection, reinterpret_cast<void*>(&DoListenDetection),

@@ -66,6 +66,15 @@ float GetRulesetFloatEntry(void* rules, uint64_t key, float fallback) {
 
 uint64_t RulesetKey(const char* label) { return rules::RulesetLabelKey(label); }
 
+float RulesetFloatValue(const char* label, float fallback) {
+  static const auto engine_get = reinterpret_cast<GetFloatFn>(EngineExport(ee::kGetRulesetFloatEntry));
+  static void** const rules_pointer = reinterpret_cast<void**>(EngineExport(ee::kRules));
+  const GetFloatFn get = g_get_float ? g_get_float : engine_get;  // the table's, not an answer
+  void* rules = rules_pointer ? *rules_pointer : nullptr;
+  if (!get || !rules) return fallback;
+  return get(rules, RulesetKey(label), fallback);
+}
+
 int RulesetIntValue(const char* label, int fallback) {
   if (!g_get_int || !g_rules_object) return fallback;
   return g_get_int(g_rules_object, RulesetKey(label), fallback);

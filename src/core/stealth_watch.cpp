@@ -1514,13 +1514,12 @@ int DrawnConeSees(void* observer, void* hider, float* metres, float* reach) {
 
 // #195 (rules_perception.cpp, as a hide starts): the light where `creature` stands now - 0 dark, 1 dim, 2 bright, the
 // stealth watch's own reading (G) - and whether a darkness effect is on it (a Fog Cloud's, NWN's Darkness). Read by a
-// script of its own: no message, no ghost look, nothing kept but two locals of its own.
+// script of its own: no message, no ghost look; its two locals deleted once read (unset - a failed script - reads
+// as unknown: bright, no darkness).
 int HideSpotNow(void* creature, bool* darkness) {
   *darkness = false;
   if (!creature) return 2;
   const uint32_t id = Field<uint32_t>(creature, ee::kObjectId);
-  engine::SetLocalInt(creature, "nwn5e_hide_light", 0);  // a failed script reads as unknown (bright)
-  engine::SetLocalInt(creature, "nwn5e_hide_dark", 0);
   Run("object pc = OBJECT_SELF; location at = GetLocation(pc);" + LightReading(CarriedLightRadius(creature)) +
           "SetLocalInt(pc, \"nwn5e_hide_light\", light + 1);"
           "int dk = 0; effect dfx = GetFirstEffect(pc);"
@@ -1529,6 +1528,9 @@ int HideSpotNow(void* creature, bool* darkness) {
       id, "hide light");
   *darkness = engine::GetLocalInt(creature, "nwn5e_hide_dark") != 0;
   const int light = engine::GetLocalInt(creature, "nwn5e_hide_light") - 1;
+  // Read: gone again (not kept into a save).
+  Run("DeleteLocalInt(OBJECT_SELF, \"nwn5e_hide_light\"); DeleteLocalInt(OBJECT_SELF, \"nwn5e_hide_dark\");", id,
+      "hide light");
   return light < 0 ? 2 : light;
 }
 

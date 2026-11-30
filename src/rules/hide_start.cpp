@@ -39,7 +39,8 @@ bool StandsBetween(float ax, float ay, float bx, float by, float cx, float cy, f
 }
 
 HideRefusal HideRefusedBeforeRoll(HideCase which, bool start_met, int stealth_bonus, bool action_free,
-                                  bool bonus_action) {
+                                  bool bonus_action, bool attacked_this_round) {
+  if (HideCostsAction(which, bonus_action) && attacked_this_round) return HideRefusal::kAttacked;
   if (HideCostsAction(which, bonus_action) && !action_free) return HideRefusal::kActionUsed;
   if (!start_met) return HideRefusal::kSeen;
   if (which == HideCase::kNoEnemyNearby && 20 + stealth_bonus < kHideDc) return HideRefusal::kCannotReach15;

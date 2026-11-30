@@ -40,6 +40,9 @@
 #include "extra_actions.h"
 #include "hooks.h"
 #include "log.h"
+#include "game_clock.h"
+#include "mastery.h"
+#include "rules/action_economy.h"
 #include "rules/swing_spacing.h"
 
 namespace {
@@ -247,7 +250,18 @@ void InitializeAttackActions(void* round, uint32_t target) {
 }
 
 // A swing starting (taken off the list): the ones behind it keep their gaps.
+// #195 B (owner, 2026-11-30: "go with your recs on all, build it"): each creature's last swing - its round (the
+// rounds it had ended then) and when - so a Hide in combat after an attack this round is refused.
+struct LastSwing {
+  uint32_t round = 0;
+  uint64_t at = 0;
+};
+std::unordered_map<uint32_t, LastSwing> g_last_swing;
+
 void SwingStarts(void* round, void* action) {
+  const uint32_t owner = OwnerId(round);
+  if (g_last_swing.size() > 512) g_last_swing.clear();
+  g_last_swing[owner] = LastSwing{CombatRoundsEnded(owner), GameMs()};
   const int now = Field<int32_t>(round, kRoundTimer);
   const int late = now - Field<int32_t>(action, kActionDue);
   const std::vector<void*> pending = AttackActions(round);
@@ -282,6 +296,16 @@ void* GetAction(void* round) {
 }
 
 }  // namespace
+
+bool SwungThisRound(uint32_t id) {
+  const auto it = g_last_swing.find(id);
+  if (it == g_last_swing.end()) return false;
+  // The Bonus Action's reset: over once a round of its own ended since, or a round's time went by.
+  return !rules::BonusActionFree(true, CombatRoundsEnded(id) != it->second.round,
+                                 static_cast<long long>(GameMs() - it->second.at));
+}
+
+void ForgetSwings() { g_last_swing.clear(); }
 
 bool AddRoundSwings(void* round, uint32_t target, int count) {
   if (!round || count <= 0 || !g_new || !g_add_action) return false;

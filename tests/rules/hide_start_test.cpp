@@ -89,17 +89,28 @@ TEST(HideNaturallyStealthyCreature) {
 }
 
 // #195: refused before a roll. Breaks caught: the action check out of combat or for a Cunning Action, the start
-// conditions ignored, 20 + bonus 14 / 15 off by one, the best-total check with an enemy nearby.
+// conditions ignored, 20 + bonus 14 / 15 off by one, the best-total check with an enemy nearby; (owner, 2026-11-30:
+// "go with your recs on all, build it") an attack this round not refusing in combat, refusing a Cunning Action or out
+// of combat, or coming after the action check.
 TEST(HideRefusedBeforeTheRoll) {
-  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kInCombat, true, 5, false, false) == HideRefusal::kActionUsed, true);
-  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kInCombat, true, 5, false, true) == HideRefusal::kNone, true);  // Cunning
-  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kInCombat, true, 5, true, false) == HideRefusal::kNone, true);
-  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kEnemyNearby, true, 5, false, false) == HideRefusal::kNone, true);
-  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kInCombat, false, 5, true, false) == HideRefusal::kSeen, true);
-  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kEnemyNearby, false, 5, true, false) == HideRefusal::kSeen, true);
-  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kNoEnemyNearby, true, -6, true, false) == HideRefusal::kCannotReach15, true);
-  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kNoEnemyNearby, true, -5, true, false) == HideRefusal::kNone, true);
-  CHECK_EQ(HideRefusedBeforeRoll(HideCase::kEnemyNearby, true, -6, true, false) == HideRefusal::kNone, true);
+  using R = HideRefusal;
+  const HideCase combat = HideCase::kInCombat, nearby = HideCase::kEnemyNearby, none = HideCase::kNoEnemyNearby;
+  // (case, start met, bonus, action free, Cunning Action, attacked this round)
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, false, false) == R::kActionUsed, true);
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, true, false) == R::kNone, true);  // Cunning Action
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, false, false) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, 5, false, false, false) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(combat, false, 5, true, false, false) == R::kSeen, true);
+  CHECK_EQ(HideRefusedBeforeRoll(nearby, false, 5, true, false, false) == R::kSeen, true);
+  CHECK_EQ(HideRefusedBeforeRoll(none, true, -6, true, false, false) == R::kCannotReach15, true);
+  CHECK_EQ(HideRefusedBeforeRoll(none, true, -5, true, false, false) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, -6, true, false, false) == R::kNone, true);
+  // It attacked this round.
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, false, true) == R::kAttacked, true);
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, false, true) == R::kAttacked, true);  // before the action
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, true, true) == R::kNone, true);       // Cunning Action
+  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, 5, true, false, true) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(none, true, 5, true, false, true) == R::kNone, true);
 }
 
 // #195: the rolls. No enemy nearby: until the total is 15 or more (the die kept, the count); one roll otherwise, 15

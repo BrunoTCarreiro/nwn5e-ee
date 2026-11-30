@@ -7386,9 +7386,10 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   SetActionMode, Cunning Action: Hide), faithful perception only - decided in rules_perception.cpp's SetStealthMode
   hook as stealth mode comes on (StartHide2024). Nearby: the engine's own rest check - CNWSCreature::Rest (0x39F360)
   calls GetNearestEnemy (0x392220) at 0x39F480 with ruleset REST_ENEMY_CHECK_DISTANCE (30 m by default), seen or not
-  (the Rest button passes bEnemyLOS 0), no path check, and refuses with feedback 0xBA; called the same way
-  (rules::kHideNearbyMetres). In combat: the in-combat flag or an enemy the hider sees (GetNearestEnemy, must be
-  seen; Ritual Adept's test). With an enemy nearby, each living hostile in the area is weighed (rules::HideWatcher,
+  (the Rest button passes bEnemyLOS 0), no path check, and refuses with feedback 0xBA; called the same way, the
+  distance read from the ruleset (RulesetFloatValue; 30 m if not). In combat: its in-combat flag, or a hostile it
+  sees within that distance that is fighting (in combat, or with an attack target) - an idle one seen farther off
+  isn't a fight (the review of 1d64e88). With an enemy nearby, each living hostile in the area is weighed (rules::HideWatcher,
   HiddenFromWatcher): out of its sight (the engine's sight list: range, walls) or its cone (the sight checks' own: the
   drawn cone, else vision_cone / search_cone on its facing), Heavily Obscured (the stealth watch's light reading taken
   now - HideSpotNow, stealth_watch.cpp's LightReading split out of LightPart - dark unless its darkvision reaches; a
@@ -7396,7 +7397,7 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   (#166's CoverBetween, crouched as in stealth mode), or Naturally Stealthy (a Halfling, species faithful: a creature
   one size larger or more within 0.8 m of the line between them); one that sees refuses the Hide - no roll, out of
   stealth mode at once (SetActionMode, as a find; seen by every check until then), "nwn5e: you can't hide - <name>
-  can see you ...". The DC 15: no enemy nearby - d20s until 15 or more (HideRollUntilDc; refused when 20 + the bonus
+  can see you ..." - named only when the character sees it, else "an enemy can see you". The DC 15: no enemy nearby - d20s until 15 or more (HideRollUntilDc; refused when 20 + the bonus
   is under 15); nearby - one roll, below 15 out of stealth mode, try again; in combat - one roll, the round's action
   (rules::HideCostsAction; free again as the Bonus Action is - a round of its own ended or 6 s): its attacks stopped
   (StopOwnAttacks) and its swings held while it lasts (HideHoldsAttacks), a second Hide refused; Cunning Action's
@@ -7404,6 +7405,16 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   still theirs); NWN mode unchanged; no new switch. Tests HideCaseFromNearbyAndCombat, HideStartPerWatcher, HideStartAllWatchers,
   HideNaturallyStealthyCreature, HideRefusedBeforeTheRoll, HideRollsAndTheDc, HideTakesTheRoundsAction; 31 of 31
   mutations caught (30 by a failing test, the roll count's break by a test run that never ends).
+  *Decided (owner, 2026-11-30, #195: "go with your recs on all, build it" - B):* in combat, a character that swung an
+  attack this round has used its action on the Attack: a Hide is refused ("nwn5e: you can't hide - you attacked this
+  round, so your action is used ..."), except Cunning Action's Hide (a Bonus Action). *Built (same version):*
+  round_swings.cpp records each creature's last swing (SwingStarts: its round and time; SwungThisRound, the Bonus
+  Action's reset); rules::HideRefusal::kAttacked, before kActionUsed, never for a Bonus Action. With the review's
+  fixes: the in-combat test above, the seen-by name only when seen, the ruleset's distance, the refusal state cleared
+  at each new hide and at a placement, the Hide's round state cleared at a game start or load, its locals deleted once
+  read, one line (not two) when a Hide in combat stops the attacks. Tests HideRefusedBeforeTheRoll's new rows;
+  5 of 5 mutations caught (the attacked refusal: dropped, for a Cunning Action, out of combat, after the action
+  check; the action check dropped).
 - **Light where you hide** (0.32.0; owner: "do the sensible distances, I'll add
   light queries down the line"). The !light readings (Training Halls, night,
   interior): moon ambient 58 (dim), braziers / torch brackets found lit by
