@@ -1224,7 +1224,11 @@ void Update(void* creature) {
     const PendingOpen open = pending->second;
     g_open_pending.erase(pending);
     const bool resting = (Field<uint32_t>(creature, ee::kCreatureActivities) & ee::kActivityResting) != 0;
-    if (!open.resting || resting) Open(id, open.slot, open.resting, open.short_rest);
+    if (!open.resting || resting) {
+      Open(id, open.slot, open.resting, open.short_rest);
+    } else if (!g_sessions.count(id)) {
+      NuiClose(id, kWindow);  // #202's review: a Short Rest's window left for a rest that didn't begin - none dead
+    }
     return;
   }
   auto found = g_sessions.find(id);
