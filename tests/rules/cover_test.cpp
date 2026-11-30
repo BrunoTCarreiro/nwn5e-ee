@@ -1,5 +1,7 @@
 #include "check.h"
+#include "rules/cantrips.h"
 #include "rules/cover.h"
+#include "rules/spells2024.h"
 
 using namespace rules;
 
@@ -40,4 +42,61 @@ TEST(CoverSizes) {
   CHECK_EQ(CreatureBodyRadius(1) < CreatureBodyRadius(3), true);
   CHECK_EQ(CreatureBodyRadius(3) < CreatureBodyRadius(4), true);
   CHECK_EQ(CreatureBodyRadius(4) < CreatureBodyRadius(5), true);
+}
+
+// #201: a spell attack against Total Cover is refused. Breaks caught: Total Cover not refusing, a lesser degree
+// refusing, a refused attack keeping a bonus, a degree's bonus wrong; Spiritual Weapon's strikes measured from the
+// caster; an order's spell attack missed (a cantrip, a spell, a choice's option, Hurl, the drain's attack again) or
+// its melee / ranged kind wrong; a spell that is no spell attack (a save, darts, Fireball, Spiritual Weapon, Flame
+// Blade, Scorching Ray's rays, Produce Flame's Flame) taken for one.
+TEST(CoverSpellAttack) {
+  CHECK_EQ(CoverOnSpellAttack(Cover::kTotal).refused, true);
+  CHECK_EQ(CoverOnSpellAttack(Cover::kTotal).bonus, 0);
+  CHECK_EQ(CoverOnSpellAttack(Cover::kThreeQuarters).refused, false);
+  CHECK_EQ(CoverOnSpellAttack(Cover::kThreeQuarters).bonus, 5);
+  CHECK_EQ(CoverOnSpellAttack(Cover::kHalf).refused, false);
+  CHECK_EQ(CoverOnSpellAttack(Cover::kHalf).bonus, 2);
+  CHECK_EQ(CoverOnSpellAttack(Cover::kNone).refused, false);
+  CHECK_EQ(CoverOnSpellAttack(Cover::kNone).bonus, 0);
+  CHECK_EQ(SpellAttackFromCaster(kGuidingBolt), true);
+  CHECK_EQ(SpellAttackFromCaster(kVampiricTouch), true);
+  CHECK_EQ(SpellAttackFromCaster(kSpiritualWeapon), false);
+  CHECK_EQ(SpellAttackFromCaster(kSpiritualWeaponBonus), false);
+  CHECK_EQ(SpellAttackFromCaster(kSpiritualWeaponStrike), false);
+}
+
+TEST(CoverSpellAttackOrder) {
+  bool melee = true;
+  CHECK_EQ(IsSpellAttackOrder(1050, &melee), true);  // Fire Bolt
+  CHECK_EQ(melee, false);
+  CHECK_EQ(IsSpellAttackOrder(1052, &melee), true);  // Shocking Grasp
+  CHECK_EQ(melee, true);
+  CHECK_EQ(IsSpellAttackOrder(kGuidingBolt, &melee), true);
+  CHECK_EQ(melee, false);
+  CHECK_EQ(IsSpellAttackOrder(kIceKnife, &melee), true);
+  CHECK_EQ(IsSpellAttackOrder(kAcidArrow, &melee), true);
+  CHECK_EQ(IsSpellAttackOrder(kVampiricTouch, &melee), true);
+  CHECK_EQ(melee, true);
+  melee = false;
+  CHECK_EQ(IsSpellAttackOrder(kVampiricTouchAgain, &melee), true);
+  CHECK_EQ(melee, true);
+  CHECK_EQ(IsSpellAttackOrder(kChromaticOrbFire, &melee), true);  // a choice's option: its master's
+  CHECK_EQ(melee, false);
+  CHECK_EQ(IsSpellAttackOrder(kChromaticOrb, &melee), true);
+  melee = true;
+  CHECK_EQ(IsSpellAttackOrder(ChoiceCantripOf(kSorcerousBurst)->options[0].spell, &melee), true);
+  CHECK_EQ(melee, false);
+  melee = true;
+  CHECK_EQ(IsSpellAttackOrder(kProduceFlameHurl, &melee), true);
+  CHECK_EQ(melee, false);
+  CHECK_EQ(IsSpellAttackOrder(kProduceFlameFlame, &melee), false);
+  CHECK_EQ(IsSpellAttackOrder(1054, &melee), false);  // Sacred Flame: a save
+  CHECK_EQ(IsSpellAttackOrder(kMagicMissile, &melee), false);
+  CHECK_EQ(IsSpellAttackOrder(kHealingWord, &melee), false);
+  CHECK_EQ(IsSpellAttackOrder(58, &melee), false);  // Fireball
+  CHECK_EQ(IsSpellAttackOrder(-1, &melee), false);
+  CHECK_EQ(IsSpellAttackOrder(kSpiritualWeapon, &melee), false);
+  CHECK_EQ(IsSpellAttackOrder(kSpiritualWeaponStrike, &melee), false);
+  CHECK_EQ(IsSpellAttackOrder(kFlameBlade, &melee), false);
+  CHECK_EQ(IsSpellAttackOrder(kScorchingRay, &melee), false);
 }

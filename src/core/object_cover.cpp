@@ -54,6 +54,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "action_guard.h"
 #include "chat.h"
 #include "config.h"
 #include "creature.h"
@@ -664,6 +665,81 @@ bool TotalCoverHoldsAttack(void* creature, void* node) {
 
 namespace {
 
+uint32_t g_spell_attack_from = ee::kObjectInvalid;  // SpellAttackFromCreature's creature (the server thread's)
+
+float MetresBetween(void* a, void* b) {
+  const float dx = Field<float>(b, ee::kObjectPositionX) - Field<float>(a, ee::kObjectPositionX);
+  const float dy = Field<float>(b, ee::kObjectPositionY) - Field<float>(a, ee::kObjectPositionY);
+  return sqrtf(dx * dx + dy * dy);
+}
+
+// Where a spell attack's line starts: SpellAttackFromCreature's creature, else the caster.
+void* SpellAttackOrigin(void* caster) {
+  if (g_spell_attack_from == ee::kObjectInvalid) return caster;
+  return CreatureById(g_spell_attack_from);
+}
+
+// #201: a player character's order to cast a spell attack (rules::IsSpellAttackOrder) at a creature with Total Cover
+// from its eyes is refused before the slot is spent, as its attack order would be - a ranged one anywhere, a touch
+// within reach (beyond it the caster walks up, and the roll looks again). An NPC's cast goes on: refused as it's rolled.
+bool SpellAttackOrderGuard(void* creature, const SpellOrder& order) {
+  if (!CoverObjectsOn() || order.fake || !creature || !IsPlayerCharacter(creature)) return false;
+  bool melee = false;
+  if (!rules::IsSpellAttackOrder(static_cast<int>(order.spell), &melee)) return false;
+  void* target = CreatureById(order.target);
+  if (!target || target == creature || engine::AreaOf(target) != engine::AreaOf(creature)) return false;
+  std::string by;
+  uint32_t by_id = ee::kObjectInvalid;
+  const rules::Cover cover = CoverBetween(creature, target, &by, &by_id);
+  const float metres = MetresBetween(creature, target);
+  if (!rules::CoverRefusesAttack(cover, !melee, metres)) return false;
+  const uint32_t a = IdOf(creature), t = IdOf(target);
+  if (LogSlotHere()) {
+    Log("cover: 0x%08X's order to cast spell %u (a %s spell attack) at 0x%08X refused - Total Cover (%s), %.1f m: no "
+        "slot spent", a, order.spell, melee ? "melee" : "ranged", t, by.c_str(), metres);
+  }
+  if (TellNow(6, a, t)) {
+    TellPlayer(a, PlayerText("cover.total_no_spell_attack", {{"target", NameOf(a, t)}, {"by", ByWords(a, by_id)}}));
+  }
+  return true;
+}
+
+}  // namespace
+
+bool TotalCoverRefusesSpellAttack(void* caster, void* target, int spell) {
+  if (!CoverObjectsOn() || !caster || !target || caster == target || !rules::SpellAttackFromCaster(spell)) {
+    return false;
+  }
+  void* from = SpellAttackOrigin(caster);
+  if (!from || from == target || engine::AreaOf(from) != engine::AreaOf(target)) return false;
+  return rules::CoverOnSpellAttack(CoverBetween(from, target, nullptr, nullptr)).refused;
+}
+
+void TellSpellAttackRefused(void* caster, void* target, int spell, bool ranged) {
+  void* from = SpellAttackOrigin(caster);
+  std::string by;
+  uint32_t by_id = ee::kObjectInvalid;
+  if (from) CoverBetween(from, target, &by, &by_id);
+  const uint32_t a = IdOf(caster), t = IdOf(target);
+  if (LogSlotHere()) {
+    Log("cover: 0x%08X's %s spell attack on 0x%08X refused - Total Cover (%s), %.1f m%s: no roll, no effect (spell %d)",
+        a, ranged ? "ranged" : "melee", t, by.c_str(), from ? MetresBetween(from, target) : 0.0f,
+        from && from != caster ? " from the creature it leaps from" : "", spell);
+  }
+  if (!TellNow(7, a, t)) return;
+  const std::string what = ByWords(a, by_id);
+  TellPlayer(a, PlayerText("cover.total_no_spell_attack", {{"target", NameOf(a, t)}, {"by", what}}));
+  TellPlayer(t, PlayerText("cover.total_spell_attack_you", {{"by", ByWords(t, by_id)}}));
+}
+
+SpellAttackFromCreature::SpellAttackFromCreature(uint32_t from) : outer_(g_spell_attack_from) {
+  g_spell_attack_from = from;
+}
+
+SpellAttackFromCreature::~SpellAttackFromCreature() { g_spell_attack_from = outer_; }
+
+namespace {
+
 // #166 decision 2 (owner, 2026-11-23): the spell's area by its shape (rules/area_origin.h) - nwn5e's own by its
 // Spell2024 shape, NWN's own by spells.2da TargetShape and, for one that comes down, its Label. `own`: nwn5e's own;
 // `feet`: the area's size.
@@ -989,4 +1065,8 @@ void InstallCoverObjects() {
       "tall or more; cover from six body points (3-4 Half, 5 Three-Quarters, 6 Total)%s",
       g_config.mode == rules::RuleVariant::kFaithful ? "faithful" : "off: not the faithful rules", g_bounds.size(), misses,
       rules::kCoverMinHeight, g_placeable_by_id ? "" : " - NO GetPlaceableByGameObjectID: no boxes");
+  // #201: a player's spell attack order at a creature with Total Cover refused before its slot is spent.
+  if (g_config.mode == rules::RuleVariant::kFaithful && !AddSpellOrderGuard(&SpellAttackOrderGuard)) {
+    Log("cover objects: no spell order guard - a spell attack at Total Cover is refused only as it's rolled");
+  }
 }
