@@ -694,15 +694,20 @@ bool SpellAttackOrderGuard(void* creature, const SpellOrder& order) {
   const float metres = MetresBetween(creature, target);
   if (!rules::CoverRefusesAttack(cover, !melee, metres)) return false;
   const uint32_t a = IdOf(creature), t = IdOf(target);
-  if (LogSlotHere()) {
-    Log("cover: 0x%08X's order to cast spell %u (a %s spell attack) at 0x%08X refused - Total Cover (%s), %.1f m: no "
-        "slot spent", a, order.spell, melee ? "melee" : "ranged", t, by.c_str(), metres);
-  }
-  if (TellNow(6, a, t)) {
+  if (TellNow(6, a, t)) {  // logged and told once a round: clicks again within it use none of the log's lines
+    if (LogSlotHere()) {
+      Log("cover: 0x%08X's order to cast spell %u (a %s spell attack) at 0x%08X refused - Total Cover (%s), %.1f m: "
+          "no slot spent", a, order.spell, melee ? "melee" : "ranged", t, by.c_str(), metres);
+    }
     TellPlayer(a, PlayerText("cover.total_no_spell_attack", {{"target", NameOf(a, t)}, {"by", ByWords(a, by_id)}}));
   }
   return true;
 }
+
+// #201: the refused spell attacks' lines past the first of a round (Scorching Ray's further rays) - their own cap,
+// so they don't use up the cover log's shared lines.
+constexpr int kSpellRefusalRepeatLines = 60;
+int g_spell_refusal_repeats = 0;
 
 }  // namespace
 
@@ -721,15 +726,23 @@ void TellSpellAttackRefused(void* caster, void* target, int spell, bool ranged) 
   uint32_t by_id = ee::kObjectInvalid;
   if (from) CoverBetween(from, target, &by, &by_id);
   const uint32_t a = IdOf(caster), t = IdOf(target);
-  if (LogSlotHere()) {
-    Log("cover: 0x%08X's %s spell attack on 0x%08X refused - Total Cover (%s), %.1f m%s: no roll, no effect (spell %d)",
+  const bool first = TellNow(7, a, t);  // once a round: the shared log line and the chat
+  const bool again = !first && g_config.log_attacks && g_spell_refusal_repeats < kSpellRefusalRepeatLines;
+  if (again) ++g_spell_refusal_repeats;
+  if ((first && LogSlotHere()) || again) {
+    Log("cover: 0x%08X's %s spell attack on 0x%08X refused - Total Cover (%s), %.1f m%s: no roll, no effect (spell %d)%s",
         a, ranged ? "ranged" : "melee", t, by.c_str(), from ? MetresBetween(from, target) : 0.0f,
-        from && from != caster ? " from the creature it leaps from" : "", spell);
+        from && from != caster ? " from the creature it leaps from" : "", spell, again ? " - again this round" : "");
   }
-  if (!TellNow(7, a, t)) return;
-  const std::string what = ByWords(a, by_id);
-  TellPlayer(a, PlayerText("cover.total_no_spell_attack", {{"target", NameOf(a, t)}, {"by", what}}));
-  TellPlayer(t, PlayerText("cover.total_spell_attack_you", {{"by", ByWords(t, by_id)}}));
+  if (first) {
+    const std::string what = ByWords(a, by_id);
+    TellPlayer(a, PlayerText("cover.total_no_spell_attack", {{"target", NameOf(a, t)}, {"by", what}}));
+    TellPlayer(t, PlayerText("cover.total_spell_attack_you", {{"by", ByWords(t, by_id)}}));
+  }
+  // An NPC caster moves for a line, as for a refused weapon attack (Reposition: queued once a round per caster and
+  // target, its move after this cast - so a caster still without a line loses at most a spell a round, never a loop).
+  // Not for a leap (the line wasn't its own).
+  if (from == caster && !IsPlayerCharacter(caster)) Reposition(caster, target, ranged);
 }
 
 SpellAttackFromCreature::SpellAttackFromCreature(uint32_t from) : outer_(g_spell_attack_from) {
