@@ -56,10 +56,18 @@ bool StandsBetween(float ax, float ay, float bx, float by, float cx, float cy, f
 // Refused before any roll (no Stealth check): kAttacked - in combat, it attacked this round, so its action went on
 // the Attack (owner, 2026-11-30: "go with your recs on all, build it" - B); kActionUsed - in combat, the round's action
 // already spent on a Hide; (a Bonus Action's Hide - Cunning Action - is held to neither); kSeen - the start conditions
-// not met; kCannotReach15 - no enemy nearby and the best total (a 20 + the Stealth bonus) is under 15.
-enum class HideRefusal { kNone, kAttacked, kActionUsed, kSeen, kCannotReach15 };
+// not met; kCannotReach15 - no enemy nearby and the best total (a 20 + the Stealth bonus) is under 15. kCastSpell
+// (#196; owner, 2026-11-30: "should a spell cast this round also block a Hide in combat, like a swing?" - "1. yes"):
+// in combat, it cast a spell with its action this round (the Magic action), checked after kAttacked.
+enum class HideRefusal { kNone, kAttacked, kCastSpell, kActionUsed, kSeen, kCannotReach15 };
 HideRefusal HideRefusedBeforeRoll(HideCase which, bool start_met, int stealth_bonus, bool action_free,
-                                  bool bonus_action, bool attacked_this_round);
+                                  bool bonus_action, bool attacked_this_round, bool cast_this_round);
+
+// #196: a spell going off took the round's action (the Magic action; a scroll's or a wand's spell too - an item's
+// Magic action): a spell (spells.2da UserType 1 - not a feat's, a creature's or an item's own power), not one cast
+// through a Bonus Action's feat (rules::TakesBonusAction: Healing Word's, Produce Flame's, Spiritual Weapon: Strike's
+// ...), not a potion (drinking one is a Bonus Action, rules::IsPotionBaseItem), not a grenade (thrown: the attack's).
+bool CastTakesAction(bool spell, bool bonus_action_feat, bool potion, bool grenade);
 
 // No enemy nearby: d20s rolled until the total (d20 + bonus) is 15 or more - the d20 kept; `rolls` how many it took.
 // Past kHideRollCap rolls, the lowest d20 that reaches 15. Only for a bonus whose best total reaches 15.

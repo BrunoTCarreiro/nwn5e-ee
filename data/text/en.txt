@@ -749,6 +749,7 @@ perception.reliable_talent | generated | {line} - Reliable Talent: your d20 of {
 hide.refused_seen | generated | nwn5e: you can't hide - {name} can see you. Get out of every enemy's sight, into darkness or fog, or behind Three-Quarters Cover.
 hide.refused_seen_unseen | generated | nwn5e: you can't hide - an enemy can see you. Get out of every enemy's sight, into darkness or fog, or behind Three-Quarters Cover.
 hide.refused_attacked | generated | nwn5e: you can't hide - you attacked this round, so your action is used. Hide in your next round (or with Cunning Action, a Bonus Action).
+hide.refused_cast | generated | nwn5e: you can't hide - you cast a spell this round, so your action is used. Hide in your next round (or with Cunning Action, a Bonus Action).
 hide.refused_action | generated | nwn5e: you can't hide - you already used your action this round on a Hide.
 hide.refused_cannot_reach | generated | nwn5e: you can't hide - your best Stealth total ({best}) is below 15.
 hide.below_15 | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}) - below 15, you aren't hidden. You can try again.

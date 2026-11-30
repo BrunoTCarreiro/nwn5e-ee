@@ -158,6 +158,7 @@
 #include "movement_rate.h"
 #include "prepare_spells.h"
 #include "reactions.h"
+#include "round_casts.h"
 #include "resolve_damage.h"
 #include "resource_panel.h"
 #include "saves.h"
@@ -7932,9 +7933,11 @@ void SkipCounteredImpact(void* object, uint32_t id, int row, uint64_t now, bool 
   }
 }
 
-// CNWSObject::SpellCastAndImpact: a countered cast's impact skipped; a cast not heard beginning decided now.
+// CNWSObject::SpellCastAndImpact: a countered cast's impact skipped; a cast not heard beginning decided now. #196: the
+// round's casts hear it go off first (round_casts.h; a countered one too - its action wasted, still spent).
 void SpellCastAndImpactHook(void* object, uint32_t spell, EngineVector target, uint32_t target_id, uint8_t multiclass,
                             uint32_t item, int a, int b, uint8_t c, int d) {
+  SpellGoesOff(object, spell, item);
   const uint32_t id = object ? Field<uint32_t>(object, ee::kObjectId) : 0;
   const uint64_t now = GameMs();
   const int row = static_cast<int>(spell);
@@ -8080,9 +8083,7 @@ std::vector<std::string> CounterCommand(void* creature, const std::string& args)
 bool InstallCounterspell() {
   RegisterRecords({kVarCounterLevel, kVarCounterAimed});
   const bool heard = AddSpellCastListener(&CounterCastBegins);
-  const bool impact = HookExport("CNWSObject::SpellCastAndImpact (Counterspell: a countered cast's impact skipped)",
-                                 kSpellCastAndImpact, reinterpret_cast<void*>(&SpellCastAndImpactHook),
-                                 reinterpret_cast<void**>(&g_spell_cast_and_impact));
+  const bool impact = HookSpellGoesOff();
   AddChatCommand("!counter", &CounterCommand);
   Log("counterspell: %s - taken for a creature with it as an enemy's cast begins (its Reaction, a level 3+ slot; a "
       "player's settings: Combat configuration, the Spells seen page, !counter)%s",
@@ -8091,6 +8092,21 @@ bool InstallCounterspell() {
 }
 
 }  // namespace
+
+// #196: hooked once - Counterspell's (above) and the round's casts (round_casts.h, perception faithful). With
+// spellcasting NWN's no cast is ever decided (g_counter stays empty), so the hook only hears the spell go off.
+bool HookSpellGoesOff() {
+  static int state = 0;  // 0: not tried; 1: hooked; -1: failed
+  if (state == 0) {
+    state = HookExport("CNWSObject::SpellCastAndImpact (Counterspell: a countered cast's impact skipped; #196: a spell "
+                       "cast this round)",
+                       kSpellCastAndImpact, reinterpret_cast<void*>(&SpellCastAndImpactHook),
+                       reinterpret_cast<void**>(&g_spell_cast_and_impact))
+                ? 1
+                : -1;
+  }
+  return state == 1;
+}
 
 // --- Counterspell's settings, for the Combat configuration, the radial and !counter ---
 

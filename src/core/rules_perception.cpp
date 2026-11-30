@@ -123,6 +123,7 @@
 #include "object_cover.h"
 #include "spell_gather.h"
 #include "spell_mask.h"
+#include "round_casts.h"
 #include "round_swings.h"
 #include "rules_loaded.h"
 #include "ruleset.h"
@@ -440,9 +441,11 @@ int PerceiveHiderNow(void* hider) {
 // flag, or a hostile it sees within the nearby distance that is fighting - in combat or with an attack target) - one
 // roll, and it takes the round's action: its attacks stop and none this round (round_swings.cpp asks
 // HideHoldsAttacks), a second Hide this round refused, and (owner, 2026-11-30: "go with your recs on all, build it" -
-// B) refused after an attack swung this round (round_swings.cpp's SwungThisRound: the action went on the Attack);
-// Cunning Action's Hide is a Bonus Action, held to neither. The nearby distance is read from the ruleset (30 m if
-// not). NWN mode (perception=nwn): unchanged, as NPCs and henchmen are.
+// B) refused after an attack swung this round (round_swings.cpp's SwungThisRound: the action went on the Attack), and
+// (#196; owner, 2026-11-30: "should a spell cast this round also block a Hide in combat, like a swing?" - "1. yes")
+// after a spell cast with its action this round (round_casts.cpp's CastThisRound: the Magic action; a Bonus Action
+// spell or a potion doesn't count); Cunning Action's Hide is a Bonus Action, held to none of them. The nearby
+// distance is read from the ruleset (30 m if not). NWN mode (perception=nwn): unchanged, as NPCs and henchmen are.
 using NearestEnemyFn = uint32_t (*)(void* creature, float range, uint32_t exclude, int must_be_seen, int check_path);
 constexpr float kBetweenMetres = 0.8f;      // Naturally Stealthy: a creature this close to the line between them
 thread_local bool t_bonus_hide = false;     // Cunning Action: Hide running (extra_actions.cpp)
@@ -669,6 +672,7 @@ void HideGameStarted() {
   g_hide_action.clear();
   g_hide_refused.clear();
   ForgetSwings();
+  ForgetCasts();
 }
 
 // The 2024 Hide as it starts (stealth mode just on): refused, or its Stealth roll against 15.
@@ -680,7 +684,8 @@ void StartHide2024(void* creature) {
   const HideStart h = CheckHideStart(creature);
   const int skill = StealthBonus(creature);
   const rules::HideRefusal refusal =
-      rules::HideRefusedBeforeRoll(h.which, h.met, skill, HideActionFreeNow(id), bonus, SwungThisRound(id));
+      rules::HideRefusedBeforeRoll(h.which, h.met, skill, HideActionFreeNow(id), bonus, SwungThisRound(id),
+                                   CastThisRound(id));
   const std::string bonus_text = (skill >= 0 ? "+" : "") + std::to_string(skill);
   if (refusal != rules::HideRefusal::kNone) {
     LeaveStealthMode(creature);
@@ -694,6 +699,11 @@ void StartHide2024(void* creature) {
     } else if (refusal == rules::HideRefusal::kAttacked) {
       TellPlayer(id, PlayerText("hide.refused_attacked"));
       if (HideLogSlot()) Log("hide: 0x%08X refused - in combat: it attacked this round (its action went on the Attack)", id);
+    } else if (refusal == rules::HideRefusal::kCastSpell) {
+      TellPlayer(id, PlayerText("hide.refused_cast"));
+      if (HideLogSlot()) {
+        Log("hide: 0x%08X refused - in combat: it cast a spell this round (its action went on the Magic action)", id);
+      }
     } else if (refusal == rules::HideRefusal::kActionUsed) {
       TellPlayer(id, PlayerText("hide.refused_action"));
       if (HideLogSlot()) Log("hide: 0x%08X refused - in combat: its action this round already went on a Hide", id);
@@ -1501,6 +1511,7 @@ void InstallPerceptionRules() {
   HookExport("CNWSCreature::SetStealthMode (Stealth rolled when hiding starts)", ee::kSetStealthMode,
              reinterpret_cast<void*>(&SetStealthMode), reinterpret_cast<void**>(&g_set_stealth_mode));
   if (!AddGameStartListener(&HideGameStarted)) Log("hide: SKIP clearing the Hide's round state at a game start");
+  if (!HookSpellGoesOff()) Log("hide: SKIP #196 - a spell cast this round doesn't refuse a Hide in combat (no hook)");
   HookExport("CNWSCreature::DoStealthDetection (6 s rolls: kept Stealth, passive Perception)", ee::kDoStealthDetection,
              reinterpret_cast<void*>(&StealthDetection), reinterpret_cast<void**>(&g_stealth_detection));
   HookExport("CNWSCreature::DoListenDetection (log)", ee::kDoListenDetection, reinterpret_cast<void*>(&DoListenDetection),

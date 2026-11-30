@@ -96,21 +96,49 @@ TEST(HideRefusedBeforeTheRoll) {
   using R = HideRefusal;
   const HideCase combat = HideCase::kInCombat, nearby = HideCase::kEnemyNearby, none = HideCase::kNoEnemyNearby;
   // (case, start met, bonus, action free, Cunning Action, attacked this round)
-  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, false, false) == R::kActionUsed, true);
-  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, true, false) == R::kNone, true);  // Cunning Action
-  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, false, false) == R::kNone, true);
-  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, 5, false, false, false) == R::kNone, true);
-  CHECK_EQ(HideRefusedBeforeRoll(combat, false, 5, true, false, false) == R::kSeen, true);
-  CHECK_EQ(HideRefusedBeforeRoll(nearby, false, 5, true, false, false) == R::kSeen, true);
-  CHECK_EQ(HideRefusedBeforeRoll(none, true, -6, true, false, false) == R::kCannotReach15, true);
-  CHECK_EQ(HideRefusedBeforeRoll(none, true, -5, true, false, false) == R::kNone, true);
-  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, -6, true, false, false) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, false, false, false) == R::kActionUsed, true);
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, true, false, false) == R::kNone, true);  // Cunning Action
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, false, false, false) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, 5, false, false, false, false) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(combat, false, 5, true, false, false, false) == R::kSeen, true);
+  CHECK_EQ(HideRefusedBeforeRoll(nearby, false, 5, true, false, false, false) == R::kSeen, true);
+  CHECK_EQ(HideRefusedBeforeRoll(none, true, -6, true, false, false, false) == R::kCannotReach15, true);
+  CHECK_EQ(HideRefusedBeforeRoll(none, true, -5, true, false, false, false) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, -6, true, false, false, false) == R::kNone, true);
   // It attacked this round.
-  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, false, true) == R::kAttacked, true);
-  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, false, true) == R::kAttacked, true);  // before the action
-  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, true, true) == R::kNone, true);       // Cunning Action
-  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, 5, true, false, true) == R::kNone, true);
-  CHECK_EQ(HideRefusedBeforeRoll(none, true, 5, true, false, true) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, false, true, false) == R::kAttacked, true);
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, false, true, false) == R::kAttacked, true);  // before the action
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, true, true, false) == R::kNone, true);       // Cunning Action
+  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, 5, true, false, true, false) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(none, true, 5, true, false, true, false) == R::kNone, true);
+}
+
+// #196 (owner, 2026-11-30: "should a spell cast this round also block a Hide in combat, like a swing?" - "1. yes"): a
+// spell cast with its action this round refuses a Hide in combat. Breaks caught: the cast ignored, refusing a Cunning
+// Action or out of combat, coming before the attack or after the action check.
+TEST(HideRefusedAfterASpellThisRound) {
+  using R = HideRefusal;
+  const HideCase combat = HideCase::kInCombat, nearby = HideCase::kEnemyNearby, none = HideCase::kNoEnemyNearby;
+  // (case, start met, bonus, action free, Cunning Action, attacked this round, cast this round)
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, false, false, true) == R::kCastSpell, true);
+  CHECK_EQ(HideRefusedBeforeRoll(combat, false, 5, true, false, false, true) == R::kCastSpell, true);  // before seen
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, false, false, true) == R::kCastSpell, true);  // before the action
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, false, true, true) == R::kAttacked, true);     // the attack first
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, true, true, false, true) == R::kNone, true);         // Cunning Action
+  CHECK_EQ(HideRefusedBeforeRoll(combat, true, 5, false, true, true, true) == R::kNone, true);         // Cunning Action
+  CHECK_EQ(HideRefusedBeforeRoll(nearby, true, 5, true, false, false, true) == R::kNone, true);
+  CHECK_EQ(HideRefusedBeforeRoll(none, true, 5, true, false, false, true) == R::kNone, true);
+}
+
+// #196: what a spell going off counts as - the round's action unless a Bonus Action's feat cast it, a potion was drunk
+// or a grenade thrown; not a spell (a feat's or a creature's power): no cast. Breaks caught: each exception ignored,
+// a power counted.
+TEST(ASpellGoingOffTakesTheAction) {
+  CHECK_EQ(CastTakesAction(true, false, false, false), true);   // Fireball; a scroll's, a wand's
+  CHECK_EQ(CastTakesAction(true, true, false, false), false);   // Healing Word through its feat
+  CHECK_EQ(CastTakesAction(true, false, true, false), false);   // a potion
+  CHECK_EQ(CastTakesAction(true, false, false, true), false);   // a grenade
+  CHECK_EQ(CastTakesAction(false, false, false, false), false); // Rage, Turn Undead: not a spell
 }
 
 // #195: the rolls. No enemy nearby: until the total is 15 or more (the die kept, the count); one roll otherwise, 15
