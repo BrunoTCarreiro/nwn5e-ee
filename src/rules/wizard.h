@@ -137,6 +137,13 @@ SavantSplit SplitBookPicks(const std::vector<NewBookSpell>& picks, int regular_r
 bool BookPickFits(const std::vector<NewBookSpell>& picks, const NewBookSpell& candidate, int regular_room, int taken,
                   int wizard_level);
 
+// A `!test` profile's Savant picks (`savant` its `savant =`, -1 unsaid): the room its book gets past the regular
+// count - the picks said, or all of them - and the picks taken once its book holds `book_size`: the ones said, or
+// unsaid, the book's spells past its regular count (the profile's `spellbook` lists the Savant's) - never more than
+// the Wizard has had.
+int ProfileSavantRoom(int savant, int wizard_level);
+int ProfileSavantTaken(int savant, int wizard_level, int book_size);
+
 // --- NWN's specialist schools (#47 1c, Q4 A) ------------------------------------------------------------------------
 // In faithful a specialist Wizard (a character saved before nwn5e) is a generalist - school 0, no opposition school,
 // no extra slot - its school kept in a record (school + 1; 0 none) so NWN mode gives it back. `school` the class

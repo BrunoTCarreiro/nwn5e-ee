@@ -180,6 +180,16 @@ bool BookPickFits(const std::vector<NewBookSpell>& picks, const NewBookSpell& ca
   return SplitBookPicks(all, regular_room, taken, wizard_level).over == 0;
 }
 
+int ProfileSavantRoom(int savant, int wizard_level) {
+  const int picks = EvocationSavantPicks(wizard_level);
+  return savant < 0 ? picks : std::min(savant, picks);
+}
+
+int ProfileSavantTaken(int savant, int wizard_level, int book_size) {
+  if (savant >= 0) return ProfileSavantRoom(savant, wizard_level);
+  return std::min(EvocationSavantPicks(wizard_level), std::max(0, book_size - SpellbookSpells2024(wizard_level)));
+}
+
 SchoolSync WizardSchoolSync(bool faithful, int school, int record) {
   if (faithful) return school != 0 ? SchoolSync{0, school + 1} : SchoolSync{0, record};
   if (record > 0 && school == 0) return {record - 1, 0};  // NWN mode: the school back

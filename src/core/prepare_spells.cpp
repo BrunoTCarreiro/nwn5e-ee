@@ -1562,17 +1562,17 @@ std::vector<std::string> SetProfileSpells(void* creature, void* stats, const std
   const uint32_t id = IdOf(creature);
   const std::vector<CasterSlot> casters = CasterSlots(stats);
   std::vector<rules::ProfileCaster> classes;
-  int savant_taken = 0;  // #47 build 1d: the profile's Evocation Savant picks taken (all of them unless it says)
+  // #47 build 1d: the profile's Evocation Savant picks - room for them in its book, and those taken: the ones it says,
+  // or (its review) the ones its book holds past the regular count (rules::ProfileSavantTaken).
+  const bool savant_on = WizardFeaturesFaithful();
+  int savant_taken = 0;
   for (const CasterSlot& c : casters) {
     rules::ProfileCaster p;
     p.top_level = TopLevel(c.row, c.level);
     p.cantrips = rules::CantripsKnown2024(c.row, c.level) + ClericExtraCantrips(stats, c.row);
     p.prepared = rules::PreparedSpells2024(c.row, c.level);
-    if (c.row == kNwnClassWizard && WizardFeaturesFaithful()) {
-      const int picks = rules::EvocationSavantPicks(c.level);
-      savant_taken = savant < 0 ? picks : std::min(savant, picks);
-    }
-    p.book = c.row == kNwnClassWizard ? rules::SpellbookSpells2024(c.level) + savant_taken : 0;
+    const int savant_room = c.row == kNwnClassWizard && savant_on ? rules::ProfileSavantRoom(savant, c.level) : 0;
+    p.book = c.row == kNwnClassWizard ? rules::SpellbookSpells2024(c.level) + savant_room : 0;
     for (const SpellEntry& e : ClassSpells(c.row)) p.list.push_back({e.id, e.level, e.name});
     classes.push_back(p);
   }
@@ -1589,6 +1589,8 @@ std::vector<std::string> SetProfileSpells(void* creature, void* stats, const std
     }
     if (c.row == kNwnClassWizard) {
       WriteBook(creature, lists[i].book);
+      savant_taken =
+          savant_on ? rules::ProfileSavantTaken(savant, c.level, static_cast<int>(lists[i].book.size())) : 0;
       SetRecord(creature, kSavantVar, savant_taken);  // #47 build 1d
     }
     std::string parts;
@@ -1628,6 +1630,8 @@ std::vector<std::string> SetProfileSpells(void* creature, void* stats, const std
 }
 
 }  // namespace
+
+uint32_t PrepareSpellsPlayerId() { return g_player_id; }
 
 std::vector<int> PrepareSpellsPlayerBook() {
   void* creature = g_player_id ? CreatureById(g_player_id) : nullptr;
@@ -1688,10 +1692,9 @@ std::vector<std::string> PrepareSpellsReset(void* creature, const std::vector<st
   code += wizard ? "" : "if (GetIsObjectValid(b)) { SetPlotFlag(b, FALSE); DestroyObject(b); }\n";
   code += "SetLocalString(OBJECT_SELF, \"" + std::string(kBookCopy) + "\", \"\");\n";
   RunScriptChunk(code.c_str(), id);
-  if (wizard) {
-    WriteBook(creature, {});
-    SetRecord(creature, kSavantVar, 0);  // #47 build 1d: a new character's - every Savant pick owed
-  }
+  // #47 build 1d: a new character's record - every Savant pick owed, should it be (or later become) a Wizard.
+  SetRecord(creature, kSavantVar, 0);
+  if (wizard) WriteBook(creature, {});
   SetChangeOpen(creature, false);
   g_sessions.erase(id);
   if (CasterSlots(stats).empty()) return {};

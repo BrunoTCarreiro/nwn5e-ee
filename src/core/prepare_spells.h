@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdint.h>
+
 #include <string>
 #include <vector>
 
@@ -16,8 +18,8 @@ void PrepareSpellsNoteCast(void* creature);
 // opens. #169: with the profile's `spells` / `spellbook` names, the lists are set to them instead
 // (rules::PickProfileSpells) and the window stays shut. The lines for the player (none for a character with no
 // spellcasting class).
-// #47 build 1d: a Wizard's Evocation Savant picks taken (a record) - `savant` the profile's (-1: all it has had; the
-// profile's `spellbook` holds them, its book that much bigger); 0 when the window opens (a new character's).
+// #47 build 1d: the Evocation Savant record (picks taken) 0 on every rebuild; a profile's Wizard then gets `savant`
+// (-1 unsaid: as many as its book holds past the regular count - rules::ProfileSavantTaken).
 std::vector<std::string> PrepareSpellsReset(void* creature, const std::vector<std::string>& spells = {},
                                             const std::vector<std::string>& spellbook = {}, int savant = -1);
 
@@ -34,6 +36,8 @@ bool PrepareSpellsOpenShortRest(void* creature, int class_slot);
 // Part 3b-2: the player character's Spellbook (single player: the one player character; its book's spell ids), for
 // the client's Spells page. Empty when there is none.
 std::vector<int> PrepareSpellsPlayerBook();
+// The player character those read (its server object id; 0 none seen yet).
+uint32_t PrepareSpellsPlayerId();
 
 // #47 build 1d (Q6 A): the player character's Evocation Savant picks, for the level-up Spells page - `taken` (the
 // record, in its book already) and `owed` at `wizard_level` (0 unless the Wizard's features are faithful; no more
