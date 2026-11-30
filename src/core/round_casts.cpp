@@ -32,11 +32,20 @@ struct LastCast {
   uint64_t at = 0;
 };
 std::unordered_map<uint32_t, LastCast> g_last_cast;
+// Each creature's last item use as it was ordered (UseItem, before the engine's own): the item and its base item - a
+// potion drunk from a stack of one may be gone by the time its spell goes off.
+struct ItemUse {
+  uint32_t item = ee::kObjectInvalid;
+  int base = -1;
+};
+std::unordered_map<uint32_t, ItemUse> g_item_use;
 int g_lines = 0;
 bool LogSlot() { return g_lines < 200 && ++g_lines; }
 
+// spells.2da's UserType, read once it's there (an empty read - the table not loaded yet - is read again).
 bool IsSpellRow(uint32_t spell) {
-  static const std::vector<std::string> types = GameTableColumn("spells", "UserType");
+  static std::vector<std::string> types;
+  if (types.empty()) types = GameTableColumn("spells", "UserType");
   return spell < types.size() && atoi(types[spell].c_str()) == kUserTypeSpell;
 }
 
@@ -44,22 +53,36 @@ bool IsSpellRow(uint32_t spell) {
 // only under the 2024 action economy (`actions` faithful); with NWN's every spell is the action.
 bool BonusActionFeatRow(uint32_t spell) {
   if (g_config.actions != rules::RuleVariant::kFaithful) return false;
-  static const std::unordered_set<uint32_t> rows = [] {
-    std::unordered_set<uint32_t> found;
+  static std::unordered_set<uint32_t> rows;
+  static bool read = false;  // feat.2da read (an empty read - not loaded yet - is read again)
+  if (!read) {
     const std::vector<std::string> spell_ids = GameTableColumn("feat", "SPELLID");
+    read = !spell_ids.empty();
     for (size_t feat = 0; feat < spell_ids.size(); ++feat) {
       const std::string& id = spell_ids[feat];
       if (id.empty() || id == "****" || !rules::TakesBonusAction(static_cast<int>(feat))) continue;
-      found.insert(static_cast<uint32_t>(atoi(id.c_str())));
+      rows.insert(static_cast<uint32_t>(atoi(id.c_str())));
     }
-    return found;
-  }();
+  }
   return rows.count(spell) != 0;
 }
 
-bool PotionItem(uint32_t item) {
-  void* object = item != ee::kObjectInvalid ? ItemById(item) : nullptr;
-  return object && rules::IsPotionBaseItem(engine::BaseItemRow(object));
+// The item's base item: the item itself while it's there, else the one its caster's last use noted (a potion from a
+// stack of one, destroyed before its spell goes off).
+bool PotionItem(uint32_t caster, uint32_t item) {
+  if (item == ee::kObjectInvalid) return false;
+  if (void* object = ItemById(item)) return rules::IsPotionBaseItem(engine::BaseItemRow(object));
+  const auto used = g_item_use.find(caster);
+  return used != g_item_use.end() && used->second.item == item && rules::IsPotionBaseItem(used->second.base);
+}
+
+// A guard that never refuses: the use noted before the engine's UseItem runs (the item surely there).
+bool NoteItemUse(void* creature, uint32_t item_id, void* item) {
+  if (creature && item && g_config.perception == rules::RuleVariant::kFaithful) {
+    if (g_item_use.size() > 512) g_item_use.clear();
+    g_item_use[Field<uint32_t>(creature, ee::kObjectId)] = ItemUse{item_id, engine::BaseItemRow(item)};
+  }
+  return true;
 }
 
 }  // namespace
@@ -70,7 +93,7 @@ void SpellGoesOff(void* object, uint32_t spell, uint32_t item) {
   void* creature = CreatureById(id);
   if (!creature) return;
   const bool bonus = BonusActionFeatRow(spell);
-  const bool potion = PotionItem(item);
+  const bool potion = PotionItem(id, item);
   const bool action =
       rules::CastTakesAction(IsSpellRow(spell), bonus, potion, rules::IsGrenadeSpell(static_cast<int>(spell)));
   const bool player = Field<int32_t>(creature, ee::kCreatureIsPlayerCharacter) != 0;
@@ -95,4 +118,9 @@ bool CastThisRound(uint32_t id) {
                                  static_cast<long long>(GameMs() - it->second.at));
 }
 
-void ForgetCasts() { g_last_cast.clear(); }
+void ForgetCasts() {
+  g_last_cast.clear();
+  g_item_use.clear();
+}
+
+bool HearItemUses() { return AddItemUseGuard(&NoteItemUse); }
