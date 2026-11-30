@@ -20,7 +20,8 @@ TEST(ClassFeaturesByLevel) {
   CHECK_EQ(extra_attack, true);
   for (const ClassFeature& f : ClassFeatures2024(CharacterClass::kFighter, 4)) CHECK_EQ(f.level <= 4, true);
   CHECK_EQ(ClassFeatures2024(CharacterClass::kFighter, 20).size(), 29u);
-  CHECK_EQ(ClassFeatures2024(CharacterClass::kWizard, 5).empty(), true);
+  CHECK_EQ(ClassFeatures2024(CharacterClass::kSorcerer, 5).empty(), true);  // no brief yet (#46)
+  CHECK_EQ(HasFeatureList(CharacterClass::kSorcerer), false);
   CHECK_EQ(HasFeatureList(CharacterClass::kFighter), true);
   CHECK_EQ(std::string(Subclass2024(CharacterClass::kFighter)) == "Champion", true);
   CHECK_EQ(std::string(Subclass2024(CharacterClass::kRogue)) == "Thief", true);

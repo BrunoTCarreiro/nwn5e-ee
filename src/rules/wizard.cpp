@@ -116,4 +116,10 @@ int WizardHighestSlotLevel(int wizard_level) {
   return highest;
 }
 
+SchoolSync WizardSchoolSync(bool faithful, int school, int record) {
+  if (faithful) return school != 0 ? SchoolSync{0, school + 1} : SchoolSync{0, record};
+  if (record > 0 && school == 0) return {record - 1, 0};  // NWN mode: the school back
+  return {school, record > 0 ? 0 : record};               // a school of its own since: the record dropped
+}
+
 }  // namespace rules

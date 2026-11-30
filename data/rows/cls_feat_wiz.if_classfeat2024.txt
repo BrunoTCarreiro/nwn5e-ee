@@ -1,0 +1,7 @@
+# cls_feat_wiz.2da - #47 Part 1 build 1c (owner, 2026-11-29, Q4 A; PLAN.md "The 2024 Wizard (#47)"): with
+# class_features faithful, NWN's Summon Familiar and Scribe Scroll are no longer granted at Wizard 1
+# (GrantedOnLevel -1) and are taken off characters with Wizard levels (rules_features.cpp, X1) - Find Familiar is
+# the spell (#39 4c), scribing comes later as SRD 5.2.1's crafting for any caster (p. 103). NWN mode keeps them.
+FeatLabel FeatIndex List GrantedOnLevel OnMenu
+17 Familiar 303 3 -1 1
+42 FEAT_SCRIBE_SCROLL 945 3 -1 0

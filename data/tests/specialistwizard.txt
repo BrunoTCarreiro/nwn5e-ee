@@ -1,0 +1,23 @@
+# A !test profile ([debug] test_commands=1): type "!test specialistwizard" in game and the character you are
+# playing gets what is below; "!test" alone lists the profiles. Read each time, so no rebuild or restart
+# is needed. The keys are in src/rules/test_profile.h; no # in a name or a note (it starts a comment).
+#
+# #47 build 1c: a Wizard 3 as saved before nwn5e - a Necromancer (its opposition school Illusion) with NWN's
+# Summon Familiar and Scribe Scroll. Faithful makes it a generalist and takes the two feats off within two
+# seconds. A level-up to Wizard 4 is waiting: its Spells page should offer Illusion spells (Invisibility,
+# Mirror Image). Slots 4 / 2; prepared 6, the book 10.
+name = A saved specialist (issue 47): human Wizard 3, a Necromancer with Summon Familiar and Scribe Scroll
+species = human
+swap_class = wizard
+class = wizard
+level = 3
+xp = 6000
+abilities = 8 14 14 16 12 10
+school = necromancy
+feats = 303, 945
+items = nw_wdbqs001 equip, nw_cloth001 equip
+spells = Fire Bolt, Light, Mage Hand
+spells = Mage Armor, Magic Missile, Shield, Burning Hands, Shatter, Scorching Ray
+spellbook = Detect Magic, Alarm, Comprehend Languages, Grease
+note = Made a Necromancer with Summon Familiar and Scribe Scroll - nwn5e changes all three within two seconds
+note = A level-up to Wizard 4 is waiting (the level-up button)

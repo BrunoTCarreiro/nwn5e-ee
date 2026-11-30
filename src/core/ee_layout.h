@@ -1064,6 +1064,14 @@ constexpr int kRaceHuman = 6;
 // the player's last copy (ComputeLastUpdate_GuiFeats), so the client follows.
 constexpr const char* kAddFeat = "?AddFeat@CNWSCreatureStats@@QEAAXG@Z";
 constexpr const char* kRemoveFeat = "?RemoveFeat@CNWSCreatureStats@@QEAAXG@Z";
+// #47 1c (recon 2026-11-30): uchar GetSchool(uchar class slot) reads the class slot's school (+0x17F; 0 past slot
+// 7); void SetSchool(uchar class slot, uchar school) stores it and calls UpdateNumberMemorizedSpellSlots (the
+// specialist's extra slot goes or comes), no message. Readers: LearnScroll and CanUseItem (the opposition school),
+// GetSpellGainWithBonus (the extra slot), GetSpecialization, SaveClassInfo. The object update sends a changed school
+// to the client (mask bit 0x1000), whose level-up clone - the Spells page's opposition filter - copies it. LevelUp
+// stores the school the client's level-up message carries.
+constexpr const char* kStatsGetSchool = "?GetSchool@CNWSCreatureStats@@QEAAEE@Z";
+constexpr const char* kStatsSetSchool = "?SetSchool@CNWSCreatureStats@@QEAAXEE@Z";
 // short CNWSCreature::GetArmorClass(): the sheet's AC (WriteGameObjUpdate_
 // CharacterSheet), NWScript GetAC; GetArmorClassVersus doesn't call it.
 constexpr const char* kCreatureGetArmorClass = "?GetArmorClass@CNWSCreature@@QEAAFXZ";

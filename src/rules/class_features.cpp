@@ -234,10 +234,38 @@ const std::vector<ClassFeature>& Cleric() {
   return kFeatures;
 }
 
+// SRD 5.2.1 Wizard and the Evoker (#47; owner, 2026-11-29: "Wizard first, A on all"; PLAN.md "The 2024 Wizard"),
+// built part by part (Part 1 levels 1-6, Part 2 levels 10-20).
+const std::vector<ClassFeature>& Wizard() {
+  static const std::vector<ClassFeature> kFeatures = {
+      {1, "Spellcasting", false, "built: Intelligence; the Spellbook item, cantrips, prepared spells and slots "
+                                 "(#36), the Prepare spells window"},
+      {1, "Ritual Adept", false, "built: the book's unprepared Rituals out of combat, cast only as a Ritual"},
+      {1, "Arcane Recovery", false, "built: spent slots back at a Short Rest's end (the Prepare spells window), "
+                                    "once per Long Rest"},
+      {2, "Scholar", false, "built: Expertise in Arcana, History, Investigation, Medicine, Nature or Religion"},
+      {3, "Evoker", false, "built: granted at 3"},
+      {3, "Evocation Savant", true, "not yet (#47 Part 1 build 1d)"},
+      {3, "Potent Cantrip", true, "not yet (#47 Part 1 build 1d)"},
+      {4, "Ability Score Improvement", false, "built (!asi)"},
+      {5, "Memorize Spell", false, "built: one prepared spell swapped at a Short Rest's end"},
+      {6, "Sculpt Spells", true, "not yet (#47 Part 1 build 1d)"},
+      {8, "Ability Score Improvement", false, "built (!asi)"},
+      {10, "Empowered Evocation", true, "not yet (#47 Part 2)"},
+      {12, "Ability Score Improvement", false, "built (!asi)"},
+      {14, "Overchannel", true, "not yet (#47 Part 2)"},
+      {16, "Ability Score Improvement", false, "built (!asi)"},
+      {18, "Spell Mastery", false, "not yet (#47 Part 2)"},
+      {19, "Epic Boon", false, "CM8"},
+      {20, "Signature Spells", false, "not yet (#47 Part 2)"},
+  };
+  return kFeatures;
+}
+
 bool HasFeatureList(CharacterClass character_class) {
   return character_class == CharacterClass::kFighter || character_class == CharacterClass::kBarbarian ||
          character_class == CharacterClass::kRogue || character_class == CharacterClass::kMonk ||
-         character_class == CharacterClass::kCleric;
+         character_class == CharacterClass::kCleric || character_class == CharacterClass::kWizard;
 }
 
 bool HasDangerSense(int barbarian_level) { return barbarian_level >= 2; }
@@ -412,8 +440,16 @@ const std::vector<int>& NwnOnlyMonkFeats() {
   return kFeats;
 }
 
+std::vector<int> NwnOnlyWizardFeats(bool sorcerer_levels) {
+  std::vector<int> feats = {kFeatScribeScroll};
+  if (!sorcerer_levels) feats.push_back(kFeatSummonFamiliar);
+  return feats;
+}
+
 const char* NwnOnlyClassFeatName(int feat) {
   switch (feat) {
+    case kFeatScribeScroll: return "Scribe Scroll";
+    case kFeatSummonFamiliar: return "Summon Familiar";
     case 195: case 251: case 252: case 253: case 254: case 255: return "Uncanny Dodge";
     case 196: case 332: case 333: case 334: case 1067: return "Damage Reduction";
     case 206: return "Evasion";
@@ -1071,6 +1107,7 @@ std::vector<ClassFeature> ClassFeatures2024(CharacterClass character_class, int 
                                            : character_class == CharacterClass::kRogue     ? &Rogue()
                                            : character_class == CharacterClass::kMonk      ? &Monk()
                                            : character_class == CharacterClass::kCleric    ? &Cleric()
+                                           : character_class == CharacterClass::kWizard    ? &Wizard()
                                                                                            : nullptr;
   if (!table) return features;
   for (const ClassFeature& feature : *table) {

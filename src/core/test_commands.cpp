@@ -132,6 +132,7 @@ void ForgetQuickbarPlacements(void* creature);                    // rules_quick
 void RememberQuickbarForRebuild(void* creature);                  // rules_quickbar.cpp (#102)
 void EndRageOnRebuild(void* creature);                            // rules_barbarian.cpp (#96)
 void EndFamiliarOnRebuild(void* creature);                        // rules_familiar.cpp (#39 L4-42)
+std::string SetWizardSchoolForTest(void* creature, void* stats, int school);  // rules_features.cpp (#47 1c)
 bool SkillTotal2024(void* creature, int nwn_skill, int* total, int* ability_modifier,
                     bool* rage_strength);                         // rules_skills.cpp (#96)
 
@@ -1210,6 +1211,8 @@ std::vector<std::string> TestCommand(void* creature, const std::string& args) {
     RaiseXp(stats, static_cast<uint32_t>(profile.xp));
     lines.push_back("  xp: " + std::to_string(profile.xp) + " (level up on the level-up screen)");
   }
+  // 2b'. #47 1c: a specialist Wizard (the feature sync makes it a generalist in faithful).
+  if (profile.school > 0) lines.push_back(SetWizardSchoolForTest(creature, stats, profile.school));
   // 2c. A Fighting Style without a class that has the feature (one left from a swapped Fighter) goes.
   const std::string styles = DropFightingStyles(stats);
   if (!styles.empty()) lines.push_back(styles);

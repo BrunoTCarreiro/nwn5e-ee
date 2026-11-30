@@ -1,8 +1,11 @@
 #include "check.h"
+#include "rules/class_features.h"
 #include "rules/spell_slots.h"
 #include "rules/spells2024.h"
 #include "rules/wizard.h"
 
+#include <algorithm>
+#include <string>
 #include <vector>
 
 using namespace rules;
@@ -148,4 +151,68 @@ TEST(WizardShortRestTabs) {
   CHECK_EQ(t.prepared, true);
   CHECK_EQ(t.recovery, false);
   CHECK_EQ(t.book, false);
+}
+
+// #47 Part 1 build 1c: the Wizard's `!features` rows, SRD 5.2.1 pp. 77-79 and the Evoker (p. 82).
+TEST(WizardFeatureList) {
+  CHECK_EQ(HasFeatureList(CharacterClass::kWizard), true);
+  CHECK_EQ(ClassFeatures2024(CharacterClass::kWizard, 1).size(), 3u);   // Spellcasting, Ritual Adept, Arcane Recovery
+  CHECK_EQ(ClassFeatures2024(CharacterClass::kWizard, 2).size(), 4u);   // Scholar
+  CHECK_EQ(ClassFeatures2024(CharacterClass::kWizard, 3).size(), 7u);   // the Evoker, Savant, Potent Cantrip
+  CHECK_EQ(ClassFeatures2024(CharacterClass::kWizard, 6).size(), 10u);  // ASI, Memorize Spell, Sculpt Spells
+  CHECK_EQ(ClassFeatures2024(CharacterClass::kWizard, 20).size(), 18u);
+  int subclass = 0;
+  bool savant = false, sculpt = false, evoker = false;
+  for (const ClassFeature& f : ClassFeatures2024(CharacterClass::kWizard, 20)) {
+    if (f.subclass) ++subclass;
+    savant = savant || (std::string(f.name) == "Evocation Savant" && f.level == 3 && f.subclass);
+    sculpt = sculpt || (std::string(f.name) == "Sculpt Spells" && f.level == 6 && f.subclass);
+    evoker = evoker || (std::string(f.name) == "Evoker" && f.level == 3 && !f.subclass);
+  }
+  CHECK_EQ(subclass, 5);  // Evocation Savant, Potent Cantrip, Sculpt Spells, Empowered Evocation, Overchannel
+  CHECK_EQ(savant, true);
+  CHECK_EQ(sculpt, true);
+  CHECK_EQ(evoker, true);
+  CHECK_EQ(std::string(Subclass2024(CharacterClass::kWizard)) == "Evoker", true);
+}
+
+// #47 1c (Q4 A): Scribe Scroll and Summon Familiar are NWN-only for a Wizard; Summon Familiar stays with Sorcerer
+// levels (NWN's Sorcerer, #46). Neither is on the every-class list (other casters may have picked Scribe Scroll).
+TEST(WizardNwnOnlyFeats) {
+  auto has = [](const std::vector<int>& list, int feat) {
+    return std::find(list.begin(), list.end(), feat) != list.end();
+  };
+  CHECK_EQ(has(NwnOnlyWizardFeats(false), 945), true);
+  CHECK_EQ(has(NwnOnlyWizardFeats(false), 303), true);
+  CHECK_EQ(has(NwnOnlyWizardFeats(true), 945), true);
+  CHECK_EQ(has(NwnOnlyWizardFeats(true), 303), false);
+  CHECK_EQ(has(NwnOnlyClassFeats(), 945), false);
+  CHECK_EQ(has(NwnOnlyClassFeats(), 303), false);
+  CHECK_EQ(std::string(NwnOnlyClassFeatName(945)) == "Scribe Scroll", true);
+  CHECK_EQ(std::string(NwnOnlyClassFeatName(303)) == "Summon Familiar", true);
+}
+
+// #47 1c (Q4 A): a specialist is a generalist in faithful, its school kept for NWN mode.
+TEST(WizardSchoolSync) {
+  SchoolSync s = WizardSchoolSync(true, 7, 0);  // a Necromancer loaded in faithful
+  CHECK_EQ(s.school, 0);
+  CHECK_EQ(s.record, 8);
+  s = WizardSchoolSync(true, 0, 8);  // already a generalist: the record kept
+  CHECK_EQ(s.school, 0);
+  CHECK_EQ(s.record, 8);
+  s = WizardSchoolSync(true, 0, 0);  // a generalist all along
+  CHECK_EQ(s.school, 0);
+  CHECK_EQ(s.record, 0);
+  s = WizardSchoolSync(true, 1, 8);  // a level-up wrote a school back: zero again, the newest kept
+  CHECK_EQ(s.school, 0);
+  CHECK_EQ(s.record, 2);
+  s = WizardSchoolSync(false, 0, 8);  // NWN mode: the Necromancer back
+  CHECK_EQ(s.school, 7);
+  CHECK_EQ(s.record, 0);
+  s = WizardSchoolSync(false, 5, 8);  // NWN mode, a school of its own since: kept, the record dropped
+  CHECK_EQ(s.school, 5);
+  CHECK_EQ(s.record, 0);
+  s = WizardSchoolSync(false, 3, 0);  // NWN mode, nothing recorded: unchanged
+  CHECK_EQ(s.school, 3);
+  CHECK_EQ(s.record, 0);
 }

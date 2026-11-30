@@ -410,3 +410,14 @@ TEST(TestSwitchFreeComponents) {
   CHECK_EQ(high, 1);
   CHECK_EQ(TestSwitchRange("free_material_component", &low, &high), false);
 }
+
+// #47 1c: a profile's specialist Wizard (spellschools.2da rows 1-8).
+TEST(ProfileSchool) {
+  CHECK_EQ(ParseTestProfile("class = wizard\nschool = Necromancy\n").school, 7);
+  CHECK_EQ(ParseTestProfile("class = wizard\nschool = abjuration\n").school, 1);
+  CHECK_EQ(ParseTestProfile("class = wizard\nschool = transmutation\n").school, 8);
+  CHECK_EQ(ParseTestProfile("class = wizard\n").school, -1);
+  const TestProfile bad = ParseTestProfile("class = wizard\nschool = general\n");
+  CHECK_EQ(bad.school, -1);
+  CHECK_EQ(bad.errors.size(), 1u);
+}

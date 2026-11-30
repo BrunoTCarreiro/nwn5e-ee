@@ -19,7 +19,9 @@
 // taken off characters by the same sync - the classes' feat tables served in
 // faithful no longer grant them. The Monk's general feats (Cleave, Improved
 // Unarmed Strike, the epic Improved Stunning Fist: rules::NwnOnlyMonkFeats)
-// only from characters with Monk levels - others may have picked them.
+// only from characters with Monk levels - others may have picked them. #47 1c: the Wizard's Scribe Scroll and Summon
+// Familiar (rules::NwnOnlyWizardFeats) only from characters with Wizard levels, Summon Familiar kept with Sorcerer
+// levels (NWN's Sorcerer, #46).
 
 #include <windows.h>
 
@@ -43,6 +45,7 @@
 #include "player_text.h"
 #include "rules/class_features.h"
 #include "rules/nwn_conversion.h"
+#include "rules/wizard.h"
 
 namespace {
 
@@ -94,6 +97,11 @@ void RemoveNwnOnlyFeats(void* stats, const CreatureFacts& facts, uint32_t id) {
   if (ClassLevel2024(stats, rules::CharacterClass::kMonk) > 0) {
     feats.insert(feats.end(), rules::NwnOnlyMonkFeats().begin(), rules::NwnOnlyMonkFeats().end());
   }
+  if (ClassLevel2024(stats, rules::CharacterClass::kWizard) > 0) {  // #47 1c
+    const std::vector<int> wizard =
+        rules::NwnOnlyWizardFeats(ClassLevel2024(stats, rules::CharacterClass::kSorcerer) > 0);
+    feats.insert(feats.end(), wizard.begin(), wizard.end());
+  }
   for (int feat : feats) {
     if (!engine::HasFeat(stats, feat)) continue;
     g_remove_feat(stats, static_cast<uint16_t>(feat));
@@ -108,6 +116,39 @@ void RemoveNwnOnlyFeats(void* stats, const CreatureFacts& facts, uint32_t id) {
     }
     TellPlayer(id, PlayerText(names.size() == 1 ? "features.not_2024_one" : "features.not_2024_many",
                               {{"what", what}}));
+  }
+}
+
+// #47 1c (Q4 A): a specialist Wizard a generalist in faithful (school 0: no opposition school, no extra slot), its
+// school kept in a record for NWN mode (rules::WizardSchoolSync). Every sync: a level-up's message may store the
+// client's school again (CNWSCreatureStats::LevelUp).
+using GetSchoolFn = uint8_t (*)(void* stats, uint8_t slot);
+using SetSchoolFn = void (*)(void* stats, uint8_t slot, uint8_t school);
+GetSchoolFn g_get_school = nullptr;
+SetSchoolFn g_set_school = nullptr;
+constexpr const char* kVarSchool = "nwn5e_wizard_school";  // the school + 1 (0: none)
+constexpr int kNwnClassWizard = 10;
+constexpr const char* kSchoolNames[] = {"General",     "Abjuration", "Conjuration", "Divination",   "Enchantment",
+                                        "Evocation",   "Illusion",   "Necromancy",  "Transmutation"};
+
+const char* SchoolName(int school) { return school >= 0 && school <= 8 ? kSchoolNames[school] : "an unknown school"; }
+
+void SyncWizardSchool(void* creature, void* stats, const CreatureFacts& facts, uint32_t id, bool faithful) {
+  if (!g_get_school || !g_set_school) return;
+  const std::vector<rules::NwnClassSlot> slots = ReadClassSlots(stats);
+  for (size_t slot = 0; slot < slots.size(); ++slot) {
+    if (slots[slot].nwn_class_id != kNwnClassWizard) continue;
+    const int school = g_get_school(stats, static_cast<uint8_t>(slot));
+    const int record = engine::GetLocalInt(creature, kVarSchool);
+    const rules::SchoolSync wanted = rules::WizardSchoolSync(faithful, school, record);
+    if (wanted.school != school) {
+      g_set_school(stats, static_cast<uint8_t>(slot), static_cast<uint8_t>(wanted.school));
+      Log(faithful ? "features: %s 0x%08X Wizard - a specialist (%s) made a generalist (no opposition school, #47 1c)"
+                   : "features: %s 0x%08X Wizard - its school (%s) back (NWN mode)",
+          KindOf(facts), id, SchoolName(faithful ? school : wanted.school));
+    }
+    if (wanted.record != record) SetRecord(creature, kVarSchool, wanted.record);
+    return;  // one Wizard slot
   }
 }
 
@@ -128,6 +169,7 @@ void FeaturesCreatureUpdate(void* creature) {
   const bool faithful = g_config.class_features == rules::RuleVariant::kFaithful;
   const int recorded = engine::GetLocalInt(creature, kVarGranted);
   if (faithful) RemoveNwnOnlyFeats(stats, facts, id);
+  SyncWizardSchool(creature, stats, facts, id, faithful);  // #47 1c
   if (!faithful && !recorded) return;  // nothing to take back
   std::vector<int> wanted =
       faithful ? rules::GrantedFeats2024(rules::GroupClassLevels(ReadClassSlots(stats))) : std::vector<int>();
@@ -169,6 +211,21 @@ void FeaturesCreatureUpdate(void* creature) {
 
 }  // namespace
 
+// !test's `school` (#47 1c): the Wizard slot made a specialist, as a character saved before nwn5e; the record cleared,
+// so the next sync keeps this school for NWN mode.
+std::string SetWizardSchoolForTest(void* creature, void* stats, int school) {
+  if (!g_set_school) return "  school: skipped - no SetSchool export";
+  const std::vector<rules::NwnClassSlot> slots = ReadClassSlots(stats);
+  for (size_t slot = 0; slot < slots.size(); ++slot) {
+    if (slots[slot].nwn_class_id != kNwnClassWizard) continue;
+    g_set_school(stats, static_cast<uint8_t>(slot), static_cast<uint8_t>(school));
+    SetRecord(creature, kVarSchool, 0);
+    Log("features: !test - the Wizard a specialist (%s)", SchoolName(school));
+    return std::string("  school: ") + SchoolName(school) + " (a specialist, as saved before nwn5e)";
+  }
+  return "  school: skipped - no Wizard levels";
+}
+
 // Every mode: NWN mode and off take back the feats faithful granted.
 void InstallFeatureRules() {
   AddChatCommand("!features", &FeaturesCommand);
@@ -178,6 +235,12 @@ void InstallFeatureRules() {
     Log("SKIP features: granted class feats - no AddFeat / RemoveFeat export");
     return;
   }
-  RegisterRecords({kVarGranted});
+  RegisterRecords({kVarGranted, kVarSchool});
+  g_get_school = reinterpret_cast<GetSchoolFn>(EngineExport(ee::kStatsGetSchool));
+  g_set_school = reinterpret_cast<SetSchoolFn>(EngineExport(ee::kStatsSetSchool));
+  Log("features: Wizard specialists %s (#47 1c)",
+      !g_get_school || !g_set_school ? "SKIPPED - no GetSchool / SetSchool export"
+      : g_config.class_features == rules::RuleVariant::kFaithful ? "made generalists (faithful)"
+                                                                 : "keep their school (NWN mode gives a kept one back)");
   AddCreatureUpdateListener(&FeaturesCreatureUpdate);
 }

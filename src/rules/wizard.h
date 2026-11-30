@@ -87,4 +87,14 @@ CopyCheck CopyFromScroll(int spell_level, int highest_slot_level, int gold, bool
 // The highest spell level a Wizard of `wizard_level` has slots for (its own table; 0 below level 1).
 int WizardHighestSlotLevel(int wizard_level);
 
+// --- NWN's specialist schools (#47 1c, Q4 A) ------------------------------------------------------------------------
+// In faithful a specialist Wizard (a character saved before nwn5e) is a generalist - school 0, no opposition school,
+// no extra slot - its school kept in a record (school + 1; 0 none) so NWN mode gives it back. `school` the class
+// slot's school now (spellschools.2da: 0 General, 1-8), `record` the record now; the result is what both should be.
+struct SchoolSync {
+  int school = 0;
+  int record = 0;
+};
+SchoolSync WizardSchoolSync(bool faithful, int school, int record);
+
 }  // namespace rules

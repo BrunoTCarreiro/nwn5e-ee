@@ -32,6 +32,10 @@
 //               Wizard's in its Spellbook too - set instead of the window
 //               opening (#169); more lines add to it
 //   spellbook = a comma list of names: a Wizard's Spellbook only (#169)
+//   school    = abjuration | conjuration | divination | enchantment | evocation |
+//               illusion | necromancy | transmutation: the Wizard a specialist,
+//               as a character saved before nwn5e (#47 1c: faithful makes it a
+//               generalist at its next feature sync)
 // A profile that sets swap_class, class or levels builds a character: it
 // starts from level 1 (TestProfileBuildsCharacter; 0.57.6, owner: "go with
 // a"), so it gives the same character whatever the character was before.
@@ -77,6 +81,7 @@ struct TestProfile {
   std::vector<std::string> notes;
   std::vector<std::string> spells;     // #169: names, as written
   std::vector<std::string> spellbook;  // #169: a Wizard's Spellbook only
+  int school = -1;  // #47 1c: spellschools.2da row 1-8 - a specialist Wizard, as one saved before nwn5e
   std::vector<std::string> errors;  // lines that didn't parse
 };
 

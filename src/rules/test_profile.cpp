@@ -296,6 +296,14 @@ TestProfile ParseTestProfile(const std::string& text) {
         if (profile.abilities[i] < 3 || profile.abilities[i] > 30) profile.has_abilities = false;
       }
       if (!profile.has_abilities) profile.errors.push_back(where + "six scores 3..30, Str Dex Con Int Wis Cha");
+    } else if (key == "school") {  // #47 1c
+      static const char* const kSchools[] = {"abjuration", "conjuration", "divination", "enchantment",
+                                             "evocation",  "illusion",    "necromancy", "transmutation"};
+      profile.school = -1;
+      for (int i = 0; i < 8; ++i) {
+        if (Lower(value) == kSchools[i]) profile.school = i + 1;
+      }
+      if (profile.school < 0) profile.errors.push_back(where + "unknown school \"" + value + "\"");
     } else if (key == "feats") {
       for (const std::string& feat : SplitCommas(value)) profile.feats.push_back(feat);
     } else if (key == "items") {

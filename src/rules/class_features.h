@@ -200,6 +200,12 @@ const std::vector<int>& NwnOnlyClassFeats();
 // NWN (Cleave, Improved Unarmed Strike; the epic Improved Stunning Fist):
 // taken off characters with Monk levels only.
 const std::vector<int>& NwnOnlyMonkFeats();
+// #47 1c (Q4 A, owner, 2026-11-29): the Wizard's NWN table's Scribe Scroll and Summon Familiar, taken off characters
+// with Wizard levels only - other casters may have picked Scribe Scroll in NWN. Summon Familiar is the NWN
+// Sorcerer's too (not converted yet, #46): it stays with Sorcerer levels. Find Familiar (#39 4c) replaces it.
+constexpr int kFeatSummonFamiliar = 303;
+constexpr int kFeatScribeScroll = 945;
+std::vector<int> NwnOnlyWizardFeats(bool sorcerer_levels);
 // The name a chat line gives a removed feat's kind ("Uncanny Dodge" for all six).
 const char* NwnOnlyClassFeatName(int feat);
 
