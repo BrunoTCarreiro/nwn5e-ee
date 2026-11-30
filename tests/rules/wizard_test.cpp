@@ -336,3 +336,22 @@ TEST(WizardBookPickFits) {
   CHECK_EQ(BookPickFits({}, shield, 0, 0, 5), false);
   CHECK_EQ(BookPickFits({}, missile, 0, 0, 5), true);
 }
+
+// #47 build 1d's review: a !test profile's Savant picks taken - said, or what its book holds past the regular count.
+TEST(WizardProfileSavant) {
+  CHECK_EQ(ProfileSavantRoom(-1, 3), 2);
+  CHECK_EQ(ProfileSavantRoom(-1, 6), 3);
+  CHECK_EQ(ProfileSavantRoom(0, 6), 0);
+  CHECK_EQ(ProfileSavantRoom(1, 6), 1);
+  CHECK_EQ(ProfileSavantRoom(5, 3), 2);   // never more than it has had
+  CHECK_EQ(ProfileSavantRoom(-1, 2), 0);
+  CHECK_EQ(ProfileSavantTaken(-1, 3, 12), 2);  // ritualwizard: 10 regular and the two
+  CHECK_EQ(ProfileSavantTaken(-1, 3, 11), 1);
+  CHECK_EQ(ProfileSavantTaken(-1, 3, 8), 0);   // listwizard: a book short of its count - none taken
+  CHECK_EQ(ProfileSavantTaken(-1, 6, 10), 0);  // only `spells =`: none taken, all owed
+  CHECK_EQ(ProfileSavantTaken(-1, 5, 17), 3);
+  CHECK_EQ(ProfileSavantTaken(-1, 5, 20), 3);  // never more than it has had
+  CHECK_EQ(ProfileSavantTaken(0, 6, 19), 0);   // said: the book doesn't decide
+  CHECK_EQ(ProfileSavantTaken(2, 6, 10), 2);
+  CHECK_EQ(ProfileSavantTaken(7, 6, 10), 3);
+}
