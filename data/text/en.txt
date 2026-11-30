@@ -945,6 +945,8 @@ spells2024.vampiric_touch_cast | generated | nwn5e: Vampiric Touch - while you c
 spells2024.vampiric_touch_drains | generated | nwn5e: Vampiric Touch - {name} takes {damage} Necrotic damage; you regain {healed} Hit Points.
 spells2024.vampiric_touch_again_no | generated | nwn5e: Vampiric Touch: Again - no Vampiric Touch of yours lasts.
 spells2024.vampiric_touch_again_pick | generated | nwn5e: Vampiric Touch: Again - pick a creature within your reach (not yourself).
+spells2024.vampiric_touch_again_far | generated | nwn5e: Vampiric Touch: Again - {name} is beyond your reach (5 feet) as you touch: no touch, your action spent.
+spells2024.vampiric_touch_again_covered | generated | nwn5e: Vampiric Touch: Again - {name} has Total Cover from you: no touch, your action spent.
 spells2024.refuse_vampiric_self | generated | pick a creature within your reach, not yourself.
 spells2024.spirit_guardians_cast | generated | nwn5e: Spirit Guardians - {spirits} spirits flit around you in a 15-foot Emanation while you concentrate (up to 10 minutes). Your enemies' Speed is halved in it, and each makes a Wisdom saving throw as it enters, as the Emanation reaches it, or as it ends its turn there - {dice} {type} damage, half on a success, once a turn. You, your allies and creatures not hostile to you are unaffected.
 spells2024.spirit_guardians_angelic | generated | Angelic

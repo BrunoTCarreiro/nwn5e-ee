@@ -8272,16 +8272,20 @@ bool NpcRepeatsMagic(void* creature, uint32_t id, const char* what, uint32_t foe
   return repeats;
 }
 
-// Its repeat row cast at its foe, as the feat would (its action): Dragon's Breath's AI cast.
+// Its repeat row cast at its foe, as the feat would (its action): Dragon's Breath's AI cast. #39 DT-6d (owner,
+// 2026-11-30): a touch's repeat (`walk`) walks (runs) to within 1 m of it first, as the touch walk does - NWN's own
+// Touch range is longer than 5 feet - and its touch is checked again as it goes off.
 const char* const kNpcRepeatCast = R"nss(
 object a = StringToObject("$AIM");
 AssignCommand(OBJECT_SELF, ClearAllActions());
+$WALK
 AssignCommand(OBJECT_SELF, ActionCastSpellAtObject($ROW, a, METAMAGIC_ANY, TRUE, 0, PROJECTILE_PATH_TYPE_DEFAULT, FALSE));
 )nss";
 
-void NpcRepeatCast(uint32_t id, uint32_t foe, int row, const char* what) {
+void NpcRepeatCast(uint32_t id, uint32_t foe, int row, const char* what, bool walk = false) {
   std::string code = kNpcRepeatCast;
   Replace(&code, "$AIM", Hex(foe));
+  Replace(&code, "$WALK", walk ? "AssignCommand(OBJECT_SELF, ActionMoveToObject(a, TRUE, 1.0));" : "");
   Replace(&code, "$ROW", std::to_string(row));
   Run(code, id, what);
 }
@@ -8610,6 +8614,33 @@ void DrainTouch(uint32_t self, void* caster, const rules::Spell2024& spell, cons
   }
 }
 
+// #39 DT-6d (owner, 2026-11-30: "go with your recommendations"): as the touch goes off (NWN carries the cast out at
+// its own Touch range, seconds after the order), the creature is within 5 feet of the caster and not behind Total Cover
+// from it (CoverBetween, as a melee attack's) - else no touch, no attack roll, its action spent. A PC's and an NPC's.
+bool DrainTouchReaches(uint32_t self, void* caster, uint32_t target) {
+  void* victim = CreatureById(target);
+  if (!victim || victim == caster) return true;  // DrainTouch's own refusal
+  const float edge = engine::EdgeDistance(caster, victim);
+  std::string by;
+  const rules::Cover cover = CoverBetween(caster, victim, &by, nullptr);
+  const rules::DrainReach reach = rules::VampiricTouchAgainReaches(edge, kSlack, cover);
+  if (reach == rules::DrainReach::kReaches) return true;
+  const bool beyond = reach == rules::DrainReach::kOutOfReach;
+  const char* key = beyond ? "spells2024.vampiric_touch_again_far" : "spells2024.vampiric_touch_again_covered";
+  TellPlayer(self, PlayerText(key, {{"name", NameOfId(self, target)}}));
+  if (LogSlot()) {
+    char words[160];
+    if (beyond) {
+      sprintf_s(words, "%.1f m away", edge);
+    } else {
+      sprintf_s(words, "Total Cover (%s)", by.c_str());
+    }
+    Log("spells2024: 0x%08X Vampiric Touch: Again doesn't reach 0x%08X - %s: no touch, its action spent", self, target,
+        words);
+  }
+  return false;
+}
+
 void VampiricTouchAgain(uint32_t self, void* caster, const rules::Spell2024& spell) {
   const auto it = g_drains.find(self);
   if (it == g_drains.end() || !HasSpellEffect(caster, it->second.row, -1, self)) {
@@ -8618,6 +8649,7 @@ void VampiricTouchAgain(uint32_t self, void* caster, const rules::Spell2024& spe
   }
   const std::vector<Entry> one = OneTarget(self, spell, "0", -1, Look());
   const uint32_t target = one.empty() ? 0 : ParseId(one[0].target);
+  if (!DrainTouchReaches(self, caster, target)) return;
   DrainTouch(self, caster, spell, it->second, target, "Vampiric Touch: Again, a Magic action");
 }
 
@@ -9135,12 +9167,18 @@ void DrainUpdate(void* creature, uint32_t id) {
     NpcRepeatSkipped(id, "Vampiric Touch: Again", "no living enemy it attacks");
     return;
   }
-  if (engine::EdgeDistance(creature, target) > rules::FeetToMetres(5) + kSlack) {
+  const float edge = engine::EdgeDistance(creature, target);
+  if (rules::VampiricTouchAgainReaches(edge, kSlack, rules::Cover::kNone) == rules::DrainReach::kOutOfReach) {
     NpcRepeatSkipped(id, "Vampiric Touch: Again", "the creature it attacks is beyond its reach (5 feet)");
     return;
   }
   if (!NpcRepeatsMagic(creature, id, "Vampiric Touch: Again", foe, where)) return;
-  NpcRepeatCast(id, foe, rules::kVampiricTouchAgain, "Vampiric Touch: Again (its AI)");
+  // #39 DT-6d: it walks to within 5 feet first; reach and Total Cover are checked again as the touch goes off.
+  NpcRepeatCast(id, foe, rules::kVampiricTouchAgain, "Vampiric Touch: Again (its AI)", true);
+  if (LogSlot()) {
+    Log("spells2024: 0x%08X Vampiric Touch: Again - walks to 0x%08X first (%.1f m away), then touches it", id, foe,
+        edge);
+  }
 }
 
 void GuardiansUpdate(void* creature, uint32_t id) {
@@ -9180,11 +9218,26 @@ void Level3bGameStarted() {
   g_guardian_saves.clear();
 }
 
-bool InstallLevel3b() {
-  return AddScriptHandler("n5_s_spiritga", &GuardiansEnter) && AddScriptHandler("n5_s_spiritgc", &GuardiansRound) &&
-         AddScriptHandler("n5_s_spiritgb", &GuardiansExit) && AddMovementRateAdjuster(&GuardianSpeed) &&
-         AddDamageListener(&DrainDamageHeard) && AddCreatureUpdateListener(&Level3bUpdate) &&
-         AddGameStartListener(&Level3bGameStarted);
+// #39 DT-6d (owner, 2026-11-30): the startup line names the hook groups that failed, each by the first of its hooks
+// that failed. N5_HOOK(steps, call) is `call`, noting it in `steps` when it fails; a chain of them with && still stops
+// at the first that fails.
+struct HookSteps {
+  std::string failed;  // the first that failed ("": none)
+  bool Note(bool added, const char* what) {
+    if (!added && failed.empty()) failed = what;
+    return added;
+  }
+};
+#define N5_HOOK(steps, call) (steps).Note((call), #call)
+
+bool InstallLevel3b(HookSteps* steps) {
+  return N5_HOOK(*steps, AddScriptHandler("n5_s_spiritga", &GuardiansEnter)) &&
+         N5_HOOK(*steps, AddScriptHandler("n5_s_spiritgc", &GuardiansRound)) &&
+         N5_HOOK(*steps, AddScriptHandler("n5_s_spiritgb", &GuardiansExit)) &&
+         N5_HOOK(*steps, AddMovementRateAdjuster(&GuardianSpeed)) &&
+         N5_HOOK(*steps, AddDamageListener(&DrainDamageHeard)) &&
+         N5_HOOK(*steps, AddCreatureUpdateListener(&Level3bUpdate)) &&
+         N5_HOOK(*steps, AddGameStartListener(&Level3bGameStarted));
 }
 
 }  // namespace
@@ -9359,6 +9412,9 @@ ScriptHandler HandlerOf(int row) {
     case rules::kHeatMetal: return &SpellScript<rules::kHeatMetal>;
     case rules::kFireball: return &SpellScript<rules::kFireball>;  // level 3 build 1a
     case rules::kLightningBolt: return &SpellScript<rules::kLightningBolt>;
+    // level 3 build 1b; #39 DT-6d: missing since that build, so the startup line said "SOME hooks missing" and a
+    // script's cast of it (ReactionSpell's "a Reaction") never ran.
+    case rules::kCounterspell: return &SpellScript<rules::kCounterspell>;
     case rules::kCallLightning: return &SpellScript<rules::kCallLightning>;  // level 3 build 2
     case rules::kVampiricTouch: return &SpellScript<rules::kVampiricTouch>;
     case rules::kSpiritGuardians: return &SpellScript<rules::kSpiritGuardians>;
@@ -9658,47 +9714,101 @@ void InstallSpells2024() {
   RegisterRecords({kVarHuntersMarkArm});  // 0.99.22: the Ranger's option
   RegisterRecords({kVarRitualOff});       // build 4a: the Ritual switch
   RegisterRecords({kVarGuardianPick});    // level 3 build 2: Spirit Guardians' picker
+  // #39 DT-6d: each group notes the first of its hooks that failed, for the startup line.
+  HookSteps scripts_at, update_at, buffs_at, guard_at, conditions_at, areas_at, reactions_at, utility_at, level2_at,
+      level3_at;
   bool scripts = true;
   for (const rules::Spell2024& spell : rules::Spells2024()) {
     const ScriptHandler handler = HandlerOf(spell.row);
-    scripts = handler && AddScriptHandler(spell.script, handler) && scripts;
+    if (!handler) scripts_at.Note(false, spell.script);  // a row with no handler: its script never runs
+    scripts = handler && scripts_at.Note(AddScriptHandler(spell.script, handler), spell.script) && scripts;
   }
-  const bool update = AddCreatureUpdateListener(&GlowUpdate) && AddCreatureUpdateListener(&HeroUpdate);
-  const bool buffs = AddFeatUseGuard(&BuffFeatGuard) && AddAttackRollSkipper(&SanctuarySkip) &&
-                     AddResolveDamageListener(&BuffHit) && HookMovementRate() &&
-                     AddMovementRateBonus(&LongstriderSpeed) && AddDamageListener(&BuffDamageHeard) &&
-                     AddSpellCastListener(&BuffCastHeard) && AddCreatureUpdateListener(&BuffUpdate);
+  const bool update = N5_HOOK(update_at, AddCreatureUpdateListener(&GlowUpdate)) &&
+                      N5_HOOK(update_at, AddCreatureUpdateListener(&HeroUpdate));
+  const bool buffs = N5_HOOK(buffs_at, AddFeatUseGuard(&BuffFeatGuard)) &&
+                     N5_HOOK(buffs_at, AddAttackRollSkipper(&SanctuarySkip)) &&
+                     N5_HOOK(buffs_at, AddResolveDamageListener(&BuffHit)) && N5_HOOK(buffs_at, HookMovementRate()) &&
+                     N5_HOOK(buffs_at, AddMovementRateBonus(&LongstriderSpeed)) &&
+                     N5_HOOK(buffs_at, AddDamageListener(&BuffDamageHeard)) &&
+                     N5_HOOK(buffs_at, AddSpellCastListener(&BuffCastHeard)) &&
+                     N5_HOOK(buffs_at, AddCreatureUpdateListener(&BuffUpdate));
   g_use_feat = reinterpret_cast<UseFeatFn>(EngineExport(ee::kUseFeat));  // through its hook
   g_spell_row = reinterpret_cast<SpellRowFn>(EngineExport(ee::kGetSpell));
   g_rules_for_rows = reinterpret_cast<void**>(EngineExport(ee::kRules));
-  const bool guard = AddSpellOrderGuard(&OrderGuard) && g_use_feat && g_spell_row && g_rules_for_rows;
-  const bool conditions = AddDamageListener(&ConditionDamageHeard) && AddCreatureUpdateListener(&ConditionUpdate);
-  const bool areas = AddScriptHandler("n5_s_entanglea", &EntangleEnter) && AddScriptHandler("n5_s_entangleb", &TerrainExit) &&
-                     AddScriptHandler("n5_s_entanglec", &EntangleRound) && AddScriptHandler("n5_s_greasea", &GreaseEnter) &&
-                     AddScriptHandler("n5_s_greaseb", &TerrainExit) && AddScriptHandler("n5_s_greasec", &GreaseRound) &&
-                     AddScriptHandler("n5_s_fog1a", &FogEnter) && AddScriptHandler("n5_s_fog1b", &FogExit) && AddScriptHandler("n5_s_fog2a", &FogEnter) && AddScriptHandler("n5_s_fog2b", &FogExit) && AddScriptHandler("n5_s_fog3a", &FogEnter) && AddScriptHandler("n5_s_fog3b", &FogExit) && AddScriptHandler("n5_s_fog4a", &FogEnter) && AddScriptHandler("n5_s_fog4b", &FogExit) && AddScriptHandler("n5_s_fog5a", &FogEnter) && AddScriptHandler("n5_s_fog5b", &FogExit) && AddScriptHandler("n5_s_fog6a", &FogEnter) && AddScriptHandler("n5_s_fog6b", &FogExit) && AddScriptHandler("n5_s_fog7a", &FogEnter) && AddScriptHandler("n5_s_fog7b", &FogExit) && AddScriptHandler("n5_s_fog8a", &FogEnter) && AddScriptHandler("n5_s_fog8b", &FogExit) && AddScriptHandler("n5_s_fog9a", &FogEnter) && AddScriptHandler("n5_s_fog9b", &FogExit) && 
-                     AddScriptHandler("n5_escape", &EscapeScript) && AddCreatureUpdateListener(&AreaUpdate) &&
-                     AddMovementRateAdjuster(&TerrainSpeed);
-  const bool reactions = AddAttackRollListenerFirst(&ShieldAfterRoll) && AddResolveDamageListener(&SmiteHit) &&
-                         AddCreatureUpdateListener(&SmiteUpdate) && AddRestListener(&SmitesRest) &&
-                         AddGameStartListener(&SmitesGameStarted);
-  const bool utility = AddScriptHandler("n5_s_alarmaud", &AlarmEnterAudible) &&  // build 4a
-                       AddScriptHandler("n5_s_alarmmen", &AlarmEnterMental) &&
-                       AddCreatureUpdateListener(&DetectUpdate) && AddGameStartListener(&DetectsGameStarted) &&
-                       AddCreatureUpdateListener(&DisguiseUpdate) && AddCreatureUpdateListener(&SilentImageUpdate) &&
-                       AddGameStartListener(&IllusionsGameStarted) &&  // build 4b
-                       InstallFindFamiliar() && InstallFloatingDisk();  // builds 4c, 4d
-  const bool level2 = AddCreatureUpdateListener(&Level2Update) && AddRestListener(&PrayerRest) &&  // level 2 1a
-                      AddGameStartListener(&Level2GameStarted) &&
-                      AddCreatureUpdateListener(&Level2bUpdate) && AddGameStartListener(&Level2bGameStarted) &&  // 1b
-                      AddScriptHandler("n5_s_spiritland", &SpiritLandScript) &&    // 1b's option C, its flight
-                      AddScriptHandler("n5_s_touchwalk", &TouchWalkEnd) &&         // 1b's answer 3
-                      AddDamageListener(&HeatDamageHeard) &&                        // 1b's answer 4
-                      AddAttackRollListeners(nullptr, &NpcSwingHeard);              // DT-6c: an NPC's last swing
-  const bool level3 = InstallLevel3b();  // level 3 build 2: Spirit Guardians' area, deaths, the repeats
+  const bool guard = N5_HOOK(guard_at, AddSpellOrderGuard(&OrderGuard)) &&
+                     N5_HOOK(guard_at, g_use_feat != nullptr) && N5_HOOK(guard_at, g_spell_row != nullptr) &&
+                     N5_HOOK(guard_at, g_rules_for_rows != nullptr);
+  const bool conditions = N5_HOOK(conditions_at, AddDamageListener(&ConditionDamageHeard)) &&
+                          N5_HOOK(conditions_at, AddCreatureUpdateListener(&ConditionUpdate));
+  bool areas = N5_HOOK(areas_at, AddScriptHandler("n5_s_entanglea", &EntangleEnter)) &&
+               N5_HOOK(areas_at, AddScriptHandler("n5_s_entangleb", &TerrainExit)) &&
+               N5_HOOK(areas_at, AddScriptHandler("n5_s_entanglec", &EntangleRound)) &&
+               N5_HOOK(areas_at, AddScriptHandler("n5_s_greasea", &GreaseEnter)) &&
+               N5_HOOK(areas_at, AddScriptHandler("n5_s_greaseb", &TerrainExit)) &&
+               N5_HOOK(areas_at, AddScriptHandler("n5_s_greasec", &GreaseRound));
+  {
+    static const char* const kFogScripts[][2] = {
+        {"n5_s_fog1a", "n5_s_fog1b"}, {"n5_s_fog2a", "n5_s_fog2b"}, {"n5_s_fog3a", "n5_s_fog3b"},
+        {"n5_s_fog4a", "n5_s_fog4b"}, {"n5_s_fog5a", "n5_s_fog5b"}, {"n5_s_fog6a", "n5_s_fog6b"},
+        {"n5_s_fog7a", "n5_s_fog7b"}, {"n5_s_fog8a", "n5_s_fog8b"}, {"n5_s_fog9a", "n5_s_fog9b"}};
+    for (const auto& fog : kFogScripts) {
+      areas = areas && areas_at.Note(AddScriptHandler(fog[0], &FogEnter), fog[0]) &&
+              areas_at.Note(AddScriptHandler(fog[1], &FogExit), fog[1]);
+    }
+  }
+  areas = areas && N5_HOOK(areas_at, AddScriptHandler("n5_escape", &EscapeScript)) &&
+          N5_HOOK(areas_at, AddCreatureUpdateListener(&AreaUpdate)) &&
+          N5_HOOK(areas_at, AddMovementRateAdjuster(&TerrainSpeed));
+  const bool reactions = N5_HOOK(reactions_at, AddAttackRollListenerFirst(&ShieldAfterRoll)) &&
+                         N5_HOOK(reactions_at, AddResolveDamageListener(&SmiteHit)) &&
+                         N5_HOOK(reactions_at, AddCreatureUpdateListener(&SmiteUpdate)) &&
+                         N5_HOOK(reactions_at, AddRestListener(&SmitesRest)) &&
+                         N5_HOOK(reactions_at, AddGameStartListener(&SmitesGameStarted));
+  const bool utility = N5_HOOK(utility_at, AddScriptHandler("n5_s_alarmaud", &AlarmEnterAudible)) &&  // build 4a
+                       N5_HOOK(utility_at, AddScriptHandler("n5_s_alarmmen", &AlarmEnterMental)) &&
+                       N5_HOOK(utility_at, AddCreatureUpdateListener(&DetectUpdate)) &&
+                       N5_HOOK(utility_at, AddGameStartListener(&DetectsGameStarted)) &&
+                       N5_HOOK(utility_at, AddCreatureUpdateListener(&DisguiseUpdate)) &&
+                       N5_HOOK(utility_at, AddCreatureUpdateListener(&SilentImageUpdate)) &&
+                       N5_HOOK(utility_at, AddGameStartListener(&IllusionsGameStarted)) &&  // build 4b
+                       N5_HOOK(utility_at, InstallFindFamiliar()) &&                       // build 4c
+                       N5_HOOK(utility_at, InstallFloatingDisk());                         // build 4d
+  const bool level2 = N5_HOOK(level2_at, AddCreatureUpdateListener(&Level2Update)) &&  // level 2 1a
+                      N5_HOOK(level2_at, AddRestListener(&PrayerRest)) &&
+                      N5_HOOK(level2_at, AddGameStartListener(&Level2GameStarted)) &&
+                      N5_HOOK(level2_at, AddCreatureUpdateListener(&Level2bUpdate)) &&  // 1b
+                      N5_HOOK(level2_at, AddGameStartListener(&Level2bGameStarted)) &&
+                      N5_HOOK(level2_at, AddScriptHandler("n5_s_spiritland", &SpiritLandScript)) &&  // 1b's option C
+                      N5_HOOK(level2_at, AddScriptHandler("n5_s_touchwalk", &TouchWalkEnd)) &&       // 1b's answer 3
+                      N5_HOOK(level2_at, AddDamageListener(&HeatDamageHeard)) &&                      // 1b's answer 4
+                      N5_HOOK(level2_at, AddAttackRollListeners(nullptr, &NpcSwingHeard));  // DT-6c: an NPC's swing
+  const bool level3 = InstallLevel3b(&level3_at);  // level 3 build 2: Spirit Guardians' area, deaths, the repeats
   if (reactions) {  // #162 G
     AddHudPool(&SmiteHudPool);
     AddHudClick("smite", &SmitePanelClicked);
+  }
+  // " - hooks missing: scripts (n5_s_...), buffs (AddFeatUseGuard(&BuffFeatGuard))": each group that failed, and the
+  // first of its hooks that failed.
+  std::string missing;
+  const struct {
+    bool ok;
+    const char* name;
+    const HookSteps* at;
+  } groups[] = {{scripts, "scripts", &scripts_at},
+                {update, "update", &update_at},
+                {guard, "guard", &guard_at},
+                {buffs, "buffs", &buffs_at},
+                {conditions, "conditions", &conditions_at},
+                {areas, "areas", &areas_at},
+                {reactions, "reactions", &reactions_at},
+                {utility, "utility", &utility_at},
+                {level2, "level2", &level2_at},
+                {level3, "level3", &level3_at}};
+  for (const auto& group : groups) {
+    if (group.ok) continue;
+    missing += missing.empty() ? " - hooks missing: " : ", ";
+    missing += group.name;
+    if (!group.at->failed.empty()) missing += " (" + group.at->failed + ")";
   }
   Log("spells2024: SRD 5.2's levelled spells - level 1's builds 1a-4d and level 2's build 1a, %zu spells: damage and "
       "healing, Chromatic Orb, Heroism, the buffs, the conditions on creatures, the areas, Shield and the smites, "
@@ -9707,8 +9817,6 @@ void InstallSpells2024() {
       "Dragon's Breath, Heat Metal; level 3's builds 1a, 1b and 2: Fireball, Lightning Bolt, Counterspell, Call "
       "Lightning, Vampiric Touch, Spirit Guardians, Mass Healing Word, Revivify; Rituals out of combat; %zu Bonus "
       "Action spells; one spell with a slot a turn (#39 Part 2)%s",
-      rules::Spells2024().size(), rules::BonusActionSpells().size(),
-      scripts && update && guard && buffs && conditions && areas && reactions && utility && level2 && level3
-          ? ""
-          : " - SOME hooks missing");
+      rules::Spells2024().size(), rules::BonusActionSpells().size(), missing.c_str());
 }
+#undef N5_HOOK

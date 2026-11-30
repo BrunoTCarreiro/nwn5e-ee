@@ -1098,6 +1098,12 @@ BoltAgain CallLightningAgainNow(bool same_area, float metres_from_centre, float 
 
 int VampiricTouchHealing(int damage_dealt) { return damage_dealt > 0 ? damage_dealt / 2 : 0; }
 
+DrainReach VampiricTouchAgainReaches(float edge_metres, float slack, Cover cover) {
+  if (edge_metres > FeetToMetres(kVampiricTouchReachFeet) + slack) return DrainReach::kOutOfReach;
+  if (cover == Cover::kTotal) return DrainReach::kTotalCover;
+  return DrainReach::kReaches;
+}
+
 uint32_t SpiritGuardiansDamageType(bool caster_evil) {
   return caster_evil ? kDamageTypeNecrotic : kDamageTypeRadiant;
 }

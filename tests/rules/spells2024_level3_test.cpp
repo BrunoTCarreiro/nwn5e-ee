@@ -136,6 +136,23 @@ TEST(Level3Build2VampiricTouchAndGuardians) {
   CHECK_EQ(SpiritGuardiansSpeedFactor(1.0f, false), 1.0f);
 }
 
+// #39 DT-6d: Vampiric Touch: Again's touch as it goes off - within 5 feet (the edge distance and the slack), and not
+// behind Total Cover from the caster.
+TEST(VampiricTouchAgainReachesAsItGoesOff) {
+  const float slack = 0.5f;
+  const float reach = FeetToMetres(5) + slack;
+  CHECK_EQ(VampiricTouchAgainReaches(0.0f, slack, Cover::kNone) == DrainReach::kReaches, true);
+  CHECK_EQ(VampiricTouchAgainReaches(reach, slack, Cover::kNone) == DrainReach::kReaches, true);  // the edge: in reach
+  CHECK_EQ(VampiricTouchAgainReaches(2.0f, slack, Cover::kNone) == DrainReach::kReaches, true);   // 5 feet + slack
+  CHECK_EQ(VampiricTouchAgainReaches(2.0f, 0.0f, Cover::kNone) == DrainReach::kOutOfReach, true);  // past 5 feet
+  CHECK_EQ(VampiricTouchAgainReaches(2.1f, slack, Cover::kNone) == DrainReach::kOutOfReach, true);
+  CHECK_EQ(VampiricTouchAgainReaches(4.0f, slack, Cover::kNone) == DrainReach::kOutOfReach, true);  // DT-6d: from afar
+  CHECK_EQ(VampiricTouchAgainReaches(1.0f, slack, Cover::kTotal) == DrainReach::kTotalCover, true);
+  CHECK_EQ(VampiricTouchAgainReaches(1.0f, slack, Cover::kThreeQuarters) == DrainReach::kReaches, true);  // AC only
+  CHECK_EQ(VampiricTouchAgainReaches(1.0f, slack, Cover::kHalf) == DrainReach::kReaches, true);
+  CHECK_EQ(VampiricTouchAgainReaches(3.0f, slack, Cover::kTotal) == DrainReach::kOutOfReach, true);  // reach first
+}
+
 TEST(Level3Build2MassHealingWord) {
   const uint32_t me = 0x10;
   std::vector<HealCandidate> c;

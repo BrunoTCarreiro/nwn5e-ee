@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "rules/cover.h"
 #include "rules/grapple.h"  // FeetToMetres
 #include "rules/saves.h"
 
@@ -889,6 +890,12 @@ enum class BoltAgain { kOk, kOtherArea, kNotUnder, kNotSeen };
 BoltAgain CallLightningAgainNow(bool same_area, float metres_from_centre, float slack, bool seen);
 // Vampiric Touch: "you regain Hit Points equal to half the amount of Necrotic damage dealt" (rounded down).
 int VampiricTouchHealing(int damage_dealt);
+// #39 DT-6d (owner, 2026-11-30: "go with your recommendations"): Vampiric Touch: Again's touch, checked again as it
+// goes off - the creature within the caster's reach (its edge distance `edge_metres` within 5 feet and `slack`) and
+// not behind Total Cover from it. Out of reach is named first; either way no touch, its action spent.
+constexpr int kVampiricTouchReachFeet = 5;
+enum class DrainReach { kReaches, kOutOfReach, kTotalCover };
+DrainReach VampiricTouchAgainReaches(float edge_metres, float slack, Cover cover);
 // Spirit Guardians' damage: Radiant, or Necrotic if the caster is evil.
 uint32_t SpiritGuardiansDamageType(bool caster_evil);
 // "you can designate creatures to be unaffected by it" - nwn5e's default (2026-11-24, put to the owner): the caster,
