@@ -1580,6 +1580,10 @@ bool PrepareSpellsOpenShortRest(void* creature, int class_slot) {
 void PrepareSpellsKeepShut(void* creature) {
   if (g_config.spellcasting != rules::RuleVariant::kFaithful || !creature) return;
   const uint32_t id = IdOf(creature);
+  // SRW-3 (owner, 2026-11-30: "this test only passes after a second short rest. on the first one spellbook, cantrips
+  // and prepares sections show up"): the rebuild's rest leaves no Long Rest's change open either - with no window, it
+  // would stay open until a spell is cast, and a Short Rest's window would show every tab (#202).
+  SetChangeOpen(creature, false);
   if (g_open_pending.erase(id) && LogLine()) {
     Log("prepare: 0x%08X !test - the rebuild's rest opens no window (the profile set the spells)", id);
   }

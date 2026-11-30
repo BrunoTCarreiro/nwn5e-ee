@@ -976,10 +976,12 @@ SetLocalInt(OBJECT_SELF, "n5s_kind", k);
 )nss";
 constexpr int kObjectTypePlaceable = 64;  // NWScript OBJECT_TYPE_PLACEABLE
 
-// NWN's fire beam for one ray, from the caster's hand, $DELAY seconds from now (no look plays the rays).
+// NWN's fire beam for one ray, from the caster's hand, $DELAY seconds from now (no look plays the rays). $MISS TRUE: a
+// missed ray's beam goes past its target (TC-2, owner, 2026-11-30: "all miss, but the vfx shows all beams making
+// contact with the target").
 const char* const kRayBeam =
     "DelayCommand($DELAY, ApplyEffectToObject(DURATION_TYPE_TEMPORARY, EffectBeam(VFX_BEAM_FIRE, OBJECT_SELF, "
-    "BODY_NODE_HAND), StringToObject(\"$TARGET\"), 0.6));\n";
+    "BODY_NODE_HAND, $MISS), StringToObject(\"$TARGET\"), 0.6));\n";
 
 // #171 (owner, 2026-11-18: Q3 B): Scorching Ray - three rays and one more a slot level above 2 (rules::TargetRowsFor),
 // each its own ranged spell attack, 2d6 Fire (doubled dice on a Critical Hit), a ray every quarter second. A player
@@ -1077,6 +1079,7 @@ void ScorchingRay(uint32_t self, void* caster, const rules::Spell2024& spell, in
       std::string one = kRayBeam;
       Replace(&one, "$DELAY", Float(0.25f * static_cast<float>(k)));
       Replace(&one, "$TARGET", IdHex(rolled[k].id));
+      Replace(&one, "$MISS", rolled[k].result == 0 ? "TRUE" : "FALSE");
       beams += one;
     }
     Run(beams, self, spell.script);
