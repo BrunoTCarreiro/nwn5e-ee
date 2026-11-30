@@ -7365,6 +7365,14 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   or less (no chance: even a searching 20 falls short), yellow -9 to -5 (a search needs 16-20), orange -4 to 0
   (11-15), red 1 or more (seen) - replacing the five tiers yellow to red; and red at once: the stealth watch's pass
   (once a second) finds a hider inside a red cone itself, not at the engine's next detection.
+  *#195, Hide's 2024 start conditions (owner, 2026-11-30: "what are the 2024 rules for hiding in plain sight? No
+  cover, fully lit. can a PC remain in stealth if there's nothing blocking the LoS?"; told the SRD 5.2 Hide - "while
+  you're Heavily Obscured or behind Three-Quarters Cover or Total Cover, and you must be out of any enemy's line of
+  sight" - and that nwn5e lets Hide start anywhere since 0.28.0, then "yes, faithful only, open the follow-up"):* with
+  faithful perception, Hide is refused (no Stealth roll, a line saying why) unless the character is Heavily Obscured
+  or behind Three-Quarters or Total Cover, and out of every enemy's line of sight; NWN mode unchanged. Once hidden,
+  as now. Not built yet; the build's open points (which enemies count, what is Heavily Obscured here, the DC 15,
+  Naturally Stealthy and Hide in Plain Sight) are asked first (#195).
 - **Light where you hide** (0.32.0; owner: "do the sensible distances, I'll add
   light queries down the line"). The !light readings (Training Halls, night,
   interior): moon ambient 58 (dim), braziers / torch brackets found lit by
