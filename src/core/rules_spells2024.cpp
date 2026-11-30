@@ -8587,7 +8587,11 @@ void DrainTouch(uint32_t self, void* caster, const rules::Spell2024& spell, cons
   const std::vector<Entry> hits = Entries(caster);
   if (hits.empty()) return;  // gone, or down already
   const int result = hits[0].value;
-  std::string log = result == 2 ? "a Critical Hit" : result == 1 ? "a hit" : "a miss";
+  // #201: refused by Total Cover (no roll) rather than missed.
+  std::string log = result == 2                             ? "a Critical Hit"
+                    : result == 1                           ? "a hit"
+                    : SpellAttackRefusedByCover(self, target) ? "refused - Total Cover"
+                                                            : "a miss";
   if (result > 0) {
     const int dice = rules::CriticalDice(rules::SpellDiceAt(spell, drain.slot), result == 2);
     const int amount = RollEngineDice(dice, spell.die);
@@ -9178,8 +9182,17 @@ void DrainUpdate(void* creature, uint32_t id) {
     return;
   }
   const float edge = engine::EdgeDistance(creature, target);
-  if (rules::VampiricTouchAgainReaches(edge, kSlack, rules::Cover::kNone) == rules::DrainReach::kOutOfReach) {
+  // The review of DT-6d: Total Cover too - beside a foe behind a wall, a refused touch would spend its action each round.
+  std::string by;
+  const rules::Cover cover = CoverBetween(creature, target, &by, nullptr);  // none with cover_objects off
+  const rules::DrainReach reach = rules::VampiricTouchAgainReaches(edge, kSlack, cover);
+  if (reach == rules::DrainReach::kOutOfReach) {
     NpcRepeatSkipped(id, "Vampiric Touch: Again", "the creature it attacks is beyond its reach (5 feet)");
+    return;
+  }
+  if (reach == rules::DrainReach::kTotalCover) {
+    const std::string why = "the creature it attacks has Total Cover (" + by + ")";
+    NpcRepeatSkipped(id, "Vampiric Touch: Again", why.c_str());
     return;
   }
   if (!NpcRepeatsMagic(creature, id, "Vampiric Touch: Again", foe, where)) return;
