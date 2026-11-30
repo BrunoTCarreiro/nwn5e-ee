@@ -48,8 +48,10 @@
 //   vision_cone 1-359, stealth_rings); off, nothing changes.
 //   Seen clearly is found (#197; owner, 2026-11-30: "I fall with camp 2"): in the
 //   same weighing, a hostile - calm or searching - that has the hiding player
-//   character in its cone (as the sight checks read it) within its sight, in bright
-//   light, with less than Three-Quarters Cover from it and not obscured to it
+//   character in its cone (as the sight checks read it) within its sight (not
+//   blinded, the hider not Invisible to it, the engine's line from its eyes clear),
+//   in bright light (the light rule on), with less than Three-Quarters Cover from it
+//   and not obscured to it
 //   (rules::SeenClearly, #195's facts: rules_perception.cpp SeesHiderClearly) shows
 //   its cone red whatever the margin and looks now, its look finding the hider
 //   whatever the Stealth total (a searching one's d20 too). Logged ("stealth: ...
@@ -232,7 +234,7 @@ bool StealthGhostOn();                                       // stealth_ghost.cp
 bool HeardSpot(uint32_t observer, uint32_t hider, float* x, float* y);  // rules_perception.cpp (#9)
 float DarkvisionReach(void* creature);                                    // rules_perception.cpp (#9)
 bool LookForHiderNow(void* observer, void* hider, bool clearly);          // rules_perception.cpp (#193, #197)
-bool SeesHiderClearly(void* observer, void* hider, float sight, float* metres);  // rules_perception.cpp (#197)
+bool SeesHiderClearly(void* observer, void* hider, float sight, int pass, float* metres);  // rules_perception.cpp
 int DrawnConeSees(void* observer, void* hider, float* metres, float* reach);  // below (#9 c)
 
 namespace {
@@ -1365,7 +1367,7 @@ bool SeenClearlyNow(void* creature, float sight, float* metres) {
   *metres = 0.0f;
   if (!RedFindOn()) return false;
   void* hider = HiderToLookFor(creature);
-  return hider && SeesHiderClearly(creature, hider, sight, metres);
+  return hider && SeesHiderClearly(creature, hider, sight, g_pass, metres);
 }
 
 // #193, at a creature's once-a-second weighing (`margin` just weighed, its rings drawn in the last pass): a calm
@@ -1565,6 +1567,25 @@ int DrawnConeSees(void* observer, void* hider, float* metres, float* reach) {
     *reach = rules::kConeSliceLengths[length];
   }
   return rules::SeenInsideSlices(found->second.drawn, off, *metres) ? 1 : 0;
+}
+
+// #197 (rules_perception.cpp's SeesHiderClearly): the engine's own sight line (CNWSArea::ClearLineOfSight, as the
+// cone slices ask it) from `observer`'s eyes (rules::EyeHeight by its size) to `hider`'s shoulders over its feet
+// (rules::SliceTargetHeight) - walls and the tileset; false without the engine function or in another area.
+bool EngineLineClear(void* observer, void* hider) {
+  if (!g_clear_line_of_sight || !observer || !hider) return false;
+  void* area = engine::AreaOf(observer);
+  if (!area || engine::AreaOf(hider) != area) return false;
+  const Vec3 eye{Field<float>(observer, ee::kObjectPositionX), Field<float>(observer, ee::kObjectPositionY),
+                 Field<float>(observer, ee::kObjectPositionZ) +
+                     rules::EyeHeight(Field<int32_t>(observer, ee::kCreatureSize))};
+  const Vec3 to{Field<float>(hider, ee::kObjectPositionX), Field<float>(hider, ee::kObjectPositionY),
+                Field<float>(hider, ee::kObjectPositionZ) +
+                    rules::SliceTargetHeight(Field<int32_t>(hider, ee::kCreatureSize))};
+  Vec3 at = to;
+  uint32_t object = ee::kObjectInvalid;
+  return g_clear_line_of_sight(area, eye, to, &at, &object, Field<uint32_t>(observer, ee::kObjectId),
+                               Field<uint32_t>(hider, ee::kObjectId), 1) == 1;
 }
 
 // #195 (rules_perception.cpp, as a hide starts): the light where `creature` stands now - 0 dark, 1 dim, 2 bright, the
