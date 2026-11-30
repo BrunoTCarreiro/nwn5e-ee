@@ -2765,6 +2765,8 @@ monster AC by CR.
     prepare_spells.cpp's Short Rest view (no Long Rest's change open, no rest begun) lays out only those tabs, opens
     on Arcane Recovery, takes clicks only on them and shows only the open tab's count; a rest begun with it open
     reopens the window whole. Test WizardShortRestTabs; 6 of 6 mutations caught. Matrix SRW-1 to SRW-4.
+    *SRW-3 (owner, 0.99.163: "this test only passes after a second short rest")* - !test's rebuild rest left a Long
+    Rest's change open; *0.99.164:* PrepareSpellsKeepShut ends it. *Accepted (owner, 2026-11-30: "accept them")*: SRW-1, SRW-2, SRW-3b, SRW-4 passed.
 - **Visual effects that follow a body part (#144).** *Decided (owner, 2026-11-08: "I'd go for engine work as it
   allows for more flexibility with effects later by allowing nodes to follow body parts"),* over a held item (it
   takes the hand's slot) or an offset from the chest (it drifts as the character moves); asked for Produce Flame's
@@ -7463,6 +7465,7 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   (100 finds, 40 misses); chat "nwn5e: <name> sees you clearly (bright light, in its view, no Three-Quarters Cover) -
   whatever your Stealth: you are found ..." (generated: perception.sees_you_clearly). Test HideSeenClearly; 6 of 6
   mutations caught.
+  *Accepted (owner, 2026-11-30: "accept them")*: SC-1 to SC-5 passed (0.99.161).
   *#196, a spell cast this round (owner, 2026-11-30: asked "should a spell cast this round also block a Hide in
   combat, like a swing?" - "1. yes"; built 0.99.161):* in combat, a Hide after a spell went off with the creature's
   action this round is refused ("nwn5e: you can't hide - you cast a spell this round, so your action is used ..."),
@@ -7474,6 +7477,7 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   rules::HideRefusal::kCastSpell after kAttacked, before kActionUsed; rules::CastTakesAction. Tests
   HideRefusedAfterASpellThisRound, ASpellGoingOffTakesTheAction; 8 of 8 mutations caught. Not changed: a spell cast
   after a combat Hide in the same round isn't held (the Hide holds swings only).
+  *Accepted (owner, 2026-11-30: "accept them")*: HC-1, HC-2 passed (0.99.164).
 - **Light where you hide** (0.32.0; owner: "do the sensible distances, I'll add
   light queries down the line"). The !light readings (Training Halls, night,
   interior): moon ambient 58 (dim), braziers / torch brackets found lit by
@@ -8461,6 +8465,9 @@ Cover (<by>) - your spell attack can't reach it from here." / "... the spell att
 Logged "cover: 0x...'s <ranged|melee> spell attack on 0x... refused - Total Cover (<by>), N m: no roll, no effect
 (spell N)" and "...'s order to cast spell N ... refused - ... no slot spent". Faithful, with cover_objects. Tests
 CoverSpellAttack, CoverSpellAttackOrder; 11 of 11 mutations caught. Tests TC-1 to TC-3.
+*TC-2 (owner, 0.99.162): "all miss, but the vfx shows all beams making contact with the target"* - NWN's fire beam
+had no miss flag; *0.99.164:* a missed ray's beam (EffectBeam's bMissEffect) goes past its target. *Accepted (owner, 2026-11-30: "accept them")*: TC-1,
+TC-2b, TC-3 passed.
 
 **#184, the particle mask.** The research spike (owner, 2026-11-23: "is there a way to make a "mask" effect? an effect
 that makes particles from other effects disappear", then "run the research spike now") found a mask in place of the
