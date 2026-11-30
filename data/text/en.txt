@@ -745,6 +745,9 @@ perception.looks_its_way | generated | looks its way (Perception {perception} ag
 perception.stealth_hidden | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}) - hidden; that roll holds while you stay hidden
 perception.stealth_not_hidden | generated | nwn5e: Stealth {total} (d20 {roll} {bonus}) - below 15, you are not hidden (stop and hide again to retry)
 perception.reliable_talent | generated | {line} - Reliable Talent: your d20 of {rolled} counts as 10
+# #197: seen clearly - in its view, bright light, no Three-Quarters Cover, not obscured
+perception.sees_you_clearly | generated | sees you clearly (bright light, in its view, no Three-Quarters Cover) - whatever your Stealth
+perception.sees_it_clearly | generated | sees it clearly (bright light, in its view, no Three-Quarters Cover) - whatever the hider's Stealth
 # #195: the 2024 Hide's start conditions and its DC 15 (faithful perception)
 hide.refused_seen | generated | nwn5e: you can't hide - {name} can see you. Get out of every enemy's sight, into darkness or fog, or behind Three-Quarters Cover.
 hide.refused_seen_unseen | generated | nwn5e: you can't hide - an enemy can see you. Get out of every enemy's sight, into darkness or fog, or behind Three-Quarters Cover.

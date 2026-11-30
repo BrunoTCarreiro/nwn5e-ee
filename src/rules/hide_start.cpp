@@ -17,6 +17,10 @@ HiddenFrom HiddenFromWatcher(const HideWatcher& watcher, bool naturally_stealthy
   return HiddenFrom::kSeen;
 }
 
+bool SeenClearly(const HideWatcher& watcher, int light, bool naturally_stealthy) {
+  return light == kLightBright && HiddenFromWatcher(watcher, naturally_stealthy) == HiddenFrom::kSeen;
+}
+
 int FirstSeeingWatcher(const HideWatcher* watchers, int count, bool naturally_stealthy) {
   for (int i = 0; watchers && i < count; ++i) {
     if (HiddenFromWatcher(watchers[i], naturally_stealthy) == HiddenFrom::kSeen) return i;

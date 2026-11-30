@@ -57,6 +57,37 @@ TEST(HideStartPerWatcher) {
   CHECK_EQ(HiddenFromWatcher(Seeing(), true) == HiddenFrom::kSeen, true);  // nothing between
 }
 
+// #197 (owner, 2026-11-30: "I fall with camp 2"): seen clearly - seen as #195 reads it, and in bright light - finds
+// whatever the Stealth total; dim light, the dark (darkvision's dim too), out of its sight or cone, a fog, cover and
+// Naturally Stealthy's larger creature stay a contest. Breaks caught: dim counted as bright, the light ignored, the
+// #195 reasons ignored (any one of them).
+TEST(HideSeenClearly) {
+  const int dark = 0, dim = 1, bright = kLightBright;
+  CHECK_EQ(SeenClearly(Seeing(), bright, false), true);
+  CHECK_EQ(SeenClearly(Seeing(), dim, false), false);  // Lightly Obscured: still a contest
+  CHECK_EQ(SeenClearly(Seeing(), dark, false), false);
+  HideWatcher w = Seeing();
+  w.dark_spot = true;
+  w.darkvision = true;
+  CHECK_EQ(SeenClearly(w, dark, false), false);  // darkvision sees the dark as dim: a contest
+  w = Seeing();
+  w.sees = false;
+  CHECK_EQ(SeenClearly(w, bright, false), false);
+  w = Seeing();
+  w.in_cone = false;
+  CHECK_EQ(SeenClearly(w, bright, false), false);  // out of its cone
+  w = Seeing();
+  w.obscuring_area = true;
+  CHECK_EQ(SeenClearly(w, bright, false), false);  // a Fog Cloud or Darkness
+  w = Seeing();
+  w.cover = true;
+  CHECK_EQ(SeenClearly(w, bright, false), false);  // Three-Quarters Cover or more
+  w = Seeing();
+  w.larger_between = true;
+  CHECK_EQ(SeenClearly(w, bright, false), true);   // not Naturally Stealthy
+  CHECK_EQ(SeenClearly(w, bright, true), false);   // Naturally Stealthy: a larger creature between
+}
+
 // #195: every watcher counts; with no enemy nearby the conditions are met anywhere. Breaks caught: only the first
 // watcher checked, the last one skipped, nearby ignored, met with a watcher seeing.
 TEST(HideStartAllWatchers) {
