@@ -7416,6 +7416,16 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   read, one line (not two) when a Hide in combat stops the attacks. Tests HideRefusedBeforeTheRoll's new rows;
   5 of 5 mutations caught (the attacked refusal: dropped, for a Cunning Action, out of combat, after the action
   check; the action check dropped).
+  *#197, seen clearly is found (owner, 2026-11-30: "Feels weird that with a high enough roll an enemy cannot see me
+  in full brightness and no cover. is that one of those "janky" situations the DM can handwave away ..."; told the
+  2014 rule ("You can't hide from a creature that can see you clearly", SRD 5.1) and that the 2024 text has no
+  official answer - the 2025-04-30 errata only says "while hidden" and "You stop being hidden" - with two camps:
+  hidden until an enemy finds you, or seen if in clear view (The Alexandrian's house rule); then "I fall with camp
+  2"):* faithful perception, per enemy: one that has a hider in its vision cone as drawn, in bright light, with less
+  than Three-Quarters Cover from it and not obscured to it, finds it whatever its Stealth total - its cone red, found
+  at once (#193). The conditions to start hiding (#195) are the conditions to stay hidden. Still a contest of
+  Perception against the total: dim light, half cover, out of its cone, a searching enemy's d20. The 2014
+  "distracted" exception not now. Not built yet (after the owner's #195 tests).
 - **Light where you hide** (0.32.0; owner: "do the sensible distances, I'll add
   light queries down the line"). The !light readings (Training Halls, night,
   interior): moon ambient 58 (dim), braziers / torch brackets found lit by
