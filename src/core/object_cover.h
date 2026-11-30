@@ -86,7 +86,8 @@ bool TotalCoverHoldsAttack(void* creature, void* node);
 // TellSpellAttackRefused does, once the attack is refused.
 bool TotalCoverRefusesSpellAttack(void* caster, void* target, int spell);
 // #201: a spell attack refused - logged ("cover: 0x...'s ranged spell attack on 0x... refused - Total Cover (<by>) ...")
-// and the attacker and the target told, once a round.
+// and the attacker and the target told, once a round (a further ray's line within the round: its own cap of 60). An NPC
+// caster then repositions as for a refused weapon attack (#166 decision 3), queued once a round per caster and target.
 void TellSpellAttackRefused(void* caster, void* target, int spell, bool ranged);
 // #201 (rules_spell_attack.cpp, which refuses it): whether the last spell attack rolled - `caster`'s at `target`, its
 // 0 just read - was refused by Total Cover rather than missed: what a miss would still do (Acid Arrow's splash, Ice
