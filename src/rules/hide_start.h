@@ -43,6 +43,13 @@ struct HideWatcher {
 // Why a watcher doesn't see the hider (the first reason that holds), or kSeen.
 enum class HiddenFrom { kOutOfSight, kHeavilyObscured, kCover, kNaturallyStealthy, kSeen };
 HiddenFrom HiddenFromWatcher(const HideWatcher& watcher, bool naturally_stealthy);
+// #197, seen clearly (owner, 2026-11-30: "I fall with camp 2"; the 2014 rule, SRD 5.1: "You can't hide from a
+// creature that can see you clearly"): the start conditions held to while hidden, and in bright light - a watcher
+// that sees the hider (kSeen: in its sight and cone, not Heavily Obscured, no Three-Quarters Cover, no larger creature
+// for Naturally Stealthy) with the hider in bright light finds it whatever its Stealth total. Dim light (Lightly
+// Obscured), and the dark its darkvision sees as dim, stay a contest. `light`: 0 dark, 1 dim, 2 bright.
+constexpr int kLightBright = 2;
+bool SeenClearly(const HideWatcher& watcher, int light, bool naturally_stealthy);
 // The first watcher that sees the hider (its index), -1 when none does.
 int FirstSeeingWatcher(const HideWatcher* watchers, int count, bool naturally_stealthy);
 // The start conditions: met with no enemy nearby, else when no watcher sees the hider.

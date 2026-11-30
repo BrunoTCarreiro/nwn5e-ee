@@ -46,6 +46,14 @@
 //   (up to 6 s). Each such look logged ("stealth: ... cone is red ..."). Needs
 //   found_ends_hiding and the calm cones (perception faithful, hiders_need_search,
 //   vision_cone 1-359, stealth_rings); off, nothing changes.
+//   Seen clearly is found (#197; owner, 2026-11-30: "I fall with camp 2"): in the
+//   same weighing, a hostile - calm or searching - that has the hiding player
+//   character in its cone (as the sight checks read it) within its sight, in bright
+//   light, with less than Three-Quarters Cover from it and not obscured to it
+//   (rules::SeenClearly, #195's facts: rules_perception.cpp SeesHiderClearly) shows
+//   its cone red whatever the margin and looks now, its look finding the hider
+//   whatever the Stealth total (a searching one's d20 too). Logged ("stealth: ...
+//   sees ... clearly ..."). The same switches as the red find.
 //   Cut at walls (#9 c; owner, 2026-11-15: "yes" - "How hard to do is this though?": the rule already needs a
 //   clear line, the drawing is the work): with cone_walls, a calm hostile's cone is drawn as 15-degree slices
 //   (visualeffects 2260-2899, tools/data/stealth_rings.py), each as long as its line of sight along the slice's
@@ -223,7 +231,8 @@ void SetStealthOpacity(uint32_t id, float opacity);          // stealth_ghost.cp
 bool StealthGhostOn();                                       // stealth_ghost.cpp
 bool HeardSpot(uint32_t observer, uint32_t hider, float* x, float* y);  // rules_perception.cpp (#9)
 float DarkvisionReach(void* creature);                                    // rules_perception.cpp (#9)
-bool LookForHiderNow(void* observer, void* hider);                        // rules_perception.cpp (#193)
+bool LookForHiderNow(void* observer, void* hider, bool clearly);          // rules_perception.cpp (#193, #197)
+bool SeesHiderClearly(void* observer, void* hider, float sight, float* metres);  // rules_perception.cpp (#197)
 int DrawnConeSees(void* observer, void* hider, float* metres, float* reach);  // below (#9 c)
 
 namespace {
@@ -1335,19 +1344,60 @@ bool RedFindOn() {
          g_config.hiders_need_search && g_config.vision_cone > 0 && g_config.vision_cone < 360;
 }
 
-// #193, at a creature's once-a-second weighing (`margin` just weighed, its rings drawn in the last pass): a calm
-// hostile whose cone is red, with the hiding player character inside it as drawn, looks for it now.
-void FindInRedCone(void* creature, uint32_t id, int margin, float sight) {
-  if (!RedFindOn() || rules::ConeColourOf(margin) != rules::kConeRed) return;
+// The hiding player character, while not found yet (its stealth mode goes on the next script tick once found), for a
+// hostile's look: an enemy of it, not a player character, not dead.
+void* HiderToLookFor(void* creature) {
   void* hider = CreatureById(g_hider);
   if (!hider || Field<uint8_t>(hider, ee::kCreatureStealthMode) != 1 ||
       engine::GetLocalInt(hider, "nwn5e_found_out") != 0) {
-    return;  // not hiding, or found already (its stealth mode goes on the next script tick)
+    return nullptr;
   }
-  if (SearchingNow(creature) || Field<int32_t>(creature, ee::kCreatureIsPlayerCharacter) != 0 ||
-      engine::IsDeadOrDying(creature) || !engine::IsEnemy(creature, g_hider)) {
+  if (Field<int32_t>(creature, ee::kCreatureIsPlayerCharacter) != 0 || engine::IsDeadOrDying(creature) ||
+      !engine::IsEnemy(creature, g_hider)) {
+    return nullptr;
+  }
+  return hider;
+}
+
+// #197, at a creature's once-a-second weighing: it sees the hiding player character clearly (SeesHiderClearly) - its
+// cone red whatever the margin, and it finds the hider at once (FindInRedCone). `metres`: how far the hider is.
+bool SeenClearlyNow(void* creature, float sight, float* metres) {
+  *metres = 0.0f;
+  if (!RedFindOn()) return false;
+  void* hider = HiderToLookFor(creature);
+  return hider && SeesHiderClearly(creature, hider, sight, metres);
+}
+
+// #193, at a creature's once-a-second weighing (`margin` just weighed, its rings drawn in the last pass): a calm
+// hostile whose cone is red, with the hiding player character inside it as drawn, looks for it now. #197: one that
+// sees it clearly (`clearly`, `clear_metres` away; calm or searching) looks too, and finds it whatever the totals.
+void FindInRedCone(void* creature, uint32_t id, int margin, float sight, bool clearly, float clear_metres) {
+  if (!RedFindOn() || (!clearly && rules::ConeColourOf(margin) != rules::kConeRed)) return;
+  void* hider = HiderToLookFor(creature);
+  if (!hider) return;
+  const bool searching = SearchingNow(creature);
+  if (clearly) {
+    // Its cone was read as the sight checks read it (the look reads it again); no d20 of a searching one's counts.
+    const bool found = LookForHiderNow(creature, hider, true);
+    static int clear_finds_logged = 0, clear_misses_logged = 0;
+    int& logged = found ? clear_finds_logged : clear_misses_logged;
+    if (logged >= (found ? 100 : 40)) return;
+    ++logged;
+    Run("SetLocalString(OBJECT_SELF, \"nwn5e_red_name\", GetName(OBJECT_SELF));", id, "name");
+    const std::string name = engine::GetLocalString(creature, "nwn5e_red_name");
+    if (found) {
+      Log("stealth: 0x%08X %s sees 0x%08X clearly (bright light, in its cone, no Three-Quarters Cover, not obscured) - "
+          "found whatever its Stealth total, %.1f m away%s%s",
+          id, name.c_str(), g_hider, clear_metres, searching ? " (searching: no d20)" : "",
+          logged == 100 ? " (further clear finds not logged)" : "");
+    } else {
+      Log("stealth: 0x%08X %s sees 0x%08X clearly, %.1f m away - but its look doesn't find it (the engine's sight "
+          "range or line)%s",
+          id, name.c_str(), g_hider, clear_metres, logged == 40 ? " (further clear misses not logged)" : "");
+    }
     return;
   }
+  if (searching) return;
   float metres = 0.0f, reach = 0.0f;
   const int inside = DrawnConeSees(creature, hider, &metres, &reach);
   bool in_cone = inside == 1;
@@ -1361,7 +1411,7 @@ void FindInRedCone(void* creature, uint32_t id, int margin, float sight) {
                                                          static_cast<float>(g_config.vision_cone));
   }
   if (!in_cone) return;
-  const bool found = LookForHiderNow(creature, hider);
+  const bool found = LookForHiderNow(creature, hider, false);
   static int finds_logged = 0, misses_logged = 0;
   int& logged = found ? finds_logged : misses_logged;
   if (logged >= (found ? 100 : 40)) return;
@@ -1388,13 +1438,17 @@ void WriteRanges(void* creature, uint32_t id) {
   int& colour = g_colour.emplace(id, rules::kConeYellow).first->second;
   const uint64_t now = GetTickCount64();
   uint64_t& next = g_next_colour[id];
-  bool weighed = false;
+  bool weighed = false, clearly = false;
   int margin = 0;
+  float clear_metres = 0.0f;
   if (g_hider && g_hider != id && now >= next) {
     next = now + 1000;
     if (SpotMargin(creature, CreatureById(g_hider), &margin)) {
       colour = rules::ConeColourOf(margin);
       weighed = true;
+      // #197: seen clearly - red whatever the margin.
+      clearly = SeenClearlyNow(creature, sight, &clear_metres);
+      if (clearly) colour = rules::kConeRed;
     }
   }
   const int cone_row = ConeRow(sight, colour);
@@ -1403,8 +1457,9 @@ void WriteRanges(void* creature, uint32_t id) {
     const bool drawn = g_hider && g_hider != id && g_pass > 0 && hear_row > 0 &&
                        engine::GetLocalInt(creature, "nwn5e_ring_pass") == g_pass;
     UpdateCone(creature, id, sight, colour, cone_row, drawn);
-    // #193: a red cone finds at once - after its slices are drawn, so the look reads the cone as it is shown.
-    if (weighed && drawn && cone_row > 0) FindInRedCone(creature, id, margin, sight);
+    // #193: a red cone finds at once - after its slices are drawn, so the look reads the cone as it is shown; #197:
+    // so does one that sees the hider clearly.
+    if (weighed && drawn && cone_row > 0) FindInRedCone(creature, id, margin, sight, clearly, clear_metres);
   }
   const int64_t key = (static_cast<int64_t>(sight_row) * 10000 + hear_row) * 10000 + (cone_row + 1);
   auto it = g_rings.find(id);

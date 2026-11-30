@@ -276,6 +276,8 @@ thread_local bool t_scored = false;       // that check got as far as its score
 thread_local void* t_look_observer = nullptr;
 thread_local void* t_look_hider = nullptr;
 thread_local bool t_look_found = false;
+// #197: that look is one that sees the hider clearly - found whatever the Stealth total (its d20 or passive score).
+thread_local bool t_look_clearly = false;
 
 bool LogSlot() { return g_config.log_attacks && g_log_lines < 400 && ++g_log_lines; }
 uint32_t IdOf(const void* object) { return Field<uint32_t>(object, ee::kObjectId); }
@@ -560,6 +562,48 @@ void LookForFight(void* context, uint32_t id, void* other) {
   s->found = id;
 }
 
+// Naturally Stealthy (the Halfling's, faithful species rules): #195's exception for a larger creature between.
+bool NaturallyStealthy(void* hider) {
+  void* stats = StatsOf(hider);
+  return stats && g_config.species == rules::RuleVariant::kFaithful && engine::RaceOf(stats) == ee::kRaceHalfling;
+}
+
+// The light where a hider stands (HideSpotNow: a script of its own), read once when an enemy first needs it.
+struct HiderSpot {
+  bool read = false;
+  int light = rules::kLightBright;  // 0 dark, 1 dim, 2 bright
+  bool darkness = false;            // a darkness effect on the hider
+};
+void ReadHiderSpot(void* hider, HiderSpot* spot) {
+  if (spot->read) return;
+  spot->read = true;
+  spot->light = HideSpotNow(hider, &spot->darkness);
+}
+
+// #195 / #197: one enemy's view of the hider, as the rules::HideWatcher facts - `sees` (in its sight) and `in_cone` as
+// the caller read them; the light, darkvision, a fog or darkness, cover (`by`: what gives it) and Naturally Stealthy's
+// larger creature only when the hider is in its sight and cone (the light read then, once for every enemy).
+rules::HideWatcher WatcherFacts(void* other, uint32_t other_id, void* hider, bool sees, bool in_cone, HiderSpot* spot,
+                                bool naturally_stealthy, std::string* by) {
+  rules::HideWatcher w;
+  w.sees = sees;
+  w.in_cone = sees && in_cone;
+  if (!w.in_cone) return w;
+  ReadHiderSpot(hider, spot);
+  w.dark_spot = LightRule() && spot->light == 0;
+  w.darkvision = w.dark_spot && SeesInDark(other, hider);
+  w.obscuring_area = InFogCloud(hider) || InFogCloud(other) || spot->darkness;
+  if (CoverObjectsOn()) w.cover = rules::CoverHides(CoverBetween(other, hider, by, nullptr));
+  if (naturally_stealthy) {
+    BetweenSearch between{Field<float>(hider, ee::kObjectPositionX), Field<float>(hider, ee::kObjectPositionY),
+                          Field<float>(other, ee::kObjectPositionX), Field<float>(other, ee::kObjectPositionY),
+                          other_id, Field<int32_t>(hider, ee::kCreatureSize), 0};
+    engine::ForEachOtherCreatureInArea(hider, &LookBetween, &between);
+    w.larger_between = between.found != 0;
+  }
+  return w;
+}
+
 HideStart CheckHideStart(void* hider) {
   HideStart h;
   const uint32_t id = IdOf(hider);
@@ -573,35 +617,15 @@ HideStart CheckHideStart(void* hider) {
   if (!h.nearby) return h;  // hide anywhere
   WatcherSearch search{hider, {}};
   engine::ForEachOtherCreatureInArea(hider, &LookForWatcher, &search);
-  void* stats = StatsOf(hider);
-  const bool naturally_stealthy = stats && g_config.species == rules::RuleVariant::kFaithful &&
-                                  engine::RaceOf(stats) == ee::kRaceHalfling;
-  bool spot_read = false, darkness = false;
-  int light = 2;
+  const bool naturally_stealthy = NaturallyStealthy(hider);
+  HiderSpot spot;
   std::vector<rules::HideWatcher> facts;
   for (const auto& enemy : search.enemies) {
     void* other = enemy.second;
-    rules::HideWatcher w;
-    w.sees = engine::Sees(other, id);
-    w.in_cone = w.sees && InConeNow(other, hider);
+    const bool sees = engine::Sees(other, id);
     std::string by;
-    if (w.sees && w.in_cone) {
-      if (!spot_read) {
-        spot_read = true;
-        light = HideSpotNow(hider, &darkness);
-      }
-      w.dark_spot = LightRule() && light == 0;
-      w.darkvision = w.dark_spot && SeesInDark(other, hider);
-      w.obscuring_area = InFogCloud(hider) || InFogCloud(other) || darkness;
-      if (CoverObjectsOn()) w.cover = rules::CoverHides(CoverBetween(other, hider, &by, nullptr));
-      if (naturally_stealthy) {
-        BetweenSearch between{Field<float>(hider, ee::kObjectPositionX), Field<float>(hider, ee::kObjectPositionY),
-                              Field<float>(other, ee::kObjectPositionX), Field<float>(other, ee::kObjectPositionY),
-                              enemy.first, Field<int32_t>(hider, ee::kCreatureSize), 0};
-        engine::ForEachOtherCreatureInArea(hider, &LookBetween, &between);
-        w.larger_between = between.found != 0;
-      }
-    }
+    const rules::HideWatcher w =
+        WatcherFacts(other, enemy.first, hider, sees, sees && InConeNow(other, hider), &spot, naturally_stealthy, &by);
     facts.push_back(w);
     const rules::HiddenFrom why = rules::HiddenFromWatcher(w, naturally_stealthy);
     if (why != rules::HiddenFrom::kSeen && h.hidden.size() < 600) {
@@ -620,7 +644,7 @@ HideStart CheckHideStart(void* hider) {
     h.seen_by = search.enemies[first].first;
     h.seen_how = std::string("in its cone, no cover, not obscured") +
                  (w.dark_spot && w.darkvision ? " (dark, but its darkvision reaches)" : "") +
-                 (light == 1 ? " (dim light)" : "") +
+                 (spot.read && spot.light == 1 ? " (dim light)" : "") +
                  (naturally_stealthy ? ", no larger creature between" : "");
   }
   return h;
@@ -1276,7 +1300,15 @@ void TellCheck(void* observer, void* hider, int found, bool searching, bool up_c
   const int skill = stats && E().skill_rank ? static_cast<int8_t>(E().skill_rank(stats, ee::kSkillSpot, nullptr, 0)) : 0;
   const int die = Field<uint8_t>(observer, 0x7c6);
   char how[160];
-  if (up_close) {
+  if (found && t_look_clearly && observer == t_look_observer && hider == t_look_hider) {
+    // #197: seen clearly - no contest of totals to show.
+    const std::string line = PlayerText(player ? "perception.sees_you_clearly" : "perception.sees_it_clearly");
+    std::string safe;  // into a script's string literal: no quote or backslash
+    for (char c : line) {
+      if (c != '"' && c != '\\') safe += c;
+    }
+    _snprintf_s(how, sizeof(how), _TRUNCATE, "%s", safe.c_str());
+  } else if (up_close) {
     sprintf_s(how, player ? "is right in front of you" : "is right in front of it");
   } else if (searching) {
     sprintf_s(how, "searches (Perception d20 %d %+d)", die, skill);
@@ -1386,7 +1418,11 @@ int Detection(DetectionFn original, bool spot, void* observer, void* target, int
   // #9 (owner, 2026-11-22: "and if the player is outside the cone of vision they cannot be seen"): every sight check
   // of a hider - the 6 s pass, #129's at once, a search's d20, alert in combat - finds it only inside the cone as
   // drawn, and up close too (rules::HiderSeen).
-  const bool engine_saw = result != 0;
+  // #197: a look that sees the hider clearly (LookForHiderNow, from the stealth watch's weighing) finds it whatever the
+  // Stealth total, once the engine got as far as its score (its sight range and line held): its cone, light and cover
+  // below still apply.
+  const bool clearly = spot && t_look_clearly && observer == t_look_observer && target == t_look_hider;
+  const bool engine_saw = result != 0 || (clearly && scored);
   const bool lit_enough = !spot || LightTerm(observer, target) != kUnseen;
   if (spot && result && !in_cone) {
     if (drawn == 0) {
@@ -1909,24 +1945,57 @@ bool SpotMargin(void* observer, void* hider, int* margin) {
 // observer) - the same check as a look on the engine's timer: its sight range and line, the passive Perception
 // against the kept Stealth total, the cone as drawn, cover and light (Detection), and a find told and ending the hide
 // (TellCheck, found_ends_hiding); its visible list and perception event follow. True when its sight check found it.
-bool LookForHiderNow(void* observer, void* hider) {
+// #197: `clearly` - it sees the hider clearly (SeesHiderClearly): found whatever the Stealth total, a searching one's
+// d20 too.
+bool LookForHiderNow(void* observer, void* hider, bool clearly) {
   static const auto update = reinterpret_cast<PerceptionUpdateFn>(EngineExport(kDoPerceptionUpdateOnCreature));
   if (!update || !g_spot_detection || !observer || !hider || !Hiding(hider)) return false;
   void* outer = t_rechecked_hider;
   void* outer_observer = t_look_observer;
   void* outer_hider = t_look_hider;
   const bool outer_found = t_look_found;
+  const bool outer_clearly = t_look_clearly;
   t_rechecked_hider = StatsOf(hider);
   t_look_observer = observer;
   t_look_hider = hider;
   t_look_found = false;
+  t_look_clearly = clearly;
   update(observer, hider, 1);
   const bool found = t_look_found;
   t_rechecked_hider = outer;
   t_look_observer = outer_observer;
   t_look_hider = outer_hider;
   t_look_found = outer_found;
+  t_look_clearly = outer_clearly;
   return found;
+}
+
+// #197 (stealth_watch.cpp's weighing, once a second): `observer` sees the hiding `hider` clearly - within its sight
+// (`sight` m) and in its cone as the sight checks read it (InConeNow: drawn, or its angle; a searching one's too), in
+// bright light, with less than Three-Quarters Cover from it, not obscured to it (#195's facts, WatcherFacts). The
+// hider's light is read at most once a second (a script), and only when an enemy has it in its cone. `metres`: how
+// far it is.
+bool SeesHiderClearly(void* observer, void* hider, float sight, float* metres) {
+  static HiderSpot spot;
+  static uint32_t spot_of = 0;
+  static uint64_t spot_until = 0;
+  *metres = 0.0f;
+  if (!observer || !hider || !Hiding(hider)) return false;
+  const float dx = Field<float>(hider, ee::kObjectPositionX) - Field<float>(observer, ee::kObjectPositionX);
+  const float dy = Field<float>(hider, ee::kObjectPositionY) - Field<float>(observer, ee::kObjectPositionY);
+  *metres = sqrtf(dx * dx + dy * dy);
+  const bool sees = *metres <= sight;  // its line: the engine's own look (LookForHiderNow) checks it
+  const uint64_t now = GetTickCount64();
+  if (IdOf(hider) != spot_of || now >= spot_until) {
+    spot = HiderSpot{};
+    spot_of = IdOf(hider);
+    spot_until = now + 1000;
+  }
+  const bool naturally_stealthy = NaturallyStealthy(hider);
+  std::string by;
+  const rules::HideWatcher w = WatcherFacts(observer, IdOf(observer), hider, sees, sees && InConeNow(observer, hider),
+                                            &spot, naturally_stealthy, &by);
+  return rules::SeenClearly(w, LightRule() ? spot.light : rules::kLightBright, naturally_stealthy);
 }
 
 // G (stealth_watch.cpp): a light it carries itself - a torch, a light item, the Light spell.
