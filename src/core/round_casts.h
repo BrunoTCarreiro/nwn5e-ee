@@ -12,6 +12,9 @@ void SpellGoesOff(void* object, uint32_t spell, uint32_t item);
 // ended since, within a round's time. ForgetCasts: a game started or loaded.
 bool CastThisRound(uint32_t id);
 void ForgetCasts();
+// The item uses noted as they're ordered (item_use.h's UseItem guard, never refusing): a potion's base item kept for
+// its spell going off, its item maybe gone by then. False (logged) when UseItem can't be hooked.
+bool HearItemUses();
 
 // rules_spells2024.cpp: CNWSObject::SpellCastAndImpact hooked once - Counterspell's (spellcasting faithful) and the
 // round's casts above (perception faithful); false (logged) when it can't be.

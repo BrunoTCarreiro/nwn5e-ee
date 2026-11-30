@@ -1548,6 +1548,7 @@ void InstallPerceptionRules() {
              reinterpret_cast<void*>(&SetStealthMode), reinterpret_cast<void**>(&g_set_stealth_mode));
   if (!AddGameStartListener(&HideGameStarted)) Log("hide: SKIP clearing the Hide's round state at a game start");
   if (!HookSpellGoesOff()) Log("hide: SKIP #196 - a spell cast this round doesn't refuse a Hide in combat (no hook)");
+  if (!HearItemUses()) Log("hide: #196 - item uses not heard: a potion drunk from a stack of one may count as a cast");
   HookExport("CNWSCreature::DoStealthDetection (6 s rolls: kept Stealth, passive Perception)", ee::kDoStealthDetection,
              reinterpret_cast<void*>(&StealthDetection), reinterpret_cast<void**>(&g_stealth_detection));
   HookExport("CNWSCreature::DoListenDetection (log)", ee::kDoListenDetection, reinterpret_cast<void*>(&DoListenDetection),
