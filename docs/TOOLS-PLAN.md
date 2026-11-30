@@ -4413,3 +4413,29 @@ emitter's current values.)
 - The page check's lookBornDies step (forever, with a life, a mixed group, a hidden "when it dies" value kept across
   Life -1 and back); VFX page check 204, Composer check 123.
 - Tests: LB-1 (new); KC-1 to KC-4, KO-1, KO-3 reworded.
+
+## The test runner on the board; the VFX tracker (2026-11-30, #192, #198, #199)
+
+*Decided (owner, 2026-11-30: "for the test bench can you not create a new excel file everytime you need to update the
+tests? Is it possible to make the instructions more like lists instead of prose? for the list of tests on the left show
+the total number of tests listed and number each line. I'd also like to take a similar approach to the vfx excel, where
+we'd have a front end that would make it easier to keep track of the done and not done effects, filter them by class,
+"done-ness", etc...?"; offered the options, then "go with your recommendations"):*
+- **#192, A:** the test runner reads and writes the tests board (project 3); no workbook, no copies, no restarts.
+- **#198:** the quick list numbered with its total; Setup / Do / Expect shown as numbered steps; new rows written as
+  steps, one per line (a prose row split at its sentence breaks).
+- **#199:** the VFX inventory (docs/vfx-inventory.xlsx) as a plain data file with a bench in the hub: the five lists as
+  tabs, filters by class / level / kind / status and a search, one-click status, a note per row, done counts, a
+  "shipped" hint. Statuses To do / Stand-in / Done / NWN's own is fine.
+
+*#199 built (2026-11-30; nwn5e-ee ec4e54f, 326ca1d; nwn5e-tools 2b94d2c, d75937c):*
+- docs/vfx-inventory.json (642 rows, one a line; `id`, `list`, the sheet's columns, `Was` where the old status
+  didn't map one to one) replaces the xlsx. Mapped: Missing and Check by hand -> To do; nwn5e stand-in -> Stand-in;
+  nwn5e's own -> Done; NWN's own -> NWN's own is fine when Needs says nothing (else To do); the nwn5e effects list
+  (no status before): shipped -> Done, drafts not shipped -> To do, the four without their look -> Stand-in.
+- The live file: the main checkout's buildfxtrackerfx-inventory.json (git-ignored), seeded from the docs file and
+  given any new docs rows at each load (its own Status and Notes kept). A lock file around each write (page and
+  script). Sessions: `python -I scripts/vfx_tracker.py list | set <list> <name or id> <status> [note] | export`
+  (export from a worktree, then commit the docs file); the page has no export.
+- nwn5e-tools vfx_tracker/ (stdlib Python, port 8773), the hub's Check rail "VFX tracker" (started on demand with
+  --ee / --build). Checks: check_server.py, browser_check.mjs; the hub's checks.
