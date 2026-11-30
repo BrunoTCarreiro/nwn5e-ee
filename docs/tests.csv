@@ -1550,3 +1550,51 @@ SC-4,Open,#197,Not seen clearly: dim light - still a contest,0.99.161,"Install 0
 SC-5,Open,#197,"Not seen clearly: the dark - still a contest, even with darkvision",0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go dark (the Dark Wing, no light); !test sneakthief (a Rogue 9, high Stealth).","Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) with no enemy around (hidden: 'rolled until 15 or more with no enemy nearby'). Then, still hidden, !spawn nw_orcb (5 m ahead, facing you). Stand still 20 s.",No 'sees you clearly' line in chat or log; the cone colour goes by Perception against your total.,,2026-11-30,,game,#197
 HC-1,Open,#196,"Hide in combat after casting a spell with your action - refused, next round allowed",0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go field; !test cantripcleric (a Cleric 5: Cure Wounds, Healing Word). Then !spawn nw_orcb (5 m ahead).","Let it come and attack you (combat). Cast Cure Wounds on yourself (the spell, from your spellbook or quickbar), and as soon as it goes off, same round: Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6). Then wait 6 s and Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6) again.","The first Hide: no Stealth roll - chat 'nwn5e: you can't hide - you cast a spell this round, so your action is used. Hide in your next round (or with Cunning Action, a Bonus Action).' Log 'round casts: 0x7FFFFFFF ... goes off - its action this round (the Magic action): ...' and 'hide: 0x7FFFFFFF refused - in combat: it cast a spell this round (its action went on the Magic action)'. After 6 s the Hide isn't refused for the spell (with the orc looking at you it says 'Orc can see you' instead - that's fine).",,2026-11-30,,game,#196
 HC-2,Open,#196,Hide in combat after a Bonus Action spell (Healing Word) - the spell doesn't block it,0.99.161,"Install 0.99.161. New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one); !go field; !test cantripcleric (a Cleric 5: Cure Wounds, Healing Word). Then !spawn nw_orcb (5 m ahead).","Let it come and attack you (combat). Cast Healing Word on yourself (from your spellbook or quickbar), and as soon as it goes off, same round: Hide: your radial (right-click your own character) - Special Abilities (slot 6, left) - Hide (slot 6).","Not the 'you cast a spell this round' line. With the orc looking at you: 'nwn5e: you can't hide - Orc can see you. ...' (the sight check, which comes after the action checks). Log 'round casts: 0x7FFFFFFF ... goes off - through a Bonus Action's feat, not its action'.",,2026-11-30,,game,#196
+VXT-1,Open,#199,"VFX tracker: open it, the five lists",nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 27d94dc).","Click VFX tracker (Check, in the rail).","It opens in its own tab.
+Five tabs: Spells, Conditions, Areas, Features, nwn5e effects.
+Rows numbered 1, 2, 3 ...
+The top line says how many are finished and how many are listed (Spells: 339 listed).",,2026-11-30,,animation,#199
+VXT-2,Open,#199,VFX tracker: filters and search,nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 27d94dc).","Click VFX tracker (Check, in the rail).
+On Spells, pick Class: Wizard.
+Turn on the status To do.
+Type 'fire' in the search.
+Then click Clear filters.","Only Wizard spells marked To do with 'fire' in them are listed.
+The count line matches what's listed.
+Clear filters brings back all 339.",,2026-11-30,,animation,#199
+VXT-3,Open,#199,VFX tracker: a status and a note are kept,nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 27d94dc).","Click VFX tracker (Check, in the rail).
+On Features, find Reckless Attack.
+Set its status to Stand-in.
+Type the note 'test note'.
+Close the tab and open VFX tracker again.","Reckless Attack still shows Stand-in and 'test note'.
+The finished count changed by one.
+Afterwards set it back to To do and clear the note.",,2026-11-30,,animation,#199
+VXT-4,Open,#199,VFX tracker: the 'shipped' hint,nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 27d94dc).","Click VFX tracker (Check, in the rail).
+Wait a few seconds after it opens.
+Look through Spells and Features for a 'shipped' badge.","Some rows show a 'shipped' badge: an effect the VFX Bench has shipped under a matching name.
+The badge doesn't change the row's status.
+Tell me which rows have it and whether they look right.",,2026-11-30,,animation,#199
+RUN-2,Open,#198,Test runner: Setup / Do / Expect as numbered steps,nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 27d94dc).","Click Tests (Check, in the rail).
+Search 'HS-2' and open it.
+Then search 'RUN-1' and open it.","HS-2 (written as prose): Setup, Do and Expect show as numbered steps, split at its sentences.
+No command or quoted chat line is cut in two.
+RUN-1 (written one step per line): its steps as written.
+The command bar still lists HS-2's commands (!go field, !test cantripwizard, !spawn nw_orcb).",,2026-11-30,,animation,#198
+RUN-1,Open,#192,"Test runner: the open tests from the board, numbered, no Excel",nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 27d94dc).","Click Tests (Check, in the rail).
+Wait for 'Reading the board' to end (up to 30 s).","The list shows the open tests, numbered 1, 2, 3 ...
+Its top says 'N tests listed'.
+Type 'HC' in the search: 'N of M tests listed', numbered from 1 again.
+No Excel file is opened or made.",,2026-11-30,,animation,#192
+RUN-3,Open,#192,Test runner: a result goes to the board,nwn5e-tools 27d94dc,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 27d94dc).","Click Tests (Check, in the rail).
+Open RUN-1, pick Pass, type a note.
+Click Record & next.
+Click Re-read the board.","The buttons read Record and Record & next.
+A line says it's recorded and going to the board.
+After the re-read, RUN-1 is gone from the list (Passed).
+Nothing says 'not on the board yet' or 'stuck'.",,2026-11-30,,animation,#192

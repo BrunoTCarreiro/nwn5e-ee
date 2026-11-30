@@ -4439,3 +4439,17 @@ we'd have a front end that would make it easier to keep track of the done and no
   (export from a worktree, then commit the docs file); the page has no export.
 - nwn5e-tools vfx_tracker/ (stdlib Python, port 8773), the hub's Check rail "VFX tracker" (started on demand with
   --ee / --build). Checks: check_server.py, browser_check.mjs; the hub's checks.
+
+*#192 and #198 built (2026-11-30; nwn5e-ee 44cebc4, 1deeaf2; nwn5e-tools 59494b7, f06287d):*
+- The runner lists the board's Open tests through nwn5e-ee scripts/tests_board.py (`open_tests`, `record_result`,
+  `item_note`; `set` unchanged), read in the background (about 30 s) with **Re-read the board**. No workbook, no
+  openpyxl. Pass -> Passed, Fail -> Failed, N/A stays Open; the note gets "owner: <notes>" appended to the item's
+  current Note at write time (skipped if there). Each result is kept in test_runner/work/pending.json first and written
+  by a thread; a failing one is retried every 30 s and parked as stuck after 20 tries (Try again sends it); a corrupt
+  pending file is kept as .bad. Host / Origin / JSON checked; the buttons Record and Record & next. The hub's Tests
+  link passes --ee. Checks on a stand-in board (--fake): check_server.py, browser_check.mjs, check_commands.js.
+- #198: the quick list numbered, with "N tests listed" (or "N of M"); Setup / Do / Expect as numbered steps
+  (Commands.steps: as written one per line, else prose split at sentence breaks - never inside a command, a quoted
+  line, brackets, "e.g." or a number). New rows: one step per line, no numbers (a blank line inside a field breaks
+  tests_board.py's description sections).
+- The Desktop workbook `nwn5e open tests.xlsx` and its dated copies are no longer used.
