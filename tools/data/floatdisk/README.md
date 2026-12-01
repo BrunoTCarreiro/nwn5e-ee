@@ -224,7 +224,9 @@ radius when that changes.
     rests on a face at z 0 with an edge of that face at its back, parallel to x. `sits`: `centred` (its axis on the
     part's `at`; a tetrahedron's top over it) or `ahead` (the middle of its back on `at`, the rest forward, +y, turning
     with the part). Each face is fanned from its middle, each triangle with its own vertices, and each face has a
-    smoothing group of its own (one bit, never a neighbour's; the inside's twice the outside's), so its edges stay hard.
+    smoothing group of its own (one bit, never shared with a face it meets at an edge or a corner; the inside's twice
+    the outside's), so its edges stay hard in a placeable's model. A spell mesh's draft carries no groups (the game's
+    WriteVfxModel writes every face in group 1), so there the hard edges rest on each face's own vertices.
     `wrap` goes round it by angle from +x and up it from the ground to its top; `above` is laid on from its widest reach.
 - **Its mesh:**
   - `segments` (8-96) go round it, and a dome has a quarter of that many rings up it (a sphere twice that, less one, and

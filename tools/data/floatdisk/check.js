@@ -1335,18 +1335,21 @@ check("PS: hard edges - each face in smoothing groups of its own: neighbouring f
       }
     }
     const faceIds = [...cornersOf.keys()];
-    let pairs = 0;
+    // (The review: faces meeting only at a corner - an octahedron's 4 round a corner, an icosahedron's 5 - are neighbours
+    // too: a loader merging normals by position within a group would bend both at that corner.)
+    let edges = 0, corners = 0;
     for (const a of faceIds) for (const b of faceIds) {
       if (a >= b) continue;
       const shared = [...cornersOf.get(a)].filter((p) => cornersOf.get(b).has(p)).length;
-      if (shared === 2) {
-        pairs++;
+      if (shared >= 1) {
+        if (shared === 2) edges++;
+        else corners++;
         const ga = outside[of.indexOf(a)], gb = outside[of.indexOf(b)];
-        assert.strictEqual(ga & gb, 0, `${t}: faces ${a} and ${b} share a group bit`);
+        assert.strictEqual(ga & gb, 0, `${t}: faces ${a} and ${b} (${shared} corners shared) share a group bit`);
         assert.strictEqual((ga | gb) & inside.reduce((s, g) => s | g, 0), 0, `${t}: an outside group is an inside one`);
       }
     }
-    assert.strictEqual(pairs, { tetrahedron: 6, cube: 12, octahedron: 12, dodecahedron: 30, icosahedron: 30 }[t], `${t}: its edges`);
+    assert.deepStrictEqual([edges, corners], { tetrahedron: [6, 0], cube: [12, 0], octahedron: [12, 12], dodecahedron: [30, 0], icosahedron: [30, 60] }[t], `${t}: its edges and corners`);
     assert.deepStrictEqual(shapeOf(t, { sides: "outside" }).meshes[0].groups, outside, t);
   }
 });

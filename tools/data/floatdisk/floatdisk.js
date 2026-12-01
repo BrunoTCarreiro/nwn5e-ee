@@ -937,14 +937,16 @@ function solidOf(type) {
   const sorted = faces.map((f) => f.at).sort((f, g) => { const p = order(f), q = order(g); return p[0] - q[0] || p[1] - q[1]; });
   return (solidsMade[type] = { corners, faces: sorted, height });
 }
-// Its faces' smoothing groups: neighbours (sharing an edge) told apart, each face the lowest colour none of its
-// neighbours has, in order - the outside's colour c in group 4^c (1, 4, 16 ...), its inside's twice that (bothSides): no
-// two neighbours, and no inside and outside, share a bit, so a loader smoothing by group keeps every edge hard.
+// Its faces' smoothing groups: neighbours (sharing a corner - an edge, or a corner alone, as an octahedron's and an
+// icosahedron's faces round a corner) told apart, each face the lowest colour none of its neighbours has, in order - the
+// outside's colour c in group 4^c (1, 4, 16 ...; an icosahedron's 5 colours reach 256), its inside's twice that
+// (bothSides): no two faces meeting at a point, and no inside and outside, share a bit, so a loader smoothing by group
+// keeps every edge and corner hard.
 function solidGroups(faces) {
   const colour = [];
   faces.forEach((f, i) => {
     const near = new Set();
-    faces.forEach((g, j) => { if (j < i && f.filter((c) => g.includes(c)).length === 2) near.add(colour[j]); });
+    faces.forEach((g, j) => { if (j < i && f.some((c) => g.includes(c))) near.add(colour[j]); });
     let c = 0;
     while (near.has(c)) c++;
     colour.push(c);
