@@ -130,7 +130,23 @@ int EvocationSavantTopLevel(int index, int wizard_level) {
   return index < kEvocationSavantFirstPicks ? std::min(kEvocationSavantFirstTopLevel, highest) : highest;
 }
 
-bool EvocationSavantFits(const std::vector<NewBookSpell>& spells, int taken, int wizard_level) {
+std::vector<int> EvocationSavantTopsLeft(int taken, int wizard_level, int taken_high) {
+  const int picks = EvocationSavantPicks(wizard_level);
+  const int highest = WizardHighestSlotLevel(wizard_level);
+  int low = std::min(kEvocationSavantFirstPicks, picks);  // the two of level 2 or lower
+  int open = picks - low;                                 // a level the Wizard has slots for
+  const int high = std::max(0, std::min(taken_high, taken));
+  const int taken_low = std::max(0, taken - high);
+  open -= high;  // above level 2: only an open pick held it
+  const int low_used = std::min(taken_low, low);
+  low -= low_used;  // the others: the low picks first
+  open -= taken_low - low_used;
+  std::vector<int> tops(static_cast<size_t>(std::max(0, open)), highest);
+  tops.insert(tops.end(), static_cast<size_t>(std::max(0, low)), std::min(kEvocationSavantFirstTopLevel, highest));
+  return tops;
+}
+
+bool EvocationSavantFits(const std::vector<NewBookSpell>& spells, int taken, int wizard_level, int taken_high) {
   if (static_cast<int>(spells.size()) > EvocationSavantOwed(wizard_level, taken)) return false;
   std::vector<int> levels;
   for (const NewBookSpell& spell : spells) {
@@ -140,23 +156,33 @@ bool EvocationSavantFits(const std::vector<NewBookSpell>& spells, int taken, int
   // 0.100.2 (owner, 2026-12-01, ES-3b: "why would fireball only become available after magic missile and shatter?",
   // then "go with your picks"): any order - the highest spells take the picks that allow the highest level, so the
   // picks left are the lowest-capped ones (a Wizard 5 owed all three: Fireball first, then two of level 2 or lower).
-  std::vector<int> tops;
-  for (int i = 0; i < EvocationSavantOwed(wizard_level, taken); ++i) {
-    tops.push_back(EvocationSavantTopLevel(taken + i, wizard_level));
-  }
+  // Its review: the picks left follow the ones taken above level 2 (the record's second count), not their number
+  // alone - Fireball taken first leaves two of level 2 or lower.
+  const std::vector<int> tops = EvocationSavantTopsLeft(taken, wizard_level, taken_high);
+  if (levels.size() > tops.size()) return false;
   std::sort(levels.begin(), levels.end(), std::greater<int>());
-  std::sort(tops.begin(), tops.end(), std::greater<int>());
   for (size_t i = 0; i < levels.size(); ++i) {
     if (levels[i] > tops[i]) return false;
   }
   return true;
 }
 
+int EvocationSavantHigh(const std::vector<NewBookSpell>& spells, const std::vector<int>& rows) {
+  int high = 0;
+  for (const NewBookSpell& spell : spells) {
+    if (spell.level > kEvocationSavantFirstTopLevel && std::find(rows.begin(), rows.end(), spell.row) != rows.end()) {
+      ++high;
+    }
+  }
+  return high;
+}
+
 int RegularBookRoom(int wizard_level, int taken, int book_size) {
   return std::max(0, SpellbookSpells2024(wizard_level) + taken - book_size);
 }
 
-SavantSplit SplitBookPicks(const std::vector<NewBookSpell>& picks, int regular_room, int taken, int wizard_level) {
+SavantSplit SplitBookPicks(const std::vector<NewBookSpell>& picks, int regular_room, int taken, int wizard_level,
+                           int taken_high) {
   // The Evocation ones, lowest level first: the longest run of them that fits is the Savant's.
   std::vector<NewBookSpell> evocation;
   for (const NewBookSpell& spell : picks) {
@@ -167,7 +193,7 @@ SavantSplit SplitBookPicks(const std::vector<NewBookSpell>& picks, int regular_r
   std::vector<NewBookSpell> savant;
   for (const NewBookSpell& spell : evocation) {
     savant.push_back(spell);
-    if (!EvocationSavantFits(savant, taken, wizard_level)) {
+    if (!EvocationSavantFits(savant, taken, wizard_level, taken_high)) {
       savant.pop_back();
       break;
     }
@@ -183,10 +209,10 @@ SavantSplit SplitBookPicks(const std::vector<NewBookSpell>& picks, int regular_r
 }
 
 bool BookPickFits(const std::vector<NewBookSpell>& picks, const NewBookSpell& candidate, int regular_room, int taken,
-                  int wizard_level) {
+                  int wizard_level, int taken_high) {
   std::vector<NewBookSpell> all = picks;
   all.push_back(candidate);
-  return SplitBookPicks(all, regular_room, taken, wizard_level).over == 0;
+  return SplitBookPicks(all, regular_room, taken, wizard_level, taken_high).over == 0;
 }
 
 int ProfileSavantRoom(int savant, int wizard_level) {

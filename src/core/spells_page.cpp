@@ -263,6 +263,7 @@ bool IsWizardOnly(const void* spell) {
 struct SavantPass {
   bool on = false;
   int taken = 0;
+  int high = 0;  // 0.100.2: the picks taken above level 2
   int room = 0;
   int wizard_level = 0;
   std::vector<rules::NewBookSpell> picks;
@@ -278,6 +279,7 @@ void LoadSavantPass(void* client_stats, const Levelled& c, const void* spells) {
   const std::vector<int> book = PageBook(c);
   t_savant.on = true;
   t_savant.taken = savant.taken;
+  t_savant.high = savant.high;
   t_savant.room = rules::RegularBookRoom(c.level, savant.taken, static_cast<int>(book.size()));
   t_savant.wizard_level = c.level;
   for (int spell_level = 1; spell_level <= 9; ++spell_level) {
@@ -319,7 +321,7 @@ uint8_t SpellLevel(void* spell, uint8_t nwn_class) {
     if (entry == spell) return 0xFF;  // in the book already
   }
   if (t_savant.on && !rules::BookPickFits(t_savant.picks, {-1, level, IsEvocation(spell)}, t_savant.room,
-                                          t_savant.taken, t_savant.wizard_level)) {
+                                          t_savant.taken, t_savant.wizard_level, t_savant.high)) {
     return 0xFF;  // #47 build 1d: no place left for it
   }
   return level;

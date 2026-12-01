@@ -2805,7 +2805,11 @@ monster AC by CR.
       *0.100.2:* rules::EvocationSavantFits matches the highest spells with the picks allowing the highest level, so a
       Wizard 5 owed all three takes Fireball first and two of level 2 or lower after; a second level 3 spell is
       refused. wizard.savant_only's text says so. Tests WizardEvocationSavantFits, WizardSplitBookPicks,
-      WizardBookPickFits (5 of 5 mutations caught). Matrix ES-4.
+      WizardBookPickFits (5 of 5 mutations caught). Its review: the record counted the picks taken, not which -
+      Fireball taken alone left "one of level 2 or lower, one up to 3", so a second level 3 spell got in later. A
+      second record, nwn5e_savant_high (the picks taken above level 2), and rules::EvocationSavantTopsLeft: those used
+      open picks, the others the two low ones first. Test WizardEvocationSavantTopsLeft (8 of 8 mutations caught).
+      Matrix ES-4.
 - **Visual effects that follow a body part (#144).** *Decided (owner, 2026-11-08: "I'd go for engine work as it
   allows for more flexibility with effects later by allowing nodes to follow body parts"),* over a held item (it
   takes the hand's slot) or an offset from the chest (it drifts as the character moves); asked for Produce Flame's

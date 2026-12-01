@@ -42,6 +42,7 @@ std::vector<int> PrepareSpellsPlayerBook();
 // than its list has Evocation spells for outside the book).
 struct PrepareSpellsSavant {
   int taken = 0;
+  int high = 0;  // 0.100.2: the picks taken above level 2 (the picks left follow them)
   int owed = 0;
 };
 PrepareSpellsSavant PrepareSpellsPlayerSavant(int wizard_level);

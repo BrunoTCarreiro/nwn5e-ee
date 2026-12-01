@@ -369,6 +369,7 @@ struct Session {
   rules::ShortRestTabs short_tabs;
   // #47 build 1d: Evocation Savant - the picks taken (the record) and owed (SavantOwedNow) when the window opened.
   int savant_taken = 0;
+  int savant_high = 0;  // 0.100.2: those above level 2
   int savant_owed = 0;
   int selected = -1;
   std::string note;                                    // the last click's word
@@ -407,11 +408,19 @@ bool WizardFeaturesFaithful() {
 // page (spells_page.cpp) and in the window's Spellbook tab, Evocation only once the regular places are used
 // (rules::BookPickFits); the new book spells past the regular ones count as taken (rules::SplitBookPicks).
 constexpr const char* kSavantVar = "nwn5e_savant_taken";
+// 0.100.2's review (the picks in any order): how many of those were above level 2 - the picks left follow them.
+constexpr const char* kSavantHighVar = "nwn5e_savant_high";
 
 int SavantTaken(void* creature) {
   if (!creature) return 0;
   EnsureRecords(creature);
   return std::max(0, engine::GetLocalInt(creature, kSavantVar));
+}
+
+int SavantHigh(void* creature) {
+  if (!creature) return 0;
+  EnsureRecords(creature);
+  return std::max(0, engine::GetLocalInt(creature, kSavantHighVar));
 }
 
 rules::NewBookSpell NewBookSpellOf(int id) {
@@ -440,7 +449,8 @@ int SavantOwedNow(void* creature, int wizard_level, const std::vector<int>& book
       candidates.push_back({e.id, e.level, true});
     }
   }
-  return static_cast<int>(rules::SplitBookPicks(candidates, 0, taken, wizard_level).savant.size());
+  return static_cast<int>(
+      rules::SplitBookPicks(candidates, 0, taken, wizard_level, SavantHigh(creature)).savant.size());
 }
 
 // The book's new spells (`picks`; the book held `book_before` before them): those filling Savant picks counted in the
@@ -450,9 +460,13 @@ void TakeSavantPicks(void* creature, int wizard_level, int book_before, const st
   if (!WizardFeaturesFaithful() || picks.empty()) return;
   const int taken = SavantTaken(creature);
   if (rules::EvocationSavantOwed(wizard_level, taken) <= 0) return;
+  const int high = SavantHigh(creature);
   const rules::SavantSplit split = rules::SplitBookPicks(
-      picks, rules::RegularBookRoom(wizard_level, taken, book_before), taken, wizard_level);
-  if (!split.savant.empty()) SetRecord(creature, kSavantVar, taken + static_cast<int>(split.savant.size()));
+      picks, rules::RegularBookRoom(wizard_level, taken, book_before), taken, wizard_level, high);
+  if (!split.savant.empty()) {
+    SetRecord(creature, kSavantVar, taken + static_cast<int>(split.savant.size()));
+    SetRecord(creature, kSavantHighVar, high + rules::EvocationSavantHigh(picks, split.savant));
+  }
   if (LogLine()) {
     Log("prepare: 0x%08X Evocation Savant (%s) - %zu free Evocation spell(s) [%s], %d of %d taken; %zu regular "
         "[%s]%s",
@@ -592,14 +606,15 @@ int BookLimit(const Session& s) {
 bool BookPickOk(const Session& s, int id) {
   if (s.savant_owed <= 0) return true;
   return rules::BookPickFits(NewBookSpells(s.book, s.start_book), NewBookSpellOf(id), BookRoom(s), s.savant_taken,
-                             s.caster.level);
+                             s.caster.level, s.savant_high);
 }
 
 // #47 build 1d: the Savant picks still to make in the window.
 int SavantLeft(const Session& s) {
   if (s.savant_owed <= 0) return 0;
   const rules::SavantSplit split =
-      rules::SplitBookPicks(NewBookSpells(s.book, s.start_book), BookRoom(s), s.savant_taken, s.caster.level);
+      rules::SplitBookPicks(NewBookSpells(s.book, s.start_book), BookRoom(s), s.savant_taken, s.caster.level,
+                            s.savant_high);
   return std::max(0, s.savant_owed - static_cast<int>(split.savant.size()));
 }
 
@@ -928,6 +943,7 @@ void Open(uint32_t player, int slot, bool resting, bool short_rest = false) {
   if (s.caster.row == kNwnClassWizard) {
     s.book = s.start_book = Book(creature);
     s.savant_taken = SavantTaken(creature);  // #47 build 1d
+    s.savant_high = SavantHigh(creature);
     s.savant_owed = SavantOwedNow(creature, s.caster.level, s.book);
   }
   s.base_cantrips = s.cantrips;
@@ -1592,6 +1608,7 @@ std::vector<std::string> SetProfileSpells(void* creature, void* stats, const std
       savant_taken =
           savant_on ? rules::ProfileSavantTaken(savant, c.level, static_cast<int>(lists[i].book.size())) : 0;
       SetRecord(creature, kSavantVar, savant_taken);  // #47 build 1d
+      SetRecord(creature, kSavantHighVar, 0);         // a profile's picks taken count as level 2 or lower
     }
     std::string parts;
     if (!lists[i].cantrips.empty()) {
@@ -1662,6 +1679,7 @@ PrepareSpellsSavant PrepareSpellsPlayerSavant(int wizard_level) {
   PrepareSpellsSavant savant;
   if (!creature || !g_installed) return savant;
   savant.taken = SavantTaken(creature);
+  savant.high = SavantHigh(creature);
   savant.owed = SavantOwedNow(creature, wizard_level, Book(creature));
   return savant;
 }
@@ -1692,6 +1710,7 @@ std::vector<std::string> PrepareSpellsReset(void* creature, const std::vector<st
   RunScriptChunk(code.c_str(), id);
   // #47 build 1d: a new character's record - every Savant pick owed, should it be (or later become) a Wizard.
   SetRecord(creature, kSavantVar, 0);
+  SetRecord(creature, kSavantHighVar, 0);
   if (wizard) WriteBook(creature, {});
   SetChangeOpen(creature, false);
   g_sessions.erase(id);
@@ -1757,7 +1776,7 @@ void InstallPrepareSpells() {
                        HookExport("CNWSMessage::HandlePlayerToServerLevelUpMessage (Ritual Adept's spells out, #47)",
                                   ee::kHandleLevelUpMessage, reinterpret_cast<void*>(&LevelUpMessage),
                                   reinterpret_cast<void**>(&g_levelup_message));
-  RegisterRecords({kSavantVar});  // #47 build 1d
+  RegisterRecords({kSavantVar, kSavantHighVar});  // #47 build 1d; 0.100.2's second count
   AddScriptHandler("n5_prepspl", &OpenScript);
   AddChatCommand("!prepare", &PrepareCommand);
   Log("prepare: the Prepare spells window (radial Prepare Spells, !prepare; opens as a rest begins, Accept at its end); "

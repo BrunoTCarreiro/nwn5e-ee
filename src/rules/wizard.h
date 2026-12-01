@@ -115,9 +115,15 @@ struct NewBookSpell {
   bool evocation = false;
 };
 
-// Whether `spells` can all be Savant picks after `taken` ones: Evocation, level 1+, no more than the picks owed, each
-// under a pick's top level - in any order (0.100.2): the highest spells take the picks allowing the highest level.
-bool EvocationSavantFits(const std::vector<NewBookSpell>& spells, int taken, int wizard_level);
+// Whether `spells` can all be Savant picks after `taken` ones (`taken_high` of them above level 2): Evocation, level
+// 1+, no more than the picks owed, each under a pick's top level - in any order (0.100.2): the highest spells take the
+// picks allowing the highest level. The picks left: the ones taken above level 2 used open picks (a level with slots);
+// the others the two of level 2 or lower first.
+bool EvocationSavantFits(const std::vector<NewBookSpell>& spells, int taken, int wizard_level, int taken_high = 0);
+// The top levels of the picks left after `taken` (`taken_high` above level 2), highest first.
+std::vector<int> EvocationSavantTopsLeft(int taken, int wizard_level, int taken_high = 0);
+// How many of `rows` (Savant picks just made, from `spells`) are above level 2 - the record's second count.
+int EvocationSavantHigh(const std::vector<NewBookSpell>& spells, const std::vector<int>& rows);
 
 // A Wizard's regular places in its book left (its 2024 count, SpellbookSpells2024, plus the Savant picks taken - they
 // are in the book too - minus the book's size); never below 0. Copied scrolls fill them, as before.
@@ -130,12 +136,13 @@ struct SavantSplit {
   std::vector<int> savant;
   int over = 0;
 };
-SavantSplit SplitBookPicks(const std::vector<NewBookSpell>& picks, int regular_room, int taken, int wizard_level);
+SavantSplit SplitBookPicks(const std::vector<NewBookSpell>& picks, int regular_room, int taken, int wizard_level,
+                           int taken_high = 0);
 
 // Whether `candidate` may join the new book spells `picks`: all of them still fit a place (a regular one, or a Savant
 // pick for an Evocation spell). Once the regular places are used, only Evocation spells that fit a Savant pick.
 bool BookPickFits(const std::vector<NewBookSpell>& picks, const NewBookSpell& candidate, int regular_room, int taken,
-                  int wizard_level);
+                  int wizard_level, int taken_high = 0);
 
 // A `!test` profile's Savant picks (`savant` its `savant =`, -1 unsaid): the room its book gets past the regular
 // count - the picks said, or all of them - and the picks taken once its book holds `book_size`: the ones said, or

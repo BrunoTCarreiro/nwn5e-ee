@@ -278,6 +278,36 @@ TEST(WizardEvocationSavantFits) {
   CHECK_EQ(EvocationSavantFits({cone, storm, fireball, missile}, 0, 9), true);
 }
 
+// 0.100.2's review: the picks left follow the ones taken above level 2 - Fireball taken alone first leaves two of
+// level 2 or lower, not one of them and one up to level 3.
+TEST(WizardEvocationSavantTopsLeft) {
+  const NewBookSpell missile{107, 1, true}, shatter{115, 2, true}, fireball{58, 3, true}, bolt{20, 3, true};
+  CHECK_EQ(EvocationSavantTopsLeft(0, 5) == std::vector<int>({3, 2, 2}), true);
+  CHECK_EQ(EvocationSavantTopsLeft(1, 5) == std::vector<int>({3, 2}), true);     // a low one taken
+  CHECK_EQ(EvocationSavantTopsLeft(1, 5, 1) == std::vector<int>({2, 2}), true);  // Fireball taken
+  CHECK_EQ(EvocationSavantTopsLeft(2, 5, 1) == std::vector<int>({2}), true);
+  CHECK_EQ(EvocationSavantTopsLeft(2, 5) == std::vector<int>({3}), true);
+  CHECK_EQ(EvocationSavantTopsLeft(3, 5, 1).empty(), true);
+  CHECK_EQ(EvocationSavantTopsLeft(0, 3) == std::vector<int>({2, 2}), true);
+  CHECK_EQ(EvocationSavantTopsLeft(3, 9) == std::vector<int>({5, 5}), true);     // three low: one low pick used open
+  CHECK_EQ(EvocationSavantTopsLeft(3, 9, 2) == std::vector<int>({5, 2}), true);
+  CHECK_EQ(EvocationSavantTopsLeft(0, 2).empty(), true);
+  CHECK_EQ(EvocationSavantTopsLeft(0, 5, 1) == std::vector<int>({3, 2, 2}), true);  // a stray high count: capped
+  // The reviewer's case: Fireball taken alone, then a second level 3 spell - refused; Shatter fits.
+  CHECK_EQ(EvocationSavantFits({bolt}, 1, 5, 1), false);
+  CHECK_EQ(EvocationSavantFits({shatter}, 1, 5, 1), true);
+  CHECK_EQ(EvocationSavantFits({shatter, missile}, 1, 5, 1), true);
+  CHECK_EQ(EvocationSavantFits({bolt}, 1, 5), true);  // a low one taken: the level 3 pick still open
+  CHECK_EQ(BookPickFits({}, bolt, 0, 1, 5, 1), false);
+  CHECK_EQ(BookPickFits({}, missile, 0, 1, 5, 1), true);
+  CHECK_EQ(SplitBookPicks({bolt, missile}, 0, 1, 5, 1).savant == std::vector<int>({107}), true);
+  // The record's second count: the Savant picks above level 2.
+  CHECK_EQ(EvocationSavantHigh({fireball, missile, shatter}, {58, 107}), 1);
+  CHECK_EQ(EvocationSavantHigh({fireball, bolt, missile}, {107}), 0);
+  CHECK_EQ(EvocationSavantHigh({fireball, bolt}, {58, 20}), 2);
+  CHECK_EQ(EvocationSavantHigh({shatter}, {115}), 0);
+}
+
 TEST(WizardRegularBookRoom) {
   CHECK_EQ(RegularBookRoom(3, 0, 8), 2);   // Wizard 2 -> 3: two regular picks
   CHECK_EQ(RegularBookRoom(3, 2, 12), 0);  // 10 regular and the two Savant picks
