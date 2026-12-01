@@ -1703,21 +1703,21 @@ New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 Then step aside until the orc is in plain view, and cast Scorching Ray at it again.","Behind the statue: the cast goes through; each fire beam flies past the orc, not into it; no damage.
 Log: one 'cover: ... refused - Total Cover (...)' line per ray.
 In plain view: hits strike the orc with a fire burst; any rolled miss's beam goes past it.",,2026-11-30,2026-11-30,game,#201
-WF-1,Open,#47,!features lists the Wizard and the Evoker (Wizard 6),0.100.0,"Install 0.100.0.
+WF-1,Passed,#47,!features lists the Wizard and the Evoker (Wizard 6),0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test evokerwizard (a Wizard 6)",Type !features,"First line: 'nwn5e: Wizard 6 - Evoker'.
 Rows from 1 Spellcasting to 6 Sculpt Spells (subclass), nothing past 6.
-Evocation Savant, Potent Cantrip and Sculpt Spells read 'built: ...'.",,2026-11-30,,game,"#47 builds 1c, 1d"
-WF-2,Open,#47,"A saved specialist: NWN's Wizard feats off, a generalist (Wizard 3)",0.100.0,"Install 0.100.0.
+Evocation Savant, Potent Cantrip and Sculpt Spells read 'built: ...'.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+WF-2,Passed,#47,"A saved specialist: NWN's Wizard feats off, a generalist (Wizard 3)",0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test specialistwizard (a Wizard 3 made a Necromancer with Summon Familiar and Scribe Scroll)","Wait 2 seconds.
 Read the chat.
 Open your character sheet - Feats.","Chat: 'nwn5e: NWN's Scribe Scroll and Summon Familiar aren't 2024 class features - removed (2024 rules). !features lists yours.'
 The sheet lists neither feat.
-Log: 'features: ... Wizard - a specialist (Necromancy) made a generalist (no opposition school, #47 1c)'.",,2026-11-30,,game,"#47 builds 1c, 1d"
-WF-3,Open,#47,A saved specialist's level-up offers its old opposition school (Wizard 3 to 4),0.100.0,"Install 0.100.0.
+Log: 'features: ... Wizard - a specialist (Necromancy) made a generalist (no opposition school, #47 1c)'.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+WF-3,Passed,#47,A saved specialist's level-up offers its old opposition school (Wizard 3 to 4),0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test specialistwizard (a Wizard 3 Necromancer - Illusion was its opposition school; a level-up waits)","Wait 2 seconds.
@@ -1727,8 +1727,8 @@ Look at its level 1 tab.
 Look at its level 2 tab.
 Pick two spells and finish the level-up.","Level 1 offers Color Spray and Disguise Self (Illusion).
 Level 2 offers Invisibility (Illusion).
-The level-up goes through.",,2026-11-30,,game,"#47 builds 1c, 1d"
-WF-4,Open,#47,Find Familiar works without NWN's Summon Familiar feat (Wizard 5),0.100.0,"Install 0.100.0.
+The level-up goes through.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+WF-4,Passed,#47,Find Familiar works without NWN's Summon Familiar feat (Wizard 5),0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test familiarwizard (a Wizard 5 with Find Familiar prepared)","Wait 2 seconds.
@@ -1736,29 +1736,29 @@ Open your radial - Spells - Wizard - Level 1 - Find Familiar.
 Pick a form, a kind and a slot level.
 Wait for the casting to end.","A familiar of that form appears next to you.
 The radial has no Summon Familiar entry.
-Log: 'familiar: ...' with no 'no familiar' line.",,2026-11-30,,game,"#47 builds 1c, 1d"
-PC-1,Open,#47,"Potent Cantrip: a missed Fire Bolt still burns, for half (Wizard 6)",0.100.0,"Install 0.100.0.
+Log: 'familiar: ...' with no 'no familiar' line.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+PC-1,Passed,#47,"Potent Cantrip: a missed Fire Bolt still burns, for half (Wizard 6)",0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test evokerwizard (a Wizard 6)
 !spawn nw_orcb","Cast Fire Bolt at the orc (radial - Spells - Wizard - Cantrips) until one misses.
 Read the combat log.","On the miss the orc still takes Fire damage.
-Log: 'cantrips: ... the attack missed it: Potent Cantrip, N damage (half of M), no rider (#47)'.",,2026-11-30,,game,"#47 builds 1c, 1d"
-PC-2,Open,#47,Potent Cantrip: a missed Ray of Frost has no slow (Wizard 6),0.100.0,"Install 0.100.0.
+Log: 'cantrips: ... the attack missed it: Potent Cantrip, N damage (half of M), no rider (#47)'.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+PC-2,Passed,#47,Potent Cantrip: a missed Ray of Frost has no slow (Wizard 6),0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test evokerwizard (a Wizard 6)
 !spawn nw_orcb","Cast Ray of Frost at the orc until one misses.
 Watch the orc walk.","On the miss it takes Cold damage.
 It isn't slowed (a hit slows it).
-Log: '... Potent Cantrip ... no rider'.",,2026-11-30,,game,"#47 builds 1c, 1d"
-PC-3,Open,#47,"Potent Cantrip: Acid Splash on a successful save, for half (Wizard 6)",0.100.0,"Install 0.100.0.
+Log: '... Potent Cantrip ... no rider'.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+PC-3,Passed,#47,"Potent Cantrip: Acid Splash on a successful save, for half (Wizard 6)",0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test evokerwizard (a Wizard 6)
 !spawn nw_orcb",Cast Acid Splash at the orc until it saves.,"On the save it still takes Acid damage.
-Log: '... saved against it: Potent Cantrip, N damage (half of M)'.",,2026-11-30,,game,"#47 builds 1c, 1d"
-SS-1,Open,#47,Sculpt Spells: Fireball spares your allies (Wizard 6),0.100.0,"Install 0.100.0.
+Log: '... saved against it: Potent Cantrip, N damage (half of M)'.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+SS-1,Passed,#47,Sculpt Spells: Fireball spares your allies (Wizard 6),0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test evokerwizard (a Wizard 6)
@@ -1768,16 +1768,16 @@ New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 Cast Fireball (radial - Spells - Wizard - Level 3) at the group, with all three inside.
 Read the combat log.","The enemy orc saves and takes Fire damage.
 The two allies roll no save and take no damage.
-Log: 'spells2024: ... Fireball ... 0x... sculpted - no save, no damage' twice.",,2026-11-30,,game,"#47 builds 1c, 1d"
-SS-2,Open,#47,"Sculpt Spells: a level 1 Burning Hands spares two allies, nearest first (Wizard 6)",0.100.0,"Install 0.100.0.
+Log: 'spells2024: ... Fireball ... 0x... sculpted - no save, no damage' twice.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+SS-2,Passed,#47,"Sculpt Spells: a level 1 Burning Hands spares two allies, nearest first (Wizard 6)",0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test evokerwizard (a Wizard 6)
 !spawn nw_orcb ally three times","Stand the three allies in front of you, one farther than the others.
 Cast Burning Hands (radial - Spells - Wizard - Level 1) at them, all three in the cone.","The two nearest take no damage and roll no save.
 The farthest rolls its save and takes Fire damage.
-Log: two 'sculpted' lines in the Burning Hands line.",,2026-11-30,,game,"#47 builds 1c, 1d"
-SS-3,Open,#47,Sculpt Spells: Lightning Bolt through an ally (Wizard 6),0.100.0,"Install 0.100.0.
+Log: two 'sculpted' lines in the Burning Hands line.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+SS-3,Passed,#47,Sculpt Spells: Lightning Bolt through an ally (Wizard 6),0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test evokerwizard (a Wizard 6)
@@ -1785,8 +1785,8 @@ New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !spawn nw_orcb","Line up the ally in front of the enemy orc.
 Cast Lightning Bolt (radial - Spells - Wizard - Level 3) through both.","The ally takes no damage.
 The enemy orc saves and takes Lightning damage.
-Log: one 'sculpted' line.",,2026-11-30,,game,"#47 builds 1c, 1d"
-ES-1,Open,#47,Evocation Savant: the level-up to Wizard 3 adds two Evocation picks,0.100.0,"Install 0.100.0.
+Log: one 'sculpted' line.","owner, 2026-12-01: ""the rest passed""",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+ES-1,Superseded,#47,Evocation Savant: the level-up to Wizard 3 adds two Evocation picks,0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test savantwizard (a Wizard 2, a level-up waiting)","Click the level-up button.
@@ -1798,15 +1798,15 @@ After the first two picks only Evocation spells are listed.
 It ends at 12 of 12.
 The Spellbook item lists 12 spells.
 No Prepare spells window opens.
-Log: 'Evocation Savant (a level-up) - 2 free Evocation spell(s)'.",,2026-11-30,,game,"#47 builds 1c, 1d"
-ES-2,Open,#47,Evocation Savant: Evocation picks first leave the regular picks open,0.100.0,"Install 0.100.0.
+Log: 'Evocation Savant (a level-up) - 2 free Evocation spell(s)'.","owner, 2026-12-01: ""savant failed"" - retest ES-1b on 0.100.1",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+ES-2,Superseded,#47,Evocation Savant: Evocation picks first leave the regular picks open,0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test savantwizard (a Wizard 2, a level-up waiting)","Click the level-up button.
 On the Spells page pick Magic Missile and Burning Hands.
 Look at the list.","Spells of every school are still listed.
-Two more picks reach 12 of 12.",,2026-11-30,,game,"#47 builds 1c, 1d"
-ES-3,Open,#47,Evocation Savant: a Wizard 6 that owes its picks gets them in the window,0.100.0,"Install 0.100.0.
+Two more picks reach 12 of 12.","owner, 2026-12-01: ""savant failed"" - retest ES-2b on 0.100.1",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
+ES-3,Superseded,#47,Evocation Savant: a Wizard 6 that owes its picks gets them in the window,0.100.0,"Install 0.100.0.
 New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
 !go field
 !test savantwizard6 (a Wizard 6 with no Savant picks taken)","Open your radial - Prepare Spells.
@@ -1819,7 +1819,7 @@ Open Prepare Spells again.","The tab reads 'Spellbook 16 of 19' and 'Evocation S
 Non-Evocation spells and Fireball are greyed at first; Fireball becomes clickable after the two picks.
 Accept works at 19 of 19.
 Log: 3 of 3 taken.
-Reopened: no Savant line.",,2026-11-30,,game,"#47 builds 1c, 1d"
+Reopened: no Savant line.","owner, 2026-12-01: ""savant failed"" - retest ES-3b on 0.100.1",2026-11-30,2026-12-01,game,"#47 builds 1c, 1d"
 SOL-1,Open,#203,"VFX Bench Models: the Tetrahedron (4 faces) shape - its card, inside and out, Mapping",nwn5e-tools 606504b,"Close any open nwn5e Bench console.
 Start nwn5e_bench.bat (nwn5e-tools at 606504b).
 Click VFX Bench, then Models in its step bar.
@@ -1980,3 +1980,37 @@ See-through from outside: you show through its near faces.
 From inside: its inner faces show all round.
 Its edges stay sharp.
 It goes after 60 s.",,2026-12-01,,animation,#203
+ES-1b,Open,#47,Evocation Savant: the level-up to Wizard 3 adds two Evocation picks,0.100.1,"Install 0.100.1.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go field
+!test savantwizard (a Wizard 2, a level-up waiting)","Click the level-up button.
+On the Spells page pick Expeditious Retreat and Disguise Self.
+Look at the list.
+Pick Magic Missile and Shatter.
+OK.","The title starts at 'Spellbook 8 of 12'.
+After the first two picks only Evocation spells are listed.
+It ends at 12 of 12.
+The Spellbook item lists 12 spells.
+No Prepare spells window opens.
+Log: 'Evocation Savant (a level-up) - 2 free Evocation spell(s)'.",retest of ES-1 (0.100.0 failed: the page had no Savant places),2026-12-01,,game,"#47 builds 1c, 1d"
+ES-2b,Open,#47,Evocation Savant: Evocation picks first leave the regular picks open,0.100.1,"Install 0.100.1.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go field
+!test savantwizard (a Wizard 2, a level-up waiting)","Click the level-up button.
+On the Spells page pick Magic Missile and Burning Hands.
+Look at the list.","Spells of every school are still listed.
+Two more picks reach 12 of 12.",retest of ES-2 (0.100.0 failed: the page had no Savant places),2026-12-01,,game,"#47 builds 1c, 1d"
+ES-3b,Open,#47,Evocation Savant: a Wizard 6 that owes its picks gets them in the window,0.100.1,"Install 0.100.1.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go field
+!test savantwizard6 (a Wizard 6 with no Savant picks taken)","Open your radial - Prepare Spells.
+Open the Spellbook tab.
+Try to click Fireball.
+Add Magic Missile and Shatter.
+Add Fireball.
+Accept.
+Open Prepare Spells again.","The tab reads 'Spellbook 16 of 19' and 'Evocation Savant: add 3 free Evocation spells'.
+Non-Evocation spells and Fireball are greyed at first; Fireball becomes clickable after the two picks.
+Accept works at 19 of 19.
+Log: 3 of 3 taken.
+Reopened: no Savant line.",retest of ES-3 (0.100.0 failed: the page had no Savant places),2026-12-01,,game,"#47 builds 1c, 1d"
