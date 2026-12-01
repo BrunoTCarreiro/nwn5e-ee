@@ -7517,6 +7517,19 @@ the rolls and a status icon indicating how many levels of exhaustion"; then
   HideRefusedAfterASpellThisRound, ASpellGoingOffTakesTheAction; 8 of 8 mutations caught. Not changed: a spell cast
   after a combat Hide in the same round isn't held (the Hide holds swings only).
   *Accepted (owner, 2026-11-30: "accept them")*: HC-1, HC-2 passed (0.99.164).
+  *HS-4 to HS-8 and SW-13a/b passed (owner, 2026-12-01).* Their notes, answered from the 0.100.1 log, and the
+  owner's picks (2026-12-01: "go with your picks"):
+  - HS-8, "at a point the orc had the eye icon on top of them but they couldn't engage me": the orc heard the hider
+    (passive, but with a die of 20 - a search's d20 left from its fighting a moment before: the at-once check (#129)
+    reads the 6 s pass's die), so the engine counts it as detected - the eye - but can't target what it doesn't see.
+    Pick: a fresh die for the at-once check (#204), once confirmed in the engine.
+  - HS-8, "enemy characters will automatically look at you when you're nearby but they don't see you": a searching
+    enemy's glances (45-90 degrees off its facing) stay around the way it faced - toward the hider. Pick: glances
+    right round (#204).
+  - SW-13a, "what is the penalty for failing the hide action with an enemy nearby exactly?": none of its own - not
+    hidden, out of stealth mode; but the engine notices a character that isn't hiding all round within ~20 m, its
+    facing aside (the cones are for hiders), so an orc with its back turned engages at once. Pick: an issue only,
+    decided later (#205: an unaware enemy noticing a non-hider only in its cone or by noise).
 - **Light where you hide** (0.32.0; owner: "do the sensible distances, I'll add
   light queries down the line"). The !light readings (Training Halls, night,
   interior): moon ambient 58 (dim), braziers / torch brackets found lit by
