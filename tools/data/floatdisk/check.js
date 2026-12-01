@@ -559,7 +559,7 @@ check("a shape: read with its defaults, written without them", () => {
 check("a shape's errors name the field", () => {
   const bad = (s, expected) => assert.throws(() => F.readShape(s, "s"), expected);
   const one = (o) => Object.assign({ type: "dome", radius: 1 }, o);
-  bad({ type: "cube", radius: 1 }, /^Error: s\.type: dome/);
+  bad({ type: "prism", radius: 1 }, /^Error: s\.type: dome/);  // (PS: a cube is a shape now)
   for (const radius of [0, 101]) bad(one({ radius }), /^Error: s\.radius: a number from 0\.05 to 100 \(metres\)$/);
   bad({ type: "dome" }, /^Error: s\.radius: a number from 0\.05 to 100 \(metres\)$/);
   bad(one({ height: 0.04 }), /^Error: s\.height: a number from 0\.05 to 100 \(metres\)$/);
@@ -836,14 +836,15 @@ function poleAt(m, p, v, around = 1) {
 }
 const zsOf = (m) => m.verts.filter((_, i) => i % 3 === 2);
 
-check("the other shapes: six types, their labels and fields; a sphere's, a cylinder's and a cone's height twice the radius, a cylinder's top its radius, a flat one's none, a ring's inner 0.85 of it", () => {
-  assert.deepStrictEqual(F.SHAPE_TYPES, ["dome", "sphere", "cylinder", "cone", "disc", "ring"]);
-  assert.deepStrictEqual(F.SHAPE_LABELS, { dome: "Dome (half sphere)", sphere: "Sphere", cylinder: "Cylinder (open)", cone: "Cone (point up)",
+check("the other shapes: six types (PS: the solids after them), their labels and fields; a sphere's, a cylinder's and a cone's height twice the radius, a cylinder's top its radius, a flat one's none, a ring's inner 0.85 of it", () => {
+  assert.deepStrictEqual(F.SHAPE_TYPES.slice(0, 6), ["dome", "sphere", "cylinder", "cone", "disc", "ring"]);
+  const six = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !F.SHAPE_SOLIDS.includes(k)));  // the solids': the PS checks
+  assert.deepStrictEqual(six(F.SHAPE_LABELS), { dome: "Dome (half sphere)", sphere: "Sphere", cylinder: "Cylinder (open)", cone: "Cone (point up)",
     disc: "Disc (flat, on the ground)", ring: "Ring (flat band)" });
-  assert.deepStrictEqual(F.SHAPE_KEYS, ["type", "radius", "height", "inner", "top", "segments", "sides", "mapping", "repeat_around", "repeat_up", "colour", "alpha", "glow",
+  assert.deepStrictEqual(F.SHAPE_KEYS, ["type", "radius", "height", "inner", "top", "sits", "segments", "sides", "mapping", "repeat_around", "repeat_up", "colour", "alpha", "glow",
     "texture", "blend", "look", "colour_in"]);
   const solid = ["radius", "height", "segments", "sides"];
-  assert.deepStrictEqual(F.SHAPE_FIELDS, { dome: solid, sphere: solid, cylinder: ["radius", "top", "height", "segments", "sides"], cone: solid,
+  assert.deepStrictEqual(six(F.SHAPE_FIELDS), { dome: solid, sphere: solid, cylinder: ["radius", "top", "height", "segments", "sides"], cone: solid,
     disc: ["radius", "segments", "sides"], ring: ["radius", "inner", "segments", "sides"] });
   assert.deepStrictEqual(F.SHAPE_FLAT, ["disc", "ring"]);
   assert.deepStrictEqual(F.SHAPE_INFO.inner, { label: "Inner radius (m)", min: 0.01, max: 100, step: 0.05 });
@@ -872,7 +873,7 @@ check("the other shapes: six types, their labels and fields; a sphere's, a cylin
   assert.throws(() => F.readShape({ type: "disc", radius: 1, height: 1 }, "s"), (e) => e.message === `s.height: not a disc's - ${keys}`);
   assert.throws(() => F.readShape({ type: "ring", radius: 1, height: 1 }, "s"), /^Error: s\.height: not a ring's - type, radius, inner, segments, /);
   for (const type of ["dome", "sphere", "cylinder", "cone", "disc"]) assert.throws(() => F.readShape({ type, radius: 1, inner: 0.5 }, "s"), new RegExp(`^Error: s\\.inner: not a ${type}'s - `));
-  assert.throws(() => F.readShape({ type: "cube", radius: 1 }, "s"), (e) => e.message === "s.type: dome, sphere, cylinder, cone, disc or ring");
+  assert.throws(() => F.readShape({ type: "prism", radius: 1 }, "s"), /^Error: s\.type: dome, sphere, cylinder, cone, disc, ring, /);
 });
 check("a sphere: 1118 vertices and 1920 triangles, the inside first, its lowest point at 0, v from the bottom pole", () => {
   const m = twoSided("sphere", 559, 960, (x) => normals(x, [0, 0, 1])), model = shapeOf("sphere");
@@ -1163,6 +1164,293 @@ check("TR in a page: the same Top radius, flared and leaning meshes", () => {
     const s = Object.assign({ type: "cylinder", radius: 1 }, o);
     assert.deepStrictEqual(P.shapeModel(P.readShape(s, "s")), F.shapeModel(F.readShape(s, "s")), JSON.stringify(o));
     assert.deepStrictEqual(P.cleanShape(P.readShape(s, "s")), F.cleanShape(F.readShape(s, "s")), JSON.stringify(o));
+  }
+});
+
+// --- PS: the five Platonic solids (2026-12-01, #203; the owner: "the 5 Platonic solids", Q2 "Both?", Q3 "A") ----------
+// A solid's Radius is the sphere round it (its corners on it); it rests on a face at z 0, its middle over the point (Sits
+// Centred) or its back on the point, the rest forward (+y: Sits Ahead). Each face its own vertices, fanned from its middle,
+// in a smoothing group none of its neighbours share; both sides, the inside first. [faces, a face's corners, the corners,
+// height / R, volume / R^3].
+const S3 = Math.sqrt(3), S5 = Math.sqrt(5), IN12 = Math.sqrt((5 + 2 * S5) / 15);  // a dodecahedron's and an icosahedron's inradius / R
+const SOLIDS = {
+  tetrahedron: [4, 3, 4, 4 / 3, (8 * S3) / 27],
+  cube: [6, 4, 8, 2 / S3, 8 / (3 * S3)],
+  octahedron: [8, 3, 6, 2 / S3, 4 / 3],
+  dodecahedron: [12, 5, 20, 2 * IN12, ((15 + 7 * S5) / 4) * (4 / (S3 * (1 + S5))) ** 3],
+  icosahedron: [20, 3, 12, 2 * IN12, ((5 * (3 + S5)) / 12) * (4 / Math.sqrt(10 + 2 * S5)) ** 3],
+};
+const SOLID_TYPES = Object.keys(SOLIDS);
+// Pinned: the six types as anim 1cf2cfab gave them, before the solids - [shape, its model's sha256 (shapeModel's JSON:
+// meshLines writes the .mdl from it), its written shape, its soft texture name, its read keys].
+const BEFORE_SOLIDS = [
+  [{ type: "dome", radius: 4.57 }, "4026952251fa643a78d6e95a176ea0a773a65a2ceeba84cd7281230fff7094e1", '{"type":"dome","radius":4.57}', "n5s_8c757fb28f99",
+    "type,radius,height,segments,sides,mapping,repeat_around,repeat_up,colour,alpha,glow,texture,blend,look,colour_in"],
+  [{ type: "sphere", radius: 1, blend: "additive" }, "da6f1ba5e1c78cd213b4f9098ff1914ec6d1817b7483cbc9e23923f01303c009", '{"type":"sphere","radius":1,"blend":"additive"}',
+    "n5s_617b220c1144", "type,radius,height,segments,sides,mapping,repeat_around,repeat_up,colour,alpha,glow,texture,blend,look,colour_in"],
+  [{ type: "cylinder", radius: 1, top: 1.17, height: 0.6, segments: 36 }, "da5a113bdcbf08014bb28f15e44110a078b3dcf455f6f637026667538a417152",
+    '{"type":"cylinder","radius":1,"height":0.6,"top":1.17,"segments":36}', "n5s_8c757fb28f99",
+    "type,radius,height,top,segments,sides,mapping,repeat_around,repeat_up,colour,alpha,glow,texture,blend,look,colour_in"],
+  [{ type: "cone", radius: 2, sides: "outside", mapping: "above" }, "7f3d96cf3da714e884fa26650d971bd8b50c3e44ba6bcf6645b9f63bbc49bcad",
+    '{"type":"cone","radius":2,"sides":"outside","mapping":"above"}', "n5s_8c757fb28f99",
+    "type,radius,height,segments,sides,mapping,repeat_around,repeat_up,colour,alpha,glow,texture,blend,look,colour_in"],
+  [{ type: "disc", radius: 1.5, texture: "fxpa_symbl_001", repeat_around: 3 }, "9caf74771d4f4a644954814cf84776e1d2a249ea11b9666bddcab988dea27b7b",
+    '{"type":"disc","radius":1.5,"repeat_around":3,"texture":"fxpa_symbl_001"}', "n5s_8c757fb28f99",
+    "type,radius,segments,sides,mapping,repeat_around,repeat_up,colour,alpha,glow,texture,blend,look,colour_in"],
+  [{ type: "ring", radius: 3, inner: 2, texture: "none", alpha: 1, segments: 48 }, "40ba26465b141c49b54034b35561089ede8d2f684637558bc3263f3fd5dcf70a",
+    '{"type":"ring","radius":3,"inner":2,"segments":48,"alpha":1,"texture":"none"}', "n5s_8c757fb28f99",
+    "type,radius,inner,segments,sides,mapping,repeat_around,repeat_up,colour,alpha,glow,texture,blend,look,colour_in"],
+];
+// A solid's polygon faces as its mesh has them: each face's triangles (fanned from its middle) are consecutive and their
+// count is the face's corners, so [face index of each triangle] from SOLIDS.
+const faceOfTriangle = (type) => { const [faces, k] = SOLIDS[type]; return Array.from({ length: faces * k }, (_, t) => Math.floor(t / k)); };
+// Each triangle's normal (b - a) x (c - a), unit length.
+function unitNormals(m, from, to) {
+  const out = [];
+  for (let f = from; f < to; f++) {
+    const [a, b, c] = [0, 1, 2].map((k) => vertOf(m, m.faces[3 * f + k]));
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n);
+    out.push(n.map((x) => x / l));
+  }
+  return out;
+}
+check("PS: the five solids - their types after the six, labels and fields (Radius, Sits, Sides); Sits' key after top, Centred by default and never written, Ahead written; no height or smoothness; another type's key refused, and Sits on any other type", () => {
+  assert.deepStrictEqual(F.SHAPE_TYPES, ["dome", "sphere", "cylinder", "cone", "disc", "ring", ...SOLID_TYPES]);
+  assert.deepStrictEqual(F.SHAPE_SOLIDS, SOLID_TYPES);
+  assert.deepStrictEqual(SOLID_TYPES.map((t) => F.SHAPE_LABELS[t]), ["Tetrahedron (4 faces)", "Cube (6 faces)", "Octahedron (8 faces)", "Dodecahedron (12 faces)",
+    "Icosahedron (20 faces)"]);
+  for (const t of SOLID_TYPES) assert.deepStrictEqual(F.SHAPE_FIELDS[t], ["radius", "sits", "sides"], t);
+  assert.strictEqual(F.SHAPE_KEYS.indexOf("sits"), F.SHAPE_KEYS.indexOf("top") + 1);
+  assert.deepStrictEqual(F.SHAPE_INFO.sits, { label: "Sits", choices: [["centred", "Centred: round its point"], ["ahead", "Ahead: its back on its point, the rest forward"]],
+    title: "Where it sits from the part's point: round it, or its back on it and the rest forward (+y, the way the part faces)" });
+  assert.strictEqual(F.SHAPE_INFO.radius.title, "From its middle to its rim; a solid's (Tetrahedron to Icosahedron) to its corners, the sphere round it");
+  for (const t of SOLID_TYPES) {
+    const d = F.shapeDefaults(t, 1.5);
+    const { segments, ...look } = LOOK;  // no Smoothness: its faces are its faces
+    assert.deepStrictEqual(d, Object.assign({ type: t, radius: 1.5, sits: "centred" }, look), t);
+    assert.deepStrictEqual(Object.keys(d), ["type", "radius", "sits", ...Object.keys(look)], t);
+    assert.deepStrictEqual(F.readShape({ type: t, radius: 1.5 }, "s"), d, t);
+    assert.deepStrictEqual(F.cleanShape(d), { type: t, radius: 1.5 }, t);
+    assert.deepStrictEqual(F.cleanShape(F.readShape({ type: t, radius: 1.5, sits: "centred" }, "s")), { type: t, radius: 1.5 }, t);
+    const ahead = F.cleanShape(F.readShape({ type: t, radius: 1.5, sides: "outside", sits: "ahead" }, "s"));
+    assert.deepStrictEqual(ahead, { type: t, radius: 1.5, sits: "ahead", sides: "outside" }, t);
+    assert.deepStrictEqual(Object.keys(ahead), ["type", "radius", "sits", "sides"], t);
+    for (const k of ["height", "segments", "inner", "top"]) {
+      assert.throws(() => F.readShape({ type: t, radius: 1, [k]: 1 }, "s"),
+        (e) => e.message === `s.${k}: not a ${t}'s - type, radius, sits, sides, mapping, repeat_around, repeat_up, colour, alpha, glow, texture, blend, look or colour_in`, `${t} ${k}`);
+    }
+    for (const sits of ["forward", "", null, 1]) {
+      assert.throws(() => F.readShape({ type: t, radius: 1, sits }, "s"), (e) => e.message === "s.sits: centred or ahead", `${t} ${sits}`);
+    }
+    assert.strictEqual(F.partLabel(F.readPart({ shape: { type: t, radius: 2 }, at: [0, 0, 0] }, "p", BASE)), `${t} 2 m`);
+  }
+  for (const type of ["dome", "sphere", "cylinder", "cone", "disc", "ring"]) {
+    assert.throws(() => F.readShape({ type, radius: 1, sits: "ahead" }, "s"), new RegExp(`^Error: s\\.sits: not a ${type}'s - `), type);
+    assert.ok(!("sits" in F.shapeDefaults(type, 1)), type);
+  }
+  assert.throws(() => F.readShape({ type: "prism", radius: 1 }, "s"),
+    (e) => e.message === "s.type: dome, sphere, cylinder, cone, disc, ring, tetrahedron, cube, octahedron, dodecahedron or icosahedron");
+});
+check("PS: the six types before the solids, byte for byte - their models (pinned: anim 1cf2cfab's), written shapes, soft texture names and read keys", () => {
+  for (const [s, model, written, soft, keys] of BEFORE_SOLIDS) {
+    const shape = F.readShape(s, "s");
+    assert.strictEqual(sha256(JSON.stringify(F.shapeModel(shape))), model, JSON.stringify(s));
+    assert.strictEqual(JSON.stringify(F.cleanShape(shape)), written, JSON.stringify(s));
+    assert.strictEqual(F.shapeTextureName(shape), soft, JSON.stringify(s));
+    assert.strictEqual(Object.keys(shape).join(","), keys, JSON.stringify(s));
+  }
+});
+check("PS: each solid (radius 1.5) - its faces fanned from their middles, every corner on the sphere round it, resting on a face at z 0, its middle over the point; both sides, the inside first facing in, the outside out (per face and by signed volume)", () => {
+  const R = 1.5;
+  for (const [t, [faces, k, corners, height, volume]] of Object.entries(SOLIDS)) {
+    const model = shapeOf(t, { radius: R }), m = model.meshes[0], tris = faces * k, count = 3 * tris;
+    assert.deepStrictEqual([model.meshes.length, m.name], [1, t]);
+    assert.deepStrictEqual([m.verts.length / 3, m.tverts.length / 2, m.faces.length / 3], [2 * count, 2 * count, 2 * tris], t);
+    // Each triangle its own three vertices: the inside's 0.. count, the outside's after (the same positions and UVs).
+    assert.deepStrictEqual(m.faces.slice(3 * tris), Array.from({ length: count }, (_, i) => count + i), t);
+    assert.deepStrictEqual(m.verts.slice(0, 3 * count), m.verts.slice(3 * count), t);
+    assert.deepStrictEqual(m.tverts.slice(0, 2 * count), m.tverts.slice(2 * count), t);
+    rounded(m);
+    noNegativeZero(model);
+    // Its height, its box and its middle: the corners' least z 0 (a face), greatest the height; centred on x 0 y 0.
+    const h = F.round(height * R), zc = h - R * (t === "tetrahedron" ? 1 : height / 2);
+    const xs = [], ys = [], zs = [];
+    for (let i = count; i < 2 * count; i++) { const [x, y, z] = vertOf(m, i); xs.push(x); ys.push(y); zs.push(z); }
+    near(Math.min(...zs), 0, 1e-5);
+    near(Math.max(...zs), h, 1e-5);
+    assert.deepStrictEqual([model.lo[2], model.hi[2]], [0, h], t);
+    assert.deepStrictEqual([model.lo[0], model.lo[1], model.hi[0], model.hi[1]].map(F.round),
+      [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(F.round), `${t} box`);
+    // The corners (the fans' outer vertices): `corners` distinct points, each R from its middle (0, 0, zc).
+    const ring = new Set();
+    for (let tri = 0; tri < tris; tri++) {
+      for (const i of [count + 3 * tri + 1, count + 3 * tri + 2]) {
+        const [x, y, z] = vertOf(m, i);
+        near(Math.hypot(x, y, z - zc), R, 1e-4);
+        ring.add([x, y, z].map((c) => c.toFixed(3)).join(" "));
+      }
+    }
+    assert.strictEqual(ring.size, corners, `${t} corners`);
+    const mid = [...ring].map((p) => p.split(" ").map(Number)).reduce((s, p) => s.map((c, j) => c + p[j] / corners), [0, 0, 0]);
+    [0, 0, zc].forEach((c, j) => near(mid[j], c, 1e-3));
+    // Flat faces: a face's triangles share one normal, pointing away from the middle outside, towards it inside.
+    const nOut = unitNormals(m, tris, 2 * tris), nIn = unitNormals(m, 0, tris), of = faceOfTriangle(t);
+    for (let tri = 0; tri < tris; tri++) {
+      const first = of.indexOf(of[tri]);
+      nOut[tri].forEach((c, j) => near(c, nOut[first][j], 1e-3));
+      nIn[tri].forEach((c, j) => near(c, -nOut[tri][j], 1e-3));
+    }
+    normals(m, [0, 0, zc]).forEach((d, tri) => assert.ok(tri < tris ? d < 0 : d > 0, `${t}: triangle ${tri} faces ${d < 0 ? "in" : "out"}`));
+    near(signedVolume(m, tris, 2 * tris), volume * R ** 3, 1e-3);
+    near(signedVolume(m, 0, tris), -volume * R ** 3, 1e-3);
+    // Its bottom face on the ground facing down, the back edge of it parallel to x (its two corners at the least y).
+    const bottom = nOut.findIndex((n) => n[2] < -0.999);
+    assert.ok(bottom >= 0, `${t}: no face down`);
+    const ground = [...ring].map((p) => p.split(" ").map(Number)).filter(([, , z]) => Math.abs(z) < 1e-3), back = Math.min(...ground.map(([, y]) => y));
+    const atBack = ground.filter(([, y]) => Math.abs(y - back) < 1e-3);
+    assert.ok(atBack.length >= 2, `${t}: ${atBack.length} bottom corners at its back`);
+    // Outside only: one side, every triangle out, the same volume.
+    const out = shapeOf(t, { radius: R, sides: "outside" }).meshes[0];
+    assert.deepStrictEqual([out.verts.length / 3, out.faces.length / 3], [count, tris], t);
+    normals(out, [0, 0, zc]).forEach((d, tri) => assert.ok(d > 0, `${t} outside only: triangle ${tri} faces in`));
+    near(signedVolume(out, 0, tris), volume * R ** 3, 1e-3);
+  }
+});
+check("PS: hard edges - each face in smoothing groups of its own: neighbouring faces share no bit, the inside's each its outside's doubled, a face's triangles alike; outside only the outside's", () => {
+  for (const t of SOLID_TYPES) {
+    const m = shapeOf(t).meshes[0], tris = m.faces.length / 6, of = faceOfTriangle(t), count = 3 * tris;
+    const outside = m.groups.slice(tris), inside = m.groups.slice(0, tris);
+    assert.deepStrictEqual(inside, outside.map((g) => 2 * g), t);
+    // Each a single bit, the outside's at even places (1, 4, 16 ...), the inside's the odd ones above them.
+    outside.forEach((g) => assert.ok(Number.isInteger(Math.log2(g)) && Math.log2(g) % 2 === 0 && g < 2 ** 16, `${t}: group ${g}`));
+    outside.forEach((g, tri) => assert.strictEqual(outside[of.indexOf(of[tri])], g, `${t}: triangle ${tri}'s group`));
+    // Neighbours: faces sharing two corners (by position) - their groups share no bit (all groups single bits: unequal).
+    const cornersOf = new Map();
+    for (let tri = 0; tri < tris; tri++) {
+      for (const i of [count + 3 * tri + 1, count + 3 * tri + 2]) {
+        const key = vertOf(m, i).map((c) => c.toFixed(3)).join(" ");
+        if (!cornersOf.has(of[tri])) cornersOf.set(of[tri], new Set());
+        cornersOf.get(of[tri]).add(key);
+      }
+    }
+    const faceIds = [...cornersOf.keys()];
+    let pairs = 0;
+    for (const a of faceIds) for (const b of faceIds) {
+      if (a >= b) continue;
+      const shared = [...cornersOf.get(a)].filter((p) => cornersOf.get(b).has(p)).length;
+      if (shared === 2) {
+        pairs++;
+        const ga = outside[of.indexOf(a)], gb = outside[of.indexOf(b)];
+        assert.strictEqual(ga & gb, 0, `${t}: faces ${a} and ${b} share a group bit`);
+        assert.strictEqual((ga | gb) & inside.reduce((s, g) => s | g, 0), 0, `${t}: an outside group is an inside one`);
+      }
+    }
+    assert.strictEqual(pairs, { tetrahedron: 6, cube: 12, octahedron: 12, dodecahedron: 30, icosahedron: 30 }[t], `${t}: its edges`);
+    assert.deepStrictEqual(shapeOf(t, { sides: "outside" }).meshes[0].groups, outside, t);
+  }
+});
+check("PS: a solid's UVs - Wrapped: u round it from +x (no triangle across the seam), v from the ground (0) to its top (1), times the repeats; From above: laid on from overhead from its widest reach, every UV within [0, 1], the repeats not applied", () => {
+  for (const t of SOLID_TYPES) {
+    const model = shapeOf(t), m = model.meshes[0], count = m.verts.length / 6, h = model.hi[2];
+    for (let i = count; i < 2 * count; i++) {
+      const [x, y, z] = vertOf(m, i), [u, v] = uvOf(m, i);
+      near(v, z / h, 1e-5);
+      if (Math.hypot(x, y) > 1e-4) {
+        const angle = ((Math.atan2(y, x) / (2 * Math.PI)) % 1 + 1) % 1, off = Math.abs(u - angle);
+        assert.ok(Math.min(off, Math.abs(off - 1)) <= 1e-4, `${t}: vertex ${i} u ${u} at ${angle}`);
+      }
+    }
+    for (let tri = 0; tri < count / 3; tri++) {
+      const us = [0, 1, 2].map((k) => uvOf(m, count + 3 * tri + k)[0]);
+      assert.ok(Math.max(...us) - Math.min(...us) <= 0.5 + 1e-6, `${t}: triangle ${tri} spans u ${us}`);
+      assert.ok(us.every((u) => u >= 0 && u <= 2), `${t}: triangle ${tri} u ${us}`);
+    }
+    const rep = shapeOf(t, { repeat_around: 3, repeat_up: 2 }).meshes[0];
+    rounded(rep);
+    m.tverts.forEach((c, i) => near(rep.tverts[i], c * (i % 2 ? 2 : 3), 1e-4));
+    assert.deepStrictEqual([rep.verts, rep.faces, rep.groups], [m.verts, m.faces, m.groups], t);
+    const above = shapeOf(t, { mapping: "above" }), a = above.meshes[0];
+    rounded(a);
+    noNegativeZero(above);
+    const reach = Math.max(...a.verts.filter((_, i) => i % 3 !== 2).map(Math.abs));
+    for (let i = 0; i < a.verts.length / 3; i++) {
+      const [x, y] = vertOf(a, i), [u, v] = uvOf(a, i);
+      near(u, 0.5 + x / (2 * reach), 1e-5);
+      near(v, 0.5 + y / (2 * reach), 1e-5);
+    }
+    assert.ok(a.tverts.every((c) => c >= 0 && c <= 1), `${t}: From above past [0, 1]`);
+    assert.ok(a.tverts.some((c) => c === 0 || c === 1), `${t}: From above doesn't reach the picture's edge`);
+    assert.deepStrictEqual(shapeOf(t, { mapping: "above", repeat_around: 3, repeat_up: 2 }), above, t);
+  }
+});
+check("PS: Sits Ahead - the same solid moved forward, its back on the point (its least y 0): the same faces, groups and UVs (Wrapped and From above), its box moved with it", () => {
+  for (const t of SOLID_TYPES) {
+    for (const mapping of ["wrap", "above"]) {
+      const c = shapeOf(t, { radius: 2, mapping }), a = shapeOf(t, { radius: 2, mapping, sits: "ahead" }), mc = c.meshes[0], ma = a.meshes[0];
+      const shift = -c.lo[1];
+      assert.ok(shift > 0, t);
+      assert.strictEqual(a.lo[1], 0, t);
+      near(a.hi[1], c.hi[1] + shift, 2e-5);  // (each rounded to 0.00001)
+      assert.deepStrictEqual([a.lo[0], a.lo[2], a.hi[0], a.hi[2]], [c.lo[0], c.lo[2], c.hi[0], c.hi[2]], t);
+      assert.deepStrictEqual([ma.faces, ma.groups, ma.tverts], [mc.faces, mc.groups, mc.tverts], `${t} ${mapping}`);
+      for (let i = 0; i < mc.verts.length; i++) near(ma.verts[i], mc.verts[i] + (i % 3 === 1 ? shift : 0), 2e-5);
+      assert.strictEqual(Math.min(...ma.verts.filter((_, i) => i % 3 === 1)), 0, t);
+      rounded(ma);
+      noNegativeZero(a);
+    }
+  }
+});
+check("PS: placed (placePart) - a solid's axis on the part's point (a tetrahedron's top over it, not its footprint's middle), Ahead its back on it, turned and tilted with the part; a model without an anchor by its footprint as before", () => {
+  const placed = (shape, o) => {
+    const part = F.readPart(Object.assign({ shape, at: [1, 2, 0.5] }, o), "p", BASE);
+    return F.placePart(part, F.shapeModel(part.source.shape), 0, 0.25, "j").meshes[0];
+  };
+  const pointsOf = (m) => Array.from({ length: m.verts.length / 3 }, (_, i) => vertOf(m, i));
+  for (const t of SOLID_TYPES) {
+    const model = shapeOf(t, { radius: 2 });
+    assert.deepStrictEqual(model.anchor, [0, 0], t);
+    assert.deepStrictEqual(shapeOf(t, { radius: 2, sits: "ahead" }).anchor, [0, 0], t);
+    // Centred: its model moved by at, its lowest point at the floor + at.z.
+    const c = placed({ type: t, radius: 2 });
+    pointsOf(c).forEach((p, i) => [1, 2, 0.75].forEach((d, k) => near(p[k], vertOf(model.meshes[0], i)[k] + d, 2e-5)));
+    // Ahead, turned 90 (counter-clockwise: forward is -x): its back on the point, the rest towards -x, centred across.
+    const a = pointsOf(placed({ type: t, radius: 2, sits: "ahead" }, { turn: 90 }));
+    near(Math.max(...a.map((p) => p[0])), 1, 2e-5);
+    near((Math.min(...a.map((p) => p[1])) + Math.max(...a.map((p) => p[1]))) / 2, 2, 2e-5);
+    near(Math.min(...a.map((p) => p[2])), 0.75, 2e-5);
+  }
+  // A tetrahedron's top over the point (its footprint's middle isn't: its box runs further forward than back).
+  const top = pointsOf(placed({ type: "tetrahedron", radius: 2 })).reduce((p, q) => (q[2] > p[2] ? q : p));
+  near(top[0], 1, 2e-5);
+  near(top[1], 2, 2e-5);
+  // Tilted 90 about x: the anchor tilted with it stays on the point.
+  const tp = pointsOf(placed({ type: "cube", radius: 2 }, { tilt: [90, 0] }));
+  near((Math.min(...tp.map((p) => p[0])) + Math.max(...tp.map((p) => p[0]))) / 2, 1, 2e-5);
+  near(Math.max(...tp.map((p) => p[1])), 2, 2e-5);  // its bottom (z 0) tilted to face +y, on the point's y
+  // A dome (no anchor): by its footprint's middle, as before.
+  const dome = shapeOf("dome", { radius: 2 });
+  assert.ok(!("anchor" in dome));
+  const d = pointsOf(placed({ type: "dome", radius: 2 }));
+  near((Math.min(...d.map((p) => p[0])) + Math.max(...d.map((p) => p[0]))) / 2, 1, 2e-5);
+});
+check("PS: a solid's look as every shape's -its material, its soft texture (the same name as a dome's of its colour and blend), see-through, Additive", () => {
+  for (const t of SOLID_TYPES) {
+    for (const o of [{}, { blend: "additive", alpha: 0.2 }, { texture: "none", alpha: 1, glow: 0.4 }, { texture: "fxpa_flame02", colour: [1, 0.5, 0] }]) {
+      const s = shapeOf(t, o), d = shapeOf("dome", o), pick = (x) => { const { name, verts, tverts, faces, groups, ...rest } = x.meshes[0]; return [rest, x.textures]; };
+      assert.deepStrictEqual(pick(s), pick(d), `${t} ${JSON.stringify(o)}`);
+    }
+  }
+});
+check("PS in a page: the same solids - fields, meshes and written shapes", () => {
+  const P = pageFloatDisk();
+  assert.deepStrictEqual([P.SHAPE_TYPES, P.SHAPE_SOLIDS, P.SHAPE_INFO.sits], [F.SHAPE_TYPES, F.SHAPE_SOLIDS, F.SHAPE_INFO.sits]);
+  for (const t of SOLID_TYPES) {
+    for (const o of [{}, { sits: "ahead", mapping: "above" }, { sides: "outside", repeat_around: 2 }]) {
+      const s = Object.assign({ type: t, radius: 1.25 }, o);
+      assert.deepStrictEqual(P.shapeModel(P.readShape(s, "s")), F.shapeModel(F.readShape(s, "s")), `${t} ${JSON.stringify(o)}`);
+      assert.deepStrictEqual(P.cleanShape(P.readShape(s, "s")), F.cleanShape(F.readShape(s, "s")), `${t} ${JSON.stringify(o)}`);
+    }
   }
 });
 

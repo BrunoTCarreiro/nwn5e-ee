@@ -186,12 +186,13 @@ A part's `tint` is a colour `[r, g, b]` (each 0-1) its textures take:
 
 ## Shapes
 
-A part's `shape` is a shape the generator makes instead of a model: `{ "type": <dome, sphere, cylinder, cone, disc or
-ring>, "radius": <m> }` and, where they differ from the defaults:
+A part's `shape` is a shape the generator makes instead of a model: `{ "type": <dome, sphere, cylinder, cone, disc,
+ring, tetrahedron, cube, octahedron, dodecahedron or icosahedron>, "radius": <m> }` and, where they differ from the
+defaults:
 
-- its own fields: `height` (a dome's the radius, a sphere's, a cylinder's and a cone's twice it; a disc and a ring have
-  none), a ring's `inner` (0.85 of the radius, to the millimetre), a cylinder's `top` (its radius), `segments` (32),
-  `sides` (`both`);
+- its own fields: `height` (a dome's the radius, a sphere's, a cylinder's and a cone's twice it; a disc, a ring and a
+  solid have none), a ring's `inner` (0.85 of the radius, to the millimetre), a cylinder's `top` (its radius), a solid's
+  `sits` (`centred`), `segments` (32; a solid has none), `sides` (`both`);
 - every type's: `mapping` (`wrap`), `repeat_around` (1), `repeat_up` (1), `colour` (`[0.6, 0.8, 1]`), `alpha` (0.35),
   `glow` (1), `texture` (`soft`).
 
@@ -218,6 +219,13 @@ radius when that changes.
   - `ring`, a flat band from its radius in to `inner` (0.01 to below the radius): a zone's edge on the ground.
   - A disc and a ring are flat: their outside is their top. Their `at` is 2 cm up in the VFX Bench's Composer, so they
     don't flicker with the ground at its own height.
+  - The five Platonic solids (#203, PS): `tetrahedron`, `cube`, `octahedron`, `dodecahedron` and `icosahedron`, closed and
+    flat-faced. `radius` is the sphere round one (its corners on it), so it fits where a sphere of that radius does; it
+    rests on a face at z 0 with an edge of that face at its back, parallel to x. `sits`: `centred` (its axis on the
+    part's `at`; a tetrahedron's top over it) or `ahead` (the middle of its back on `at`, the rest forward, +y, turning
+    with the part). Each face is fanned from its middle, each triangle with its own vertices, and each face has a
+    smoothing group of its own (one bit, never a neighbour's; the inside's twice the outside's), so its edges stay hard.
+    `wrap` goes round it by angle from +x and up it from the ground to its top; `above` is laid on from its widest reach.
 - **Its mesh:**
   - `segments` (8-96) go round it, and a dome has a quarter of that many rings up it (a sphere twice that, less one, and
     a point at each end); a cylinder, a cone, a disc and a ring have their two edges only.

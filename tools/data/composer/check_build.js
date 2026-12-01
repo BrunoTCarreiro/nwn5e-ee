@@ -1315,6 +1315,38 @@ try {
     assert.ok(fs.readFileSync(path.join(SAVED, G + ".tga")).equals(F.lookTga("greyscale", pixels, TINT)));
     assert.strictEqual(fs.readFileSync(path.join(SAVED, G + ".txi"), "latin1"), F.additiveTxi(metal.txi));
   });
+  // PS (2026-12-01, #203): the five Platonic solids through the generators with no route of their own - a placeable's
+  // model and a spell mesh's draft carry each one's mesh (both sides, each face's triangles its own vertices, the faces'
+  // smoothing groups), Sits Ahead moved forward; built again, unchanged.
+  check("PS: the five solids in a placeable's model (each face's group, both sides) and a spell mesh's draft (Sits Ahead forward); again unchanged", () => {
+    const parts = F.SHAPE_SOLIDS.map((type, i) => ({ shape: { type, radius: 0.5, repeat_up: 2 }, at: [1.2 * i - 2.4, 0, 0] }));
+    const tris = { tetrahedron: 12, cube: 24, octahedron: 24, dodecahedron: 60, icosahedron: 60 };
+    const plc = project("chksolid",{ kind: "placeable", guide: { shape: "rect", width: 6, length: 1.2, height: 0 }, placeable: THROUGH, variants: [
+      { name: "1", row: 14195, parts }] });
+    const j = ok(build(plc, ["--json"]));
+    const mdl = fs.readFileSync(path.join(FILES, j.variants[0].model + ".mdl"), "latin1").split("\r\n");
+    for (const type of F.SHAPE_SOLIDS) {
+      const model = F.shapeModel(F.readShape({ type, radius: 0.5, repeat_up: 2 }, "s")), m = model.meshes[0], n = tris[type];
+      // Its node (the generator names it j<nn>_<its type>), its vertices, then its faces with their groups.
+      const node = mdl.findIndex((l) => new RegExp(`^node trimesh j\\d\\d_${type}$`).test(l)), end = mdl.indexOf("endnode", node);
+      assert.ok(node > 0, `${type}: no mesh (${mdl.filter((l) => /^node trimesh /.test(l)).join(", ")})`);
+      const own = mdl.slice(node, end), verts = own.indexOf(`  verts ${6 * n}`), at = own.indexOf(`  faces ${2 * n}`);
+      assert.ok(verts > 0 && at > verts, `${type}: no "verts ${6 * n}" then "faces ${2 * n}"`);
+      const groups = own.slice(at + 1, at + 1 + 2 * n).map((l) => Number(l.trim().split(/\s+/)[3]));
+      assert.deepStrictEqual(groups, m.groups, type);
+    }
+    assert.ok(ok(build(plc, ["--json"])).files.every((x) => x.state === "unchanged"));
+    const spell = project("chksolm",{ kind: "spellmesh", guide: { shape: "circle", diameter: 2, height: 0 }, variants: [
+      { name: "1", parts: [{ shape: { type: "icosahedron", radius: 1, sits: "ahead", repeat_up: 2 }, at: [0, 0, 0] }] }] });
+    const s = ok(build(spell, ["--json", "--saved", SAVED]));
+    assert.deepStrictEqual([s.variants[0].meshes, s.variants[0].triangles], [1, 120]);
+    const planes = draftPlanes(path.join(SAVED, s.variants[0].model + ".vfx"));
+    assert.deepStrictEqual([planes.length, planes[0].verts.length / 3, planes[0].faces.length / 3], [1, 360, 120]);
+    const ys = planes[0].verts.filter((_, i) => i % 3 === 1);
+    near(Math.min(...ys), 0, 1e-4);
+    assert.ok(Math.max(...ys) > 1.5, `the icosahedron Ahead reaches ${Math.max(...ys)} forward`);
+    assert.ok(ok(build(spell, ["--json", "--saved", SAVED])).files.every((x) => x.state === "unchanged"));
+  });
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }

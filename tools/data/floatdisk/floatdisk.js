@@ -523,7 +523,11 @@ function placePart(part, model, index, floor, prefix, planes) {
   });
   const box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   for (const vs of turned) for (const v of vs) for (let j = 0; j < 3; j++) { box[0][j] = Math.min(box[0][j], v[j]); box[1][j] = Math.max(box[1][j], v[j]); }
-  const move = [part.at[0] - (box[0][0] + box[1][0]) / 2, part.at[1] - (box[0][1] + box[1][1]) / 2, floor + part.at[2] - box[0][2]];
+  // PS: a model naming its anchor ([x, y] in its own space: a solid's, shapeModel) has that point at at.x, at.y - scaled,
+  // tilted and turned with it - instead of its footprint's middle, so a solid Ahead keeps its back on the point.
+  const pin = Array.isArray(model.anchor) ? qrot(qz, qrot(qy, qrot(qx, [model.anchor[0] * s, model.anchor[1] * s, 0]))) : null;
+  const move = pin ? [part.at[0] - pin[0], part.at[1] - pin[1], floor + part.at[2] - box[0][2]]
+    : [part.at[0] - (box[0][0] + box[1][0]) / 2, part.at[1] - (box[0][1] + box[1][1]) / 2, floor + part.at[2] - box[0][2]];
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   let reach = 0;
   const meshes = model.meshes.map((m, k) => {
@@ -651,23 +655,33 @@ function diskTexture(disk, id = "") {
 // TR (the owner, 2026-11-18, on Elemental Shield's flame ring: "it looks like a flame texture on a truncated upside down
 // cone" - "yes" to a Top radius): a cylinder's Top radius makes it a truncated cone either way up - wider flares out,
 // narrower leans in; at its default, the Radius, the cylinder as before.
-const SHAPE_TYPES = ["dome", "sphere", "cylinder", "cone", "disc", "ring"];
+// PS (the owner, 2026-12-01, #203: "the 5 Platonic solids"; Q2 "Both?" - round the part's point or ahead of it; Q3 "A" -
+// closed, both-sided): a tetrahedron, a cube, an octahedron, a dodecahedron and an icosahedron (SHAPE_SOLIDS), flat-faced,
+// so not turned from a profile - solidSide makes their faces. Radius is the sphere round one (its corners on it); Sits
+// (centred / ahead) where it sits from the part's point. No Height or Smoothness: its faces are its faces.
+const SHAPE_SOLIDS = ["tetrahedron", "cube", "octahedron", "dodecahedron", "icosahedron"];
+const SHAPE_TYPES = ["dome", "sphere", "cylinder", "cone", "disc", "ring", ...SHAPE_SOLIDS];
 const SHAPE_LABELS = { dome: "Dome (half sphere)", sphere: "Sphere", cylinder: "Cylinder (open)", cone: "Cone (point up)", disc: "Disc (flat, on the ground)",
-  ring: "Ring (flat band)" };
-const SHAPE_KEYS = ["type", "radius", "height", "inner", "top", "segments", "sides", "mapping", "repeat_around", "repeat_up", "colour", "alpha", "glow",
+  ring: "Ring (flat band)", tetrahedron: "Tetrahedron (4 faces)", cube: "Cube (6 faces)", octahedron: "Octahedron (8 faces)", dodecahedron: "Dodecahedron (12 faces)",
+  icosahedron: "Icosahedron (20 faces)" };
+const SHAPE_KEYS = ["type", "radius", "height", "inner", "top", "sits", "segments", "sides", "mapping", "repeat_around", "repeat_up", "colour", "alpha", "glow",
   "texture", "blend", "look", "colour_in"];  // the order they're written in (BK: look and colour_in last - never written at their defaults)
 const SOLID = () => ["radius", "height", "segments", "sides"];
 const SHAPE_FIELDS = { dome: SOLID(), sphere: SOLID(), cylinder: ["radius", "top", "height", "segments", "sides"], cone: SOLID(),  // a type's own fields, the card's order
   disc: ["radius", "segments", "sides"], ring: ["radius", "inner", "segments", "sides"] };
+for (const t of SHAPE_SOLIDS) SHAPE_FIELDS[t] = ["radius", "sits", "sides"];
 const SHAPE_FLAT = ["disc", "ring"];
 const LOOK_FIELDS = ["mapping", "repeat_around", "repeat_up", "colour", "alpha", "glow", "texture", "look", "colour_in", "blend"];  // every type's (the card's order)
 // A field's card label and bounds: what readShape enforces, and what the page shows.
 const SHAPE_INFO = {
-  radius: { label: "Radius (m)", min: 0.05, max: 100, step: 0.05 },
+  radius: { label: "Radius (m)", min: 0.05, max: 100, step: 0.05,
+    title: "From its middle to its rim; a solid's (Tetrahedron to Icosahedron) to its corners, the sphere round it" },
   height: { label: "Height (m)", min: 0.05, max: 100, step: 0.05 },
   inner: { label: "Inner radius (m)", min: 0.01, max: 100, step: 0.05 },  // a ring's, below its radius too (readShape)
   top: { label: "Top radius (m)", min: 0.01, max: 100, step: 0.05,  // a cylinder's (TR)
     title: "The radius at its top: the same as Radius is a cylinder; wider flares out (a lampshade upside down), narrower leans in" },
+  sits: { label: "Sits", choices: [["centred", "Centred: round its point"], ["ahead", "Ahead: its back on its point, the rest forward"]],  // a solid's (PS)
+    title: "Where it sits from the part's point: round it, or its back on it and the rest forward (+y, the way the part faces)" },
   segments: { label: "Smoothness", min: 8, max: 96, step: 4, whole: true, title: "Segments round it; a dome's rings up it are a quarter of that, a sphere's half" },
   sides: { label: "Sides", choices: [["both", "Both: seen from inside too"], ["outside", "Outside only"]] },
   mapping: { label: "Mapping", choices: [["wrap", "Wrapped: round it and along it"], ["above", "From above: laid on from overhead"]] },
@@ -715,12 +729,15 @@ const orList = (list) => (list.length > 1 ? list.slice(0, -1).join(", ") + " or 
 // top its radius (TR: a cylinder - never written, so a Top left at its default follows the Radius as a Height does).
 // Blend Normal (M1b): a shape saved before it keeps its look - the page writes Additive on the shapes it adds
 // (composer.js partFrom).
+// PS: a solid's Sits Centred, and no height or segments (its faces fix both).
 function shapeDefaults(type, radius) {
-  const out = { type, radius };
-  if (!SHAPE_FLAT.includes(type)) out.height = type === "dome" ? radius : 2 * radius;
+  const out = { type, radius }, solid = SHAPE_SOLIDS.includes(type);
+  if (!SHAPE_FLAT.includes(type) && !solid) out.height = type === "dome" ? radius : 2 * radius;
   if (type === "ring") out.inner = Math.round(0.85 * radius * 1000) / 1000;
   if (type === "cylinder") out.top = radius;
-  return Object.assign(out, { segments: 32, sides: "both", mapping: "wrap", repeat_around: 1, repeat_up: 1,
+  if (solid) out.sits = "centred";
+  else out.segments = 32;
+  return Object.assign(out, { sides: "both", mapping: "wrap", repeat_around: 1, repeat_up: 1,
     colour: [0.6, 0.8, 1], alpha: 0.35, glow: 1, texture: "soft", blend: "normal", look: "own", colour_in: "material" });
 }
 // Whether `v` is a right value for field `k` (by SHAPE_INFO's bounds), and the error naming the field when it isn't.
@@ -862,15 +879,124 @@ function shapeSide(shape, uv) {
   }
   return { verts, tverts, faces };
 }
+// PS: a solid's corners at a radius of 1 round its middle - the usual coordinates (phi the golden ratio), each scaled to 1.
+const PHI = (1 + Math.sqrt(5)) / 2;
+const SOLID_CORNERS = {
+  tetrahedron: () => [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]],
+  cube: () => [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => [x, y, z]))),
+  octahedron: () => [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]],
+  dodecahedron: () => [...SOLID_CORNERS.cube(), ...[-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [[0, a / PHI, b * PHI], [a / PHI, b * PHI, 0], [a * PHI, 0, b / PHI]]))],
+  icosahedron: () => [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [[0, a, b * PHI], [a, b * PHI, 0], [a * PHI, 0, b]])),
+};
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
+// Turns p about the unit axis k by `angle` (Rodrigues).
+const turned = (p, k, angle) => {
+  const c = Math.cos(angle), s = Math.sin(angle), kxp = cross(k, p), kp = dot(k, p);
+  return [0, 1, 2].map((j) => p[j] * c + kxp[j] * s + k[j] * kp * (1 - c));
+};
+// A solid at a radius of 1, resting -> { corners: [[x, y, z]], faces: [[corner indices, counter-clockwise seen from
+// outside]], height }: its faces the planes through three corners with every corner on or behind them; turned so one face
+// is down on z 0 and an edge of that face is at its back, parallel to x (any face and edge give the same solid: its turns
+// carry each face and edge onto every other); its middle over x 0 y 0. Faces from the ground up, then counter-clockwise
+// from +x seen from above. Made once a type.
+const solidsMade = {};
+function solidOf(type) {
+  if (solidsMade[type]) return solidsMade[type];
+  let corners = SOLID_CORNERS[type]().map(unit);
+  const faces = [], seen = new Set(), eps = 1e-9;
+  for (let i = 0; i < corners.length; i++) for (let j = i + 1; j < corners.length; j++) for (let k = j + 1; k < corners.length; k++) {
+    let n = cross(minus(corners[j], corners[i]), minus(corners[k], corners[i]));
+    if (Math.hypot(...n) < 1e-9) continue;
+    n = unit(n);
+    if (dot(n, corners[i]) < 0) n = n.map((c) => -c);
+    const d = dot(n, corners[i]);
+    if (corners.some((p) => dot(n, p) > d + eps)) continue;
+    const on = corners.map((p, at) => (Math.abs(dot(n, p) - d) <= eps ? at : -1)).filter((at) => at >= 0), key = on.join(",");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const mid = on.reduce((s, at) => s.map((c, q) => c + corners[at][q] / on.length), [0, 0, 0]);
+    const e1 = unit(minus(corners[on[0]], mid)), e2 = cross(n, e1);
+    faces.push({ n, at: on.map((at) => [at, Math.atan2(dot(minus(corners[at], mid), e2), dot(minus(corners[at], mid), e1))]).sort((a, b) => a[1] - b[1]).map((x) => x[0]) });
+  }
+  // Face 0 down: its normal turned onto -z; then about z, its first edge's middle onto -y.
+  const down = [0, 0, -1], n0 = faces[0].n, axis = cross(n0, down);
+  const angle = Math.acos(Math.max(-1, Math.min(1, dot(n0, down))));
+  const tilt = (p) => (Math.hypot(...axis) < 1e-12 ? (dot(n0, down) > 0 ? p : turned(p, [1, 0, 0], Math.PI)) : turned(p, unit(axis), angle));
+  corners = corners.map(tilt);
+  const [a, b] = faces[0].at, edge = [(corners[a][0] + corners[b][0]) / 2, (corners[a][1] + corners[b][1]) / 2];
+  const spin = -Math.PI / 2 - Math.atan2(edge[1], edge[0]);
+  corners = corners.map((p) => turned(p, [0, 0, 1], spin));
+  const low = Math.min(...corners.map((p) => p[2]));
+  corners = corners.map((p) => [p[0], p[1], p[2] - low]);
+  const height = Math.max(...corners.map((p) => p[2]));
+  const middle = (f) => f.reduce((s, at) => s.map((c, q) => c + corners[at][q] / f.length), [0, 0, 0]);
+  const order = (f) => { const m = middle(f); return [Math.round(m[2] * 1e6), ((Math.atan2(m[1], m[0]) + 2 * Math.PI + 1e-9) % (2 * Math.PI)) * (Math.hypot(m[0], m[1]) > 1e-6 ? 1 : 0)]; };
+  const sorted = faces.map((f) => f.at).sort((f, g) => { const p = order(f), q = order(g); return p[0] - q[0] || p[1] - q[1]; });
+  return (solidsMade[type] = { corners, faces: sorted, height });
+}
+// Its faces' smoothing groups: neighbours (sharing an edge) told apart, each face the lowest colour none of its
+// neighbours has, in order - the outside's colour c in group 4^c (1, 4, 16 ...), its inside's twice that (bothSides): no
+// two neighbours, and no inside and outside, share a bit, so a loader smoothing by group keeps every edge hard.
+function solidGroups(faces) {
+  const colour = [];
+  faces.forEach((f, i) => {
+    const near = new Set();
+    faces.forEach((g, j) => { if (j < i && f.filter((c) => g.includes(c)).length === 2) near.add(colour[j]); });
+    let c = 0;
+    while (near.has(c)) c++;
+    colour.push(c);
+  });
+  return colour.map((c) => 4 ** c);
+}
+// One side of a solid (PS): each face fanned from its middle, each triangle its own three vertices (so its normal is its
+// face's: the edges stay hard) - the middle, then the edge's two corners, counter-clockwise seen from outside - and its
+// face's group. Its UVs from the solid at its place round the point (Sits Centred): `uv(x, y, u, v)` as shapeSide's, its
+// wrapped u round it from +x (a triangle across the seam kept on one side of it: its corners below a half when another is
+// past it moved on by 1; a vertex on the axis, the middle of the others'), v from the ground (0) to its top (1). Ahead
+// moves it forward afterwards (+y, by its reach behind the point), its UVs kept. -> { verts, tverts, faces, groups, lo, hi }.
+function solidSide(shape, uv) {
+  const { corners, faces: polys, height } = solidOf(shape.type), r = shape.radius;
+  const at = corners.map((p) => p.map((c) => c * r)), h = height * r;
+  const back = shape.sits === "ahead" ? -Math.min(...at.map((p) => p[1])) : 0;
+  const verts = [], tverts = [], faces = [], groups = [], polyGroups = solidGroups(polys);
+  const tidy = (v) => round(v) + 0;
+  const angleOf = (p) => { const a = Math.atan2(p[1], p[0]) / (2 * Math.PI); return a < 0 ? a + 1 : a; };
+  polys.forEach((poly, f) => {
+    const mid = poly.reduce((s, c) => s.map((x, q) => x + at[c][q] / poly.length), [0, 0, 0]);
+    poly.forEach((c, i) => {
+      const tri = [mid, at[c], at[poly[(i + 1) % poly.length]]];
+      const axial = tri.map((p) => Math.hypot(p[0], p[1]) <= 1e-9 * r);
+      const us = tri.map(angleOf), round_ = us.filter((_, k) => !axial[k]);
+      if (Math.max(...round_) - Math.min(...round_) > 0.5) us.forEach((u, k) => { if (!axial[k] && u < 0.5) us[k] = u + 1; });
+      const off = us.filter((_, k) => !axial[k]);
+      tri.forEach((p, k) => {
+        const u = axial[k] ? off.reduce((s, x) => s + x, 0) / off.length : us[k];
+        verts.push(tidy(p[0]), tidy(p[1] + back), tidy(p[2]));
+        tverts.push(...uv(p[0], p[1], u, p[2] / h).map(tidy));
+        faces.push(verts.length / 3 - 1);
+      });
+      groups.push(polyGroups[f]);
+    });
+  });
+  const xs = at.map((p) => p[0]), ys = at.map((p) => p[1] + back);
+  return { verts, tverts, faces, groups, lo: [Math.min(...xs), Math.min(...ys), 0].map(tidy), hi: [Math.max(...xs), Math.max(...ys), h].map(tidy) };
+}
+// A solid's reach from its axis for From above: its corners' greatest |x| or |y| at Sits Centred - the picture's square
+// spans it, every UV within [0, 1].
+const solidReach = (shape) => shape.radius * Math.max(...solidOf(shape.type).corners.map((p) => Math.max(Math.abs(p[0]), Math.abs(p[1]))));
 // Both sides: a copy of the vertices with the inside's faces (each outside face's first, third and second) - the inside
 // first, then the outside. -> { verts, tverts, faces, groups }: the inside's faces in smoothing group 2, the outside's in
-// 1 - the sides share their positions, and a loader merging normals by position within a group would cancel them.
+// 1 - the sides share their positions, and a loader merging normals by position within a group would cancel them. A side
+// with groups of its own (a solid's, PS: one bit each) keeps them outside, each doubled inside.
 function bothSides(side) {
   const count = side.verts.length / 3, faces = [], half = side.faces.length / 3;
   for (let f = 0; f < side.faces.length; f += 3) faces.push(side.faces[f], side.faces[f + 2], side.faces[f + 1]);
   for (const v of side.faces) faces.push(v + count);
   return { verts: side.verts.concat(side.verts), tverts: side.tverts.concat(side.tverts), faces,
-    groups: new Array(half).fill(2).concat(new Array(half).fill(1)) };
+    groups: side.groups ? side.groups.map((g) => 2 * g).concat(side.groups) : new Array(half).fill(2).concat(new Array(half).fill(1)) };
 }
 // A shape (readShape's) as a model, in the model's space as modelSpaceMeshes gives one (its base at z 0, centred on x 0
 // y 0) -> { meshes: [{ name (its type), bitmap, verts, tverts, faces, groups (each face's smoothing group: meshLines),
@@ -889,11 +1015,14 @@ function bothSides(side) {
 //   copy (shapeBakedColour: a Greyscale or White look), white instead of its colour - selfillum its Glow, ambient and
 //   diffuse 1 - Glow.
 // - Its box: a flat one's (a disc, a ring) is 0 high; a flared cylinder's as wide as its top (widestOf).
+// - PS: a solid's mesh is solidSide's (its own groups, kept by bothSides), From above from its reach (solidReach), its box
+//   its corners' (moved forward with it at Sits Ahead); its model names anchor [0, 0], the point placePart puts on the
+//   part's point (a model without one: its footprint's middle, as every other).
 function shapeModel(shape) {
-  const r = widestOf(shape);
+  const solid = SHAPE_SOLIDS.includes(shape.type), r = solid ? solidReach(shape) : widestOf(shape);
   const uv = shape.mapping === "above" ? (x, y) => [0.5 + x / (2 * r), 0.5 + y / (2 * r)]
     : (x, y, u, v) => [u * shape.repeat_around, v * shape.repeat_up];
-  const side = shapeSide(shape, uv);
+  const side = solid ? solidSide(shape, uv) : shapeSide(shape, uv);
   const { verts, tverts, faces, groups } = shape.sides === "both" ? bothSides(side) : Object.assign({ groups: new Array(side.faces.length / 3).fill(1) }, side);
   const soft = shape.texture === "soft", none = shape.texture === "none", colour = shape.colour, glow = shape.glow;
   const bitmap = soft ? shapeTextureName(shape) : none ? "" : shape.texture;
@@ -909,8 +1038,10 @@ function shapeModel(shape) {
     selfillum: soft ? [glow, glow, glow] : times(glow),
     alpha: shape.alpha, transparent, transparencyhint: transparent ? 1 : 0 };  // T1b: see-through in game when it is
   if (soft && blend === "additive") mesh.additive = true;
-  return { meshes: [mesh], lo: [-r, -r, 0], hi: [r, r, SHAPE_FLAT.includes(shape.type) ? 0 : shape.height],
+  const model = { meshes: [mesh], lo: solid ? side.lo : [-r, -r, 0], hi: solid ? side.hi : [r, r, SHAPE_FLAT.includes(shape.type) ? 0 : shape.height],
     textures: soft ? [{ name: bitmap, colour: colour.slice(), blend }] : [] };
+  if (solid) model.anchor = [0, 0];  // PS: its axis on the part's point (placePart) - at Sits Ahead, the middle of its back
+  return model;
 }
 
 // --- textures that move (M2) ----------------------------------------------------------------------------------------
@@ -1808,7 +1939,7 @@ const api = {
   resolvePartFile, readPart, readComposition, partKey, partLabel, quat, axisAngle, qrot, round, num, HINT_MAX, hintValue, meshHint, modelSpaceMeshes, placePart,
   lowered, uniqueNames, diskMesh, diskTexture, modelNodes, creatureModelText, pileNodes, pileModelText,
   pileWalkmeshText, rowsText, readableAscii, texturesBeside, carriesMark, sameText, crlf, mergeModels, inline, compositionText,
-  SHAPE_TYPES, SHAPE_LABELS, SHAPE_KEYS, SHAPE_FIELDS, SHAPE_FLAT, LOOK_FIELDS, SHAPE_INFO, SHAPE_TEXTURE,
+  SHAPE_TYPES, SHAPE_SOLIDS, SHAPE_LABELS, SHAPE_KEYS, SHAPE_FIELDS, SHAPE_FLAT, LOOK_FIELDS, SHAPE_INFO, SHAPE_TEXTURE,
   shapeDefaults, readShape, cleanShape, shapeModel, shapeTexture, shapeTextureName, SOFT_TXI, txiAdditive,
   MOTION_KEYS, MOTION_RATE, MOTION_INFO, MOTION_TEXTURE, MOTION_SHADER, MOTION_PARAMS, MOTION_SHADER_MARK, readMotion, hasMotion, cleanMotion,
   uvPivot, uvMotion, motionName, motionMaterialText, motionShaderText, isMotionShader, moveTextures,
