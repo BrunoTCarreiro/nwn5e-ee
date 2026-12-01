@@ -200,27 +200,11 @@ std::vector<int> PageBook(const Levelled& c) { return c.level <= 1 ? std::vector
 
 // #47 build 1d (Q6 A): Evocation Savant's picks (the player's record; none at level 1). The regular book count - the
 // Savant picks taken are in the book too - and the whole: the picks owed are extra places on the page.
-// Its review: only for the player character's page - the record is the player's (a henchman levelled by hand has
-// none): the page's stats are those of the player's client creature (the server's id with bit 31 set, as the
-// client knows objects).
-bool PlayerStats(void* client_stats) {
-  const uint32_t player = PrepareSpellsPlayerId();
-  void* creature = player && client_stats && g_client_creature ? g_client_creature(player | 0x80000000u) : nullptr;
-  return creature && Field<void*>(creature, ee::kClientCreatureStats) == client_stats;
-}
-
-int g_savant_skip_logged = 0;
-
+// Single player: the page is the player character's, as PageBook takes it. 0.100.1 (ES-1, owner 2026-12-01:
+// "savant failed"): 0.100.0's check that the page's stats were the player creature's never held - the page runs on
+// the client's level-up copy of the stats - so every Wizard page had no Savant places; the check is gone.
 PrepareSpellsSavant PageSavant(const Levelled& c) {
   if (c.row != kNwnClassWizard || c.level <= 1) return PrepareSpellsSavant();
-  if (!PlayerStats(c.stats)) {
-    if (g_savant_skip_logged < 3) {
-      ++g_savant_skip_logged;
-      Log("spells: a Wizard's level-up page that isn't the player character's (player 0x%08X) - no Evocation Savant "
-          "places on it (#47)", PrepareSpellsPlayerId());
-    }
-    return PrepareSpellsSavant();
-  }
   return PrepareSpellsPlayerSavant(c.level);
 }
 int RegularBookTotal(const Levelled& c, const PrepareSpellsSavant& savant) {

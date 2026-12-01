@@ -1631,8 +1631,6 @@ std::vector<std::string> SetProfileSpells(void* creature, void* stats, const std
 
 }  // namespace
 
-uint32_t PrepareSpellsPlayerId() { return g_player_id; }
-
 std::vector<int> PrepareSpellsPlayerBook() {
   void* creature = g_player_id ? CreatureById(g_player_id) : nullptr;
   return creature ? Book(creature) : std::vector<int>();

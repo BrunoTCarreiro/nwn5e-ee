@@ -36,8 +36,6 @@ bool PrepareSpellsOpenShortRest(void* creature, int class_slot);
 // Part 3b-2: the player character's Spellbook (single player: the one player character; its book's spell ids), for
 // the client's Spells page. Empty when there is none.
 std::vector<int> PrepareSpellsPlayerBook();
-// The player character those read (its server object id; 0 none seen yet).
-uint32_t PrepareSpellsPlayerId();
 
 // #47 build 1d (Q6 A): the player character's Evocation Savant picks, for the level-up Spells page - `taken` (the
 // record, in its book already) and `owed` at `wizard_level` (0 unless the Wizard's features are faithful; no more

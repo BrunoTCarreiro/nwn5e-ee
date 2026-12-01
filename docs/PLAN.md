@@ -2795,6 +2795,10 @@ monster AC by CR.
     - *Left for later:* Acid Splash's served School is NWN's C (2024: Evocation), so it isn't sculpted; Potent Cantrip
       runs in the damage cantrips' common path, not Sorcerous Burst, Produce Flame's Hurl or True Strike (a multiclass
       Wizard's); Evasion doesn't turn Potent Cantrip's half into none.
+    - *Tests (owner, 2026-12-01: "savant failed, the rest passed"):* WF-1 to WF-4, PC-1 to PC-3, SS-1 to SS-3 passed.
+      ES-1/ES-2: the review's check that the level-up page was the player character's (its stats the player
+      creature's) never held - the page runs on the client's level-up copy of the stats - so no page had Savant
+      places. *0.100.1:* the check is gone; the page is the player's, as its book already takes it (single player).
 - **Visual effects that follow a body part (#144).** *Decided (owner, 2026-11-08: "I'd go for engine work as it
   allows for more flexibility with effects later by allowing nodes to follow body parts"),* over a held item (it
   takes the hand's slot) or an offset from the chest (it drifts as the character moves); asked for Produce Flame's
