@@ -2014,3 +2014,18 @@ Non-Evocation spells and Fireball are greyed at first; Fireball becomes clickabl
 Accept works at 19 of 19.
 Log: 3 of 3 taken.
 Reopened: no Savant line.","retest of ES-3 (0.100.0 failed: the page had no Savant places) | owner: This is very confusing, why would fireball only become available after magic missile and shatter?",2026-12-01,2026-12-01,game,"#47 builds 1c, 1d"
+ES-4,Open,#47,Evocation Savant: the picks in any order - Fireball first (Wizard 6),0.100.2,"Install 0.100.2.
+New Game - Other Modules - nwn5e Test Grounds (a New Game, not a saved one).
+!go field
+!test savantwizard6 (a Wizard 6 with no Savant picks taken)","Open your radial - Prepare Spells.
+Open the Spellbook tab.
+Add Fireball.
+Try to add Lightning Bolt.
+Add Shatter.
+Add Magic Missile.
+Accept.","The tab reads 'Spellbook 16 of 19'.
+Fireball can be added first.
+After it, Lightning Bolt is greyed and refused (one level 3 pick at most).
+Shatter and Magic Missile can be added.
+Accept works at 19 of 19.
+Log: 3 of 3 taken.",,2026-12-01,,game,#47 0.100.2 (ES-3b note)
