@@ -116,7 +116,7 @@ struct NewBookSpell {
 };
 
 // Whether `spells` can all be Savant picks after `taken` ones: Evocation, level 1+, no more than the picks owed, each
-// under its pick's top level (the lowest-level spells take the first picks).
+// under a pick's top level - in any order (0.100.2): the highest spells take the picks allowing the highest level.
 bool EvocationSavantFits(const std::vector<NewBookSpell>& spells, int taken, int wizard_level);
 
 // A Wizard's regular places in its book left (its 2024 count, SpellbookSpells2024, plus the Savant picks taken - they

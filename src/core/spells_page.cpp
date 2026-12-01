@@ -69,7 +69,7 @@
 // - #47 build 1d (Q6 A, owner, 2026-11-29: "Wizard first, A on all"), Evocation Savant: a Wizard 3+'s page has its
 //   Savant picks owed as extra places (prepare_spells.cpp's record: PrepareSpellsPlayerSavant) - the title's "of M"
 //   and the spells left count them. Once the page's picks fill the book's regular places, the Available pass hides
-//   (0xFF) every spell no place left fits: Evocation (CNWSpell's school 5) only, the first two of level 2 or lower
+//   (0xFF) every spell no place left fits: Evocation (CNWSpell's school 5) only, two picks level 2 or lower (any order)
 //   (rules::BookPickFits); a pick rebuilds the tab so the list follows. The quick level-up and Recommended fill the
 //   regular places only; the Prepare spells window offers what's left.
 

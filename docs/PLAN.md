@@ -2799,6 +2799,13 @@ monster AC by CR.
       ES-1/ES-2: the review's check that the level-up page was the player character's (its stats the player
       creature's) never held - the page runs on the client's level-up copy of the stats - so no page had Savant
       places. *0.100.1:* the check is gone; the page is the player's, as its book already takes it (single player).
+    - *The Savant's picks in any order (owner, 2026-12-01, ES-3b on 0.100.1: "This is very confusing, why would
+      fireball only become available after magic missile and shatter?"; told the picks were filled in order - the
+      first two level 2 or lower - and that the SRD needs only two of them that low; then "go with your picks"):*
+      *0.100.2:* rules::EvocationSavantFits matches the highest spells with the picks allowing the highest level, so a
+      Wizard 5 owed all three takes Fireball first and two of level 2 or lower after; a second level 3 spell is
+      refused. wizard.savant_only's text says so. Tests WizardEvocationSavantFits, WizardSplitBookPicks,
+      WizardBookPickFits (5 of 5 mutations caught). Matrix ES-4.
 - **Visual effects that follow a body part (#144).** *Decided (owner, 2026-11-08: "I'd go for engine work as it
   allows for more flexibility with effects later by allowing nodes to follow body parts"),* over a held item (it
   takes the hand's slot) or an offset from the chest (it drifts as the character moves); asked for Produce Flame's

@@ -259,13 +259,23 @@ TEST(WizardEvocationSavantFits) {
   CHECK_EQ(EvocationSavantFits({missile, shatter, missile}, 0, 3), false);  // more than owed
   CHECK_EQ(EvocationSavantFits({shield}, 0, 3), false);                     // not Evocation
   CHECK_EQ(EvocationSavantFits({NewBookSpell{9, 0, true}}, 0, 3), false);  // a cantrip
-  CHECK_EQ(EvocationSavantFits({fireball}, 0, 5), false);                   // the first pick: level 2 or lower
-  CHECK_EQ(EvocationSavantFits({fireball}, 2, 5), true);                    // the third: a level with slots
-  CHECK_EQ(EvocationSavantFits({fireball}, 2, 4), false);                   // none owed at Wizard 4
-  // A Wizard 5 owed all three: the lowest two take the first picks, whatever the order.
+  CHECK_EQ(EvocationSavantFits({fireball}, 0, 5), true);   // 0.100.2: any order - Fireball takes the third pick
+  CHECK_EQ(EvocationSavantFits({fireball}, 0, 3), false);  // a Wizard 3's two picks: level 2 or lower
+  CHECK_EQ(EvocationSavantFits({fireball}, 2, 5), true);   // the third: a level with slots
+  CHECK_EQ(EvocationSavantFits({fireball}, 2, 4), false);  // none owed at Wizard 4
+  // A Wizard 5 owed all three: one of level 3 at most, whatever the order.
   CHECK_EQ(EvocationSavantFits({fireball, missile, shatter}, 0, 5), true);
   CHECK_EQ(EvocationSavantFits({fireball, fireball, missile}, 0, 5), false);
+  CHECK_EQ(EvocationSavantFits({fireball, fireball}, 0, 5), false);
+  CHECK_EQ(EvocationSavantFits({shatter, fireball}, 0, 5), true);
   CHECK_EQ(EvocationSavantFits({shatter, shatter}, 1, 5), true);  // picks 2 and 3: level 2, then up to 3
+  CHECK_EQ(EvocationSavantFits({fireball, shatter}, 1, 5), true);
+  // A Wizard 9 owed all five (top levels 2, 2, then 5 - a level it has slots for): three of level 3+ fit, four don't.
+  const NewBookSpell storm{200, 4, true}, cone{201, 5, true};
+  CHECK_EQ(EvocationSavantFits({cone, storm, fireball}, 0, 9), true);
+  CHECK_EQ(EvocationSavantFits({cone, storm, fireball, missile, shatter}, 0, 9), true);
+  CHECK_EQ(EvocationSavantFits({cone, storm, fireball, fireball}, 0, 9), false);
+  CHECK_EQ(EvocationSavantFits({cone, storm, fireball, missile}, 0, 9), true);
 }
 
 TEST(WizardRegularBookRoom) {
@@ -307,10 +317,11 @@ TEST(WizardSplitBookPicks) {
   s = SplitBookPicks({fireball, missile, shatter}, 0, 0, 5);
   CHECK_EQ(s.savant == std::vector<int>({58, 107, 115}), true);
   CHECK_EQ(s.over, 0);
-  // One taken: the second pick is still level 2 or lower - two level 3 ones fit no Savant pick.
+  // One taken: picks 2 (level 2 or lower) and 3 (up to 3) - one level 3 spell fits, the other is regular.
   s = SplitBookPicks({fireball, NewBookSpell{20, 3, true}}, 0, 1, 5);
-  CHECK_EQ(s.savant.empty(), true);
-  CHECK_EQ(s.over, 2);
+  CHECK_EQ(s.savant == std::vector<int>({58}), true);
+  CHECK_EQ(s.regular == std::vector<int>({20}), true);
+  CHECK_EQ(s.over, 1);
   s = SplitBookPicks({fireball, NewBookSpell{20, 3, true}, missile}, 1, 1, 5);
   CHECK_EQ(s.savant == std::vector<int>({58, 107}), true);  // Magic Missile pick 2, Fireball pick 3
   CHECK_EQ(s.regular == std::vector<int>({20}), true);
@@ -329,10 +340,14 @@ TEST(WizardBookPickFits) {
   CHECK_EQ(BookPickFits({shield, armor, missile, shatter}, burning, 2, 0, 3), false);  // full
   // Evocation picks first leave the regular places for anything.
   CHECK_EQ(BookPickFits({missile, shatter}, web, 2, 0, 3), true);
-  // A Wizard 5 owed all three, no regular place: the two of level 2 or lower first, then Fireball.
-  CHECK_EQ(BookPickFits({}, fireball, 0, 0, 5), false);
-  CHECK_EQ(BookPickFits({missile}, fireball, 0, 0, 5), false);
+  // A Wizard 5 owed all three, no regular place: Fireball at any point (0.100.2), one level 3 spell at most.
+  CHECK_EQ(BookPickFits({}, fireball, 0, 0, 5), true);
+  CHECK_EQ(BookPickFits({missile}, fireball, 0, 0, 5), true);
   CHECK_EQ(BookPickFits({missile, shatter}, fireball, 0, 0, 5), true);
+  CHECK_EQ(BookPickFits({fireball}, NewBookSpell{20, 3, true}, 0, 0, 5), false);
+  CHECK_EQ(BookPickFits({fireball}, shatter, 0, 0, 5), true);
+  CHECK_EQ(BookPickFits({fireball, shatter}, burning, 0, 0, 5), true);
+  CHECK_EQ(BookPickFits({fireball, shatter, burning}, missile, 0, 0, 5), false);  // full
   CHECK_EQ(BookPickFits({}, shield, 0, 0, 5), false);
   CHECK_EQ(BookPickFits({}, missile, 0, 0, 5), true);
 }

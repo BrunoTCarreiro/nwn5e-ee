@@ -3,6 +3,7 @@
 #include "rules/spells2024.h"
 
 #include <algorithm>
+#include <functional>
 
 namespace rules {
 
@@ -136,9 +137,17 @@ bool EvocationSavantFits(const std::vector<NewBookSpell>& spells, int taken, int
     if (!spell.evocation || spell.level < 1) return false;
     levels.push_back(spell.level);
   }
-  std::sort(levels.begin(), levels.end());
+  // 0.100.2 (owner, 2026-12-01, ES-3b: "why would fireball only become available after magic missile and shatter?",
+  // then "go with your picks"): any order - the highest spells take the picks that allow the highest level, so the
+  // picks left are the lowest-capped ones (a Wizard 5 owed all three: Fireball first, then two of level 2 or lower).
+  std::vector<int> tops;
+  for (int i = 0; i < EvocationSavantOwed(wizard_level, taken); ++i) {
+    tops.push_back(EvocationSavantTopLevel(taken + i, wizard_level));
+  }
+  std::sort(levels.begin(), levels.end(), std::greater<int>());
+  std::sort(tops.begin(), tops.end(), std::greater<int>());
   for (size_t i = 0; i < levels.size(); ++i) {
-    if (levels[i] > EvocationSavantTopLevel(taken + static_cast<int>(i), wizard_level)) return false;
+    if (levels[i] > tops[i]) return false;
   }
   return true;
 }
