@@ -1820,3 +1820,163 @@ Non-Evocation spells and Fireball are greyed at first; Fireball becomes clickabl
 Accept works at 19 of 19.
 Log: 3 of 3 taken.
 Reopened: no Savant line.",,2026-11-30,,game,"#47 builds 1c, 1d"
+SOL-1,Open,#203,"VFX Bench Models: the Tetrahedron (4 faces) shape - its card, inside and out, Mapping",nwn5e-tools 606504b,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 606504b).
+Click VFX Bench, then Models in its step bar.
+If step 1's Project list has solids, pick it, click each part's chip under the stage and press Delete.
+Else press New in the bar, type solids, pick Spell mesh and press Make it.
+In 2 The model, set the Guide's Diameter (m) to 2.","In 3 Its parts, open the Shapes tab.
+Click Tetrahedron (4 faces).
+Read its card; hover over Radius (m) and Sits.
+Press View: Side, then View: 3/4.
+Zoom in with the mouse wheel until the camera is inside it; turn the view round.
+Zoom back out.
+Set Mapping to From above.
+Press Undo in the top bar.","The Shapes list shows the five solids after Ring (flat band), each with a picture.
+A see-through pale blue tetrahedron on the guide, resting flat on a face, its top point over the guide's centre.
+Its faces are flat with sharp edges (no rounded shading across them).
+The card: Radius (m) 1, Sits Centred, Sides Both, then Mapping and the rest.
+No Height (m) and no Smoothness.
+Radius's tooltip ends 'to its corners, the sphere round it'.
+The note under the Part heading reads 'tetrahedron 1 m - 1.633 x 1.414 x 1.333 m, 24 triangles'.
+Brighter at the ground, fading up.
+From inside: the inner faces show all round.
+From above: its glow laid on from overhead (no longer brighter at the ground).
+Undo: Wrapped again.",,2026-12-01,,animation,#203
+SOL-2,Open,#203,"VFX Bench Models: the Cube (6 faces) shape - its card, inside and out, Mapping",nwn5e-tools 606504b,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 606504b).
+Click VFX Bench, then Models in its step bar.
+If step 1's Project list has solids, pick it, click each part's chip under the stage and press Delete.
+Else press New in the bar, type solids, pick Spell mesh and press Make it.
+In 2 The model, set the Guide's Diameter (m) to 2.","In 3 Its parts, open the Shapes tab.
+Click Cube (6 faces).
+Read its card; hover over Radius (m) and Sits.
+Press View: Side, then View: 3/4.
+Zoom in with the mouse wheel until the camera is inside it; turn the view round.
+Zoom back out.
+Set Mapping to From above.
+Press Undo in the top bar.","The Shapes list shows the five solids after Ring (flat band), each with a picture.
+A see-through pale blue cube on the guide, resting flat on a face, its middle over the guide's centre.
+Its faces are flat with sharp edges (no rounded shading across them).
+The card: Radius (m) 1, Sits Centred, Sides Both, then Mapping and the rest.
+No Height (m) and no Smoothness.
+Radius's tooltip ends 'to its corners, the sphere round it'.
+The note under the Part heading reads 'cube 1 m - 1.155 x 1.155 x 1.155 m, 48 triangles'.
+Brighter at the ground, fading up.
+From inside: the inner faces show all round.
+From above: its glow laid on from overhead (no longer brighter at the ground).
+Undo: Wrapped again.",,2026-12-01,,animation,#203
+SOL-3,Open,#203,"VFX Bench Models: the Octahedron (8 faces) shape - its card, inside and out, Mapping",nwn5e-tools 606504b,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 606504b).
+Click VFX Bench, then Models in its step bar.
+If step 1's Project list has solids, pick it, click each part's chip under the stage and press Delete.
+Else press New in the bar, type solids, pick Spell mesh and press Make it.
+In 2 The model, set the Guide's Diameter (m) to 2.","In 3 Its parts, open the Shapes tab.
+Click Octahedron (8 faces).
+Read its card; hover over Radius (m) and Sits.
+Press View: Side, then View: 3/4.
+Zoom in with the mouse wheel until the camera is inside it; turn the view round.
+Zoom back out.
+Set Mapping to From above.
+Press Undo in the top bar.","The Shapes list shows the five solids after Ring (flat band), each with a picture.
+A see-through pale blue octahedron on the guide, resting flat on a face, its middle over the guide's centre.
+Its faces are flat with sharp edges (no rounded shading across them).
+The card: Radius (m) 1, Sits Centred, Sides Both, then Mapping and the rest.
+No Height (m) and no Smoothness.
+Radius's tooltip ends 'to its corners, the sphere round it'.
+The note under the Part heading reads 'octahedron 1 m - 1.414 x 1.633 x 1.155 m, 48 triangles'.
+Brighter at the ground, fading up.
+From inside: the inner faces show all round.
+From above: its glow laid on from overhead (no longer brighter at the ground).
+Undo: Wrapped again.",,2026-12-01,,animation,#203
+SOL-4,Open,#203,"VFX Bench Models: the Dodecahedron (12 faces) shape - its card, inside and out, Mapping",nwn5e-tools 606504b,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 606504b).
+Click VFX Bench, then Models in its step bar.
+If step 1's Project list has solids, pick it, click each part's chip under the stage and press Delete.
+Else press New in the bar, type solids, pick Spell mesh and press Make it.
+In 2 The model, set the Guide's Diameter (m) to 2.","In 3 Its parts, open the Shapes tab.
+Click Dodecahedron (12 faces).
+Read its card; hover over Radius (m) and Sits.
+Press View: Side, then View: 3/4.
+Zoom in with the mouse wheel until the camera is inside it; turn the view round.
+Zoom back out.
+Set Mapping to From above.
+Press Undo in the top bar.","The Shapes list shows the five solids after Ring (flat band), each with a picture.
+A see-through pale blue dodecahedron on the guide, resting flat on a face, its middle over the guide's centre.
+Its faces are flat with sharp edges (no rounded shading across them).
+The card: Radius (m) 1, Sits Centred, Sides Both, then Mapping and the rest.
+No Height (m) and no Smoothness.
+Radius's tooltip ends 'to its corners, the sphere round it'.
+The note under the Part heading reads 'dodecahedron 1 m - 1.868 x 1.965 x 1.589 m, 120 triangles'.
+Brighter at the ground, fading up.
+From inside: the inner faces show all round.
+From above: its glow laid on from overhead (no longer brighter at the ground).
+Undo: Wrapped again.",,2026-12-01,,animation,#203
+SOL-5,Open,#203,"VFX Bench Models: the Icosahedron (20 faces) shape - its card, inside and out, Mapping and Sits Ahead",nwn5e-tools 606504b,"Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 606504b).
+Click VFX Bench, then Models in its step bar.
+If step 1's Project list has solids, pick it, click each part's chip under the stage and press Delete.
+Else press New in the bar, type solids, pick Spell mesh and press Make it.
+In 2 The model, set the Guide's Diameter (m) to 2.","In 3 Its parts, open the Shapes tab.
+Click Icosahedron (20 faces).
+Read its card; hover over Radius (m) and Sits.
+Press View: Side, then View: 3/4.
+Zoom in with the mouse wheel until the camera is inside it; turn the view round.
+Zoom back out.
+Set Mapping to From above.
+Press Undo in the top bar.
+Set Sits to Ahead.
+Press View: Top.
+Set Turn to 90.
+Press Undo twice.","The Shapes list shows the five solids after Ring (flat band), each with a picture.
+A see-through pale blue icosahedron on the guide, resting flat on a face, its middle over the guide's centre.
+Its faces are flat with sharp edges (no rounded shading across them).
+The card: Radius (m) 1, Sits Centred, Sides Both, then Mapping and the rest.
+No Height (m) and no Smoothness.
+Radius's tooltip ends 'to its corners, the sphere round it'.
+The note under the Part heading reads 'icosahedron 1 m - 1.701 x 1.965 x 1.589 m, 120 triangles'.
+Brighter at the ground, fading up.
+From inside: the inner faces show all round.
+From above: its glow laid on from overhead (no longer brighter at the ground).
+Undo: Wrapped again.
+Ahead: it slides off-centre, its back on the guide's centre and the rest to one side of it.
+Turn 90: it swings a quarter turn round the guide's centre, its back staying on the centre.
+Undo twice: centred again, unturned.",,2026-12-01,,animation,#203
+SOL-6,Open,#203,"Play in game: the five solids beside you, see-through, sharp-edged",nwn5e-tools 606504b,"A development build of nwn5e installed (nothing game-side changed: any recent one).
+Start the game; in chat type !test level1ranger and stand in an open spot outdoors.
+Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 606504b).
+Click VFX Bench, then Models in its step bar.
+If step 1's Project list has solids, pick it, click each part's chip under the stage and press Delete.
+Else press New in the bar, type solids, pick Spell mesh and press Make it.
+In 2 The model, set the Guide's Diameter (m) to 2.","In 3 Its parts, open the Shapes tab.
+Click Cube (6 faces); in its card set x to -2.
+Click Icosahedron (20 faces); in its card set x to 2.
+Click Tetrahedron (4 faces).
+Press Play in game.
+In the game look at the three from the side and from above.
+Walk into the middle one; turn the camera.","Beside your character: a cube, a tetrahedron and an icosahedron in a row, as on the bench's stage.
+Each pale blue, faint and see-through, brighter at the ground.
+Flat faces, sharp edges: no smooth shading across an edge.
+From inside the tetrahedron its inner faces show.
+A white, untextured or magenta solid, or one drawn rounded: say which.",,2026-12-01,,animation,#203
+SOL-7,Open,#203,"In game: an icosahedron put down with !vfxarea - stays where put, see-through from outside and inside",nwn5e-tools 606504b,"A development build of nwn5e installed (nothing game-side changed: any recent one).
+Start the game; in chat type !test level1ranger and stand in an open spot outdoors.
+Close any open nwn5e Bench console.
+Start nwn5e_bench.bat (nwn5e-tools at 606504b).
+Click VFX Bench, then Models in its step bar.
+Press New in the bar, type solidico, pick Spell mesh and press Make it (or pick solidico in step 1's Project list).
+In 2 The model, set the Guide's Diameter (m) to 4.
+In 3 Its parts, open the Shapes tab and click Icosahedron (20 faces) (if solidico has none yet).
+Press Save and build.
+Click Effects in the step bar; press Library, then New effect.
+In 2 The effect set Type to Stays on.
+Under the timeline press + Mesh and pick n5m_solidico.
+In its card set Fade in (s) 0.6 and Fade out (s) 0.8.
+Type n5_solidico in the Name box in the bar and press Save.","In the game's chat type: !vfxarea n5_solidico 0.6 1 0
+Walk out of it and back in; turn the camera from outside and from inside.
+Wait about a minute.","The icosahedron appears at your feet and stays where it was put (it doesn't follow you).
+See-through from outside: you show through its near faces.
+From inside: its inner faces show all round.
+Its edges stay sharp.
+It goes after 60 s.",,2026-12-01,,animation,#203

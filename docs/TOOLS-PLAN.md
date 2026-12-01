@@ -2525,6 +2525,71 @@ real libraries castout + 1hreadyr: the thigh and shin are 1hreadyr's, the torso 
   - Test row SHP-8 (the coordinator's tmp `shp8_row.csv`, for docs/tests.csv): the flame ring in the Composer and in
     game.
 
+## The Composer's Platonic solids (2026-12-01, #203; PS)
+
+  The owner, 2026-11-30: "give me another hand-off for adding new base 3d shapes to the VFX composer"
+  (docs/HANDOFF-vfx-shapes.md). Asked info first (Q1 which shapes - A the SRD 5.2 areas Cube, Line and a flat Cone; B A
+  plus a Box and a Torus; C the owner's list; Q2 how an area shape sits - A from the part's point, forward; B centred;
+  Q3 the faces - A closed, both-sided; B open at the ground), the owner, 2026-12-01:
+  - Q1: **"the 5 Platonic solids"** - tetrahedron, cube, octahedron, dodecahedron, icosahedron (C, in place of the SRD
+    areas);
+  - Q2: **"Both?"** - read as a choice on each solid, **Sits**: Centred (round the part's point, as the other shapes) or
+    Ahead (its back on the point, the rest forward). Said so on #203, to be changed if another reading was meant;
+  - Q3: **"A"** - closed, both-sided (a Sides choice, as the other shapes).
+  - *Calls made without asking* (stated on #203):
+    - **Radius is the sphere round it** (its corners on it), so a solid fits the guide as a Sphere of that Radius does
+      (the Composer sizes a new shape's radius to the guide); no Height or Smoothness (its faces fix both);
+    - each **rests on a face** at z 0, an edge of that face at its back, parallel to x (any face and edge give the same
+      solid: its turns carry each onto every other); Centred puts its axis on the point (a tetrahedron's top over it -
+      its footprint's middle is further forward), Ahead the middle of its back;
+    - **hard edges**: each face fanned from its middle, each triangle its own three vertices, each face a smoothing
+      group no face it meets at an edge or a corner shares (one bit, 4^c outside by a greedy colouring, the inside's
+      twice it - up to 512 on an icosahedron). A spell mesh's draft carries no groups (WriteVfxModel writes group 1);
+      there the faces' own vertices keep them flat;
+    - **Mapping**: Wrapped round it by angle from +x (a triangle never across the seam) and up it from the ground (0) to
+      its top (1), so Soft is brighter at the ground as a dome's; From above from its widest reach (every UV in 0..1).
+  - *Built:*
+    - floatdisk.js: `SHAPE_SOLIDS` after the six in `SHAPE_TYPES`; `sits` in `SHAPE_KEYS` after `top`; a solid's
+      `SHAPE_FIELDS` Radius, Sits, Sides; `SHAPE_INFO.sits` (Centred / Ahead) and a Radius title; `shapeDefaults` gives
+      a solid `sits: "centred"` and no height or segments. `solidOf` finds a solid's faces (the planes through three
+      corners with every corner behind) from the usual coordinates and rests it; `solidGroups`, `solidSide`,
+      `solidReach`; `bothSides` keeps a side's own groups; `shapeModel` gives a solid's model **anchor [0, 0]** and its
+      corners' box. A second mesh path, as the handoff foresaw: not a turned profile;
+    - **placePart**: a model naming an `anchor` has that point (scaled, tilted and turned with it) on the part's point
+      instead of its footprint's middle - without it, Ahead was centred again on the stage and in both generators. Every
+      other model has none: placed as before;
+    - nwn5e-tools composer.js passes the anchor through its shape answer (the stage places a solid as the generators
+      do); the Composer hook's `drawn.boxes` (each drawn mesh's box) for the checks. The card, the Shapes list and the
+      thumbnails needed no change (S5's promise holds);
+    - **the six old types byte for byte**: their models, written shapes, soft texture names and read keys, pinned in the
+      floatdisk check from anim 1cf2cfab (`BEFORE_SOLIDS`), and compared before and after by a probe.
+  - *Checks* (before -> after; each new check seen failing first):
+    - nwn5e-ee: floatdisk check 147 -> 156 (PS: the fields and defaults; the six byte for byte; each solid's geometry -
+      corners on the sphere round it, resting on a face, both sides facing in and out by face and by signed volume equal
+      to the solid's; hard edges by group; the UVs; Sits Ahead; placed by placePart; the look as a dome's; the page's
+      floatdisk.js the same - "the other shapes" and "errors" checks amended: a cube is a type now); composer check_build
+      + 1 (the five through both generators: each mesh's groups in the .mdl, an icosahedron Ahead in a spell mesh's
+      draft, built again unchanged); composer check 27, floatdisk check_build, check_derived unchanged, all pass. A
+      mutation check (15 breaks of the new code, in a temporary copy): 14 fail a PS check, the 15th (the anchor not
+      turned) changes nothing - the anchor is the origin;
+    - nwn5e-tools: check_composer 53 -> 54 (PS: Ahead's back on the point turned with the part, the tetrahedron's top
+      over its point - seen failing before composer.js passed the anchor; the Shapes list and liftOf amended for the
+      eleven); composer_check.mjs 123 -> 124, all passed (platonicSolids: each solid added, its thumbnail, card, triangles
+      and size; the icosahedron's Sits Ahead on the stage, one undo step - seen failing on main's floatdisk.js;
+      shapesTab lists the eleven); browser_check.mjs all passed.
+  - *The review* (one, whole branch, running the checks - all passed; the six old types compared with the code before
+    over 144 shapes and options, placePart's output too): (1) an octahedron's and an icosahedron's faces meeting only
+    at a corner shared a group - fixed (solidGroups tells apart faces sharing any corner; the hard-edges check tests
+    corner neighbours, seen failing first); (2) a spell mesh's draft has no groups - noted (README, above); (3) a Sits
+    Ahead solid's turn ring was sized round its middle and cut through it - fixed (composer.js ringOf: out to the
+    farthest footprint corner when `at` isn't the footprint's middle; every other part's ring as before). Noted, not
+    changed: a tilted Centred solid pivots on the middle of its base (its anchor is at z 0).
+  - *Commits:* nwn5e-ee ea1a9e52 and the fix after it, branch `solids`; nwn5e-tools e07cb7f and 606504b, branch `solids`.
+  - *For the bench:* restart it (vfx_bench.bat, or the hub). *For the game:* nothing installed - no DLL change; a solid
+    reaches the game as the other shapes do, through the generators' meshes.
+  - New wording for the owner to review: nwn5e-tools common/words.md ("The Composer's solids").
+  - Test rows SOL-1 to SOL-7 (#203).
+
 ## A game effect's own keys and transtimes (2026-11-18, #39; KF - game-side)
 
   The owner, 2026-11-18, TMO-4: "in the bench the blue flame in the middle doesn't stop and pressing Play in game doesn't
